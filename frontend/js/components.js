@@ -1639,12 +1639,14 @@ function initLeadNav() {
                     const statusF = document.getElementById('leadStatusFilter');
                     const scoreF = document.getElementById('leadScoreFilter');
                     const priorityF = document.getElementById('leadPriorityFilter');
+                    const timeSlotF = document.getElementById('leadTimeSlotFilter');
                     const staffF = document.getElementById('leadStaffFilter');
                     const campaignF = document.getElementById('leadCampaignFilter');
                     const dateF = document.getElementById('leadDateFilter');
                     if (statusF) statusF.value = 'all';
                     if (scoreF) scoreF.value = 'all';
                     if (priorityF) priorityF.value = 'all';
+                    if (timeSlotF) timeSlotF.value = 'all';
                     if (staffF) staffF.value = 'all';
                     if (campaignF) campaignF.value = 'all';
                     if (dateF) {
@@ -1836,6 +1838,7 @@ async function initLeadList(filters = {}, page = 1) {
     const statusF = document.getElementById('leadStatusFilter');
     const scoreF = document.getElementById('leadScoreFilter');
     const priorityF = document.getElementById('leadPriorityFilter');
+    const timeSlotF = document.getElementById('leadTimeSlotFilter');
     const staffF = document.getElementById('leadStaffFilter');
     const dateF = document.getElementById('leadDateFilter');
     const btnAll = document.getElementById('btnFilterAll');
@@ -1851,6 +1854,10 @@ async function initLeadList(filters = {}, page = 1) {
     if (priorityF && !priorityF.dataset.listenerSet) {
         priorityF.dataset.listenerSet = 'true';
         priorityF.onchange = () => initLeadList(window.currentBaseFilters);
+    }
+    if (timeSlotF && !timeSlotF.dataset.listenerSet) {
+        timeSlotF.dataset.listenerSet = 'true';
+        timeSlotF.onchange = () => initLeadList(window.currentBaseFilters);
     }
     if (staffF && !staffF.dataset.listenerSet) {
         staffF.dataset.listenerSet = 'true';
@@ -2006,6 +2013,7 @@ async function initLeadList(filters = {}, page = 1) {
             if (statusF) statusF.value = 'all';
             if (scoreF) scoreF.value = 'all';
             if (priorityF) priorityF.value = 'all';
+            if (timeSlotF) timeSlotF.value = 'all';
             if (staffF) staffF.value = 'all';
             if (campaignF) campaignF.value = 'all';
             if (dateF) {
@@ -2041,6 +2049,7 @@ async function initLeadList(filters = {}, page = 1) {
     if (statusF && statusF.value !== 'all') params.set('status', statusF.value);
     if (scoreF && scoreF.value !== 'all') params.set('score', scoreF.value);
     if (priorityF && priorityF.value !== 'all') params.set('priority', priorityF.value);
+    if (timeSlotF && timeSlotF.value !== 'all') params.set('time_slot', timeSlotF.value);
     if (campaignF && campaignF.value !== 'all') params.set('campaign_id', campaignF.value);
 
     if (staffF && staffF.value !== 'all') {
@@ -2177,6 +2186,19 @@ async function initLeadList(filters = {}, page = 1) {
                 priorityBadgeHtml = `<span style="color:#94a3b8; font-size:0.8rem;">-</span>`;
             }
 
+            // 3. Preferred Time Slot Badge (Morning Sky-Blue / Afternoon Amber / Evening Purple / Neutral Gray)
+            const rawSlot = lead.preferred_time_slot || '';
+            let timeSlotBadgeHtml = '';
+            if (rawSlot.includes('09:30')) {
+                timeSlotBadgeHtml = `<span style="display:inline-flex;align-items:center;gap:3px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;padding:2px 6px;border-radius:4px;font-size:0.67rem;font-weight:700;white-space:nowrap;" title="Preferred Contact Time: 09:30 AM - 12:00 PM (Morning)"><i class="fas fa-sun" style="font-size:0.62rem;color:#0284c7;"></i> 09:30-12:00</span>`;
+            } else if (rawSlot.includes('12:00')) {
+                timeSlotBadgeHtml = `<span style="display:inline-flex;align-items:center;gap:3px;background:#fef3c7;color:#b45309;border:1px solid #fde68a;padding:2px 6px;border-radius:4px;font-size:0.67rem;font-weight:700;white-space:nowrap;" title="Preferred Contact Time: 12:00 PM - 03:00 PM (Afternoon)"><i class="fas fa-clock" style="font-size:0.62rem;color:#d97706;"></i> 12:00-03:00</span>`;
+            } else if (rawSlot.includes('03:00') || rawSlot.includes('3:00')) {
+                timeSlotBadgeHtml = `<span style="display:inline-flex;align-items:center;gap:3px;background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd;padding:2px 6px;border-radius:4px;font-size:0.67rem;font-weight:700;white-space:nowrap;" title="Preferred Contact Time: 03:00 PM - 06:00 PM (Evening)"><i class="fas fa-moon" style="font-size:0.62rem;color:#7c3aed;"></i> 03:00-06:00</span>`;
+            } else {
+                timeSlotBadgeHtml = `<span style="display:inline-flex;align-items:center;gap:3px;background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;padding:2px 6px;border-radius:4px;font-size:0.67rem;font-weight:600;white-space:nowrap;" title="No time slot specified - Call anytime"><i class="fas fa-phone-volume" style="font-size:0.62rem;color:#94a3b8;"></i> Anytime</span>`;
+            }
+
             const rawName = (lead.customer_name || 'Unknown').replace(/[\r\n]+/g, ' ').trim();
             const rawMsg = (lead.first_message || '-').replace(/[\r\n]+/g, ' ').trim();
             const campaignBadgeHtml = lead.campaign_id_code ? (() => {
@@ -2236,7 +2258,10 @@ async function initLeadList(filters = {}, page = 1) {
                     `}
                 </td>
                 <td title="${rawMsg}"><div class="msg-trunk" title="${rawMsg}">${rawMsg}</div></td>
-                <td style="white-space: nowrap;">${dateHtml}</td>
+                <td style="white-space: nowrap;">
+                    ${dateHtml}
+                    <div style="margin-top: 4px;">${timeSlotBadgeHtml}</div>
+                </td>
                 <td style="white-space: nowrap; vertical-align: middle;">
                     ${assignedStaffHtml}
                 </td>
@@ -2820,6 +2845,25 @@ async function populateLeadDetails(leadId) {
                     else el.textContent = val || '-';
                 }
             });
+
+            // Preferred Contact Time Slot badge & edit select
+            const timeSlotContainer = document.getElementById('leadDetailTimeSlot');
+            if (timeSlotContainer) {
+                const rawSlot = lead.preferred_time_slot || '';
+                if (rawSlot.includes('09:30')) {
+                    timeSlotContainer.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;padding:4px 10px;border-radius:6px;font-size:0.82rem;font-weight:700;"><i class="fas fa-sun" style="color:#0284c7;"></i> 09:30 - 12:00 PM (Morning)</span>`;
+                } else if (rawSlot.includes('12:00')) {
+                    timeSlotContainer.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;background:#fef3c7;color:#b45309;border:1px solid #fde68a;padding:4px 10px;border-radius:6px;font-size:0.82rem;font-weight:700;"><i class="fas fa-clock" style="color:#d97706;"></i> 12:00 - 03:00 PM (Afternoon)</span>`;
+                } else if (rawSlot.includes('03:00') || rawSlot.includes('3:00')) {
+                    timeSlotContainer.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd;padding:4px 10px;border-radius:6px;font-size:0.82rem;font-weight:700;"><i class="fas fa-moon" style="color:#7c3aed;"></i> 03:00 - 06:00 PM (Evening)</span>`;
+                } else {
+                    timeSlotContainer.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;padding:4px 10px;border-radius:6px;font-size:0.82rem;font-weight:600;"><i class="fas fa-phone-volume" style="color:#94a3b8;"></i> Anytime / Not Set</span>`;
+                }
+            }
+            const editTimeSlotEl = document.getElementById('editTimeSlot');
+            if (editTimeSlotEl) {
+                editTimeSlotEl.value = lead.preferred_time_slot || '';
+            }
 
             const assignedByWrapper = document.getElementById('leadDetailAssignedByWrapper');
             const assignedByEl = document.getElementById('leadDetailAssignedBy');
@@ -3559,6 +3603,9 @@ window.saveLeadSection = async function (sectionId) {
 
         const acreEl = document.getElementById('editAcreage');
         if (acreEl) payload.acreage = acreEl.value ? parseFloat(acreEl.value) : null;
+
+        const timeSlotEl = document.getElementById('editTimeSlot');
+        if (timeSlotEl) payload.preferred_time_slot = timeSlotEl.value || null;
     } else if (sectionId === 'requirementSection') {
         // Interests might need a specialized endpoint or array formatting
         payload.interests_raw = document.getElementById('editInterest') ? document.getElementById('editInterest').value : '';
@@ -4160,12 +4207,18 @@ window.exportLeadsToExcel = async function () {
 
             const statusF = document.getElementById('leadStatusFilter');
             const scoreF = document.getElementById('leadScoreFilter');
+            const priorityF = document.getElementById('leadPriorityFilter');
+            const timeSlotF = document.getElementById('leadTimeSlotFilter');
             const staffF = document.getElementById('leadStaffFilter');
+            const campaignF = document.getElementById('leadCampaignFilter');
             const dateF = document.getElementById('leadDateFilter');
             const searchInput = document.getElementById('leadSearch');
 
             if (statusF && statusF.value !== 'all') params.set('status', statusF.value);
             if (scoreF && scoreF.value !== 'all') params.set('score', scoreF.value);
+            if (priorityF && priorityF.value !== 'all') params.set('priority', priorityF.value);
+            if (timeSlotF && timeSlotF.value !== 'all') params.set('time_slot', timeSlotF.value);
+            if (campaignF && campaignF.value !== 'all') params.set('campaign_id', campaignF.value);
             if (staffF && staffF.value !== 'all') {
                 if (staffF.value === 'unassigned') {
                     params.set('is_unassigned', 'true');
@@ -4211,7 +4264,7 @@ window.exportLeadsToExcel = async function () {
     }
 
     // Standardized export layout across ALL tabs (All Leads, Lost, Followups, MildHot, Today, Open, New, etc.)
-    const headers = ["Phone Number", "Priority", "Product Name", "Campaign Tag / Code", "Assigned Staff", "Date and Time", "Farmer Name"];
+    const headers = ["Phone Number", "Priority", "Preferred Time Slot", "Product Name", "Campaign Tag / Code", "Assigned Staff", "Date and Time", "Farmer Name"];
     let csvContent = headers.join(",") + "\n";
 
     leadsToExport.forEach(lead => {
@@ -4244,10 +4297,12 @@ window.exportLeadsToExcel = async function () {
         const farmerName = lead.customer_name || lead.farmer_name || '-';
         const assignedStaff = lead.assigned_to_name ? `${lead.assigned_to_name}${lead.assigned_by_name ? ` (By: ${lead.assigned_by_name})` : ''}` : (lead.assigned_name || lead.staff_name || 'Unassigned');
         const dateTimeStr = lead.created_at ? new Date(lead.created_at).toLocaleString('en-IN') : '-';
+        const timeSlotStr = lead.preferred_time_slot || 'Anytime';
 
         const row = [
             `"${lead.phone_number || ''}"`,
             `"${priorityFull}"`,
+            `"${timeSlotStr.replace(/"/g, '""')}"`,
             `"${prodName.replace(/"/g, '""')}"`,
             `"${campaignCode.replace(/"/g, '""').replace(/\n/g, ' ')}"`,
             `"${assignedStaff.replace(/"/g, '""')}"`,

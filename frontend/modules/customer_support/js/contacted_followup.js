@@ -210,6 +210,9 @@ async function loadInProgress() {
                 </td>
                 <td style="text-align:right;">
                     <div style="display:inline-flex;gap:0.4rem;justify-content:flex-end;">
+                        <button class="btn btn-outline btn-sm" onclick="window.openEditCustomerModal(${c.case_id})" title="Edit Customer Details & Notes" style="color: #2563eb; border-color: #bfdbfe;">
+                            <i class="fas fa-edit"></i>
+                        </button>
                         <a href="call_completion.html?case_id=${c.case_id}" class="btn btn-primary btn-sm" title="Continue Guidance / Complete">
                             <i class="fas fa-check"></i> Complete Support
                         </a>

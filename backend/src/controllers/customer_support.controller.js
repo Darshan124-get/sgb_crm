@@ -255,7 +255,12 @@ exports.getCases = async (req, res) => {
         const [cases] = await db.query(`
             SELECT c.*, 
                    u.name as assigned_name, 
-                   o.total_amount, o.order_status, o.address, o.city, o.state, o.pincode,
+                   o.total_amount, o.order_status, 
+                   COALESCE(c.address, o.address) as address, 
+                   COALESCE(c.city, o.city) as city, 
+                   COALESCE(c.district, o.district) as district,
+                   COALESCE(c.state, o.state) as state, 
+                   COALESCE(c.pincode, o.pincode) as pincode,
                    (SELECT COUNT(*) FROM customer_support_calls WHERE case_id = c.case_id) as call_count,
                    (SELECT COUNT(*) FROM customer_support_notes WHERE case_id = c.case_id) as note_count,
                    (SELECT COUNT(*) FROM customer_support_photos WHERE case_id = c.case_id) as photo_count,
@@ -294,7 +299,12 @@ exports.getCaseDetails = async (req, res) => {
             SELECT c.*, 
                    u.name as assigned_name, u.email as assigned_email, u.phone as assigned_phone,
                    o.total_amount, o.order_status, o.created_at as order_created_at,
-                   o.address, o.city, o.state, o.district, o.pincode, o.village, o.sub_district,
+                   COALESCE(c.address, o.address) as address, 
+                   COALESCE(c.city, o.city) as city, 
+                   COALESCE(c.state, o.state) as state, 
+                   COALESCE(c.district, o.district) as district, 
+                   COALESCE(c.pincode, o.pincode) as pincode, 
+                   o.village, o.sub_district,
                    o.delivery_type, o.dispatch_through, o.purchase_source,
                    l.current_crop, l.acreage, l.language as lead_language
             FROM customer_support_cases c
@@ -366,6 +376,146 @@ exports.getCaseDetails = async (req, res) => {
     } catch (err) {
         console.error('Error in getCaseDetails:', err);
         res.status(500).json({ success: false, message: 'Failed to fetch case details' });
+    }
+};
+
+// ── UPDATE CUSTOMER SUPPORT CASE / CUSTOMER DETAILS & NOTES ──
+exports.updateCaseDetails = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            customer_name,
+            customer_phone,
+            address,
+            city,
+            district,
+            state,
+            pincode,
+            product_summary,
+            assigned_to,
+            status,
+            notes,
+            remarks
+        } = req.body;
+
+        const [existingCases] = await db.query(
+            'SELECT * FROM customer_support_cases WHERE case_id = ?',
+            [id]
+        );
+        if (existingCases.length === 0) {
+            return res.status(404).json({ success: false, message: 'Support case not found' });
+        }
+        const existing = existingCases[0];
+
+        const finalName = customer_name !== undefined ? (customer_name || '').trim() : existing.customer_name;
+        const finalPhone = customer_phone !== undefined ? (customer_phone || '').trim() : existing.customer_phone;
+        const finalAddress = address !== undefined ? (address || '').trim() : existing.address;
+        const finalCity = city !== undefined ? (city || '').trim() : existing.city;
+        const finalDistrict = district !== undefined ? (district || '').trim() : existing.district;
+        const finalState = state !== undefined ? (state || '').trim() : existing.state;
+        const finalPincode = pincode !== undefined ? (pincode || '').trim() : existing.pincode;
+        const finalProduct = product_summary !== undefined ? (product_summary || '').trim() : existing.product_summary;
+        const finalAssigned = assigned_to !== undefined ? (assigned_to ? parseInt(assigned_to, 10) : null) : existing.assigned_to;
+        const finalStatus = status !== undefined && status ? status : existing.status;
+
+        // 1. Update customer_support_cases
+        await db.query(`
+            UPDATE customer_support_cases SET
+                customer_name = ?,
+                customer_phone = ?,
+                address = ?,
+                city = ?,
+                district = ?,
+                state = ?,
+                pincode = ?,
+                product_summary = ?,
+                assigned_to = ?,
+                status = ?
+            WHERE case_id = ?
+        `, [
+            finalName,
+            finalPhone,
+            finalAddress || null,
+            finalCity || null,
+            finalDistrict || null,
+            finalState || null,
+            finalPincode || null,
+            finalProduct || null,
+            finalAssigned,
+            finalStatus,
+            id
+        ]);
+
+        // 2. If order_id exists, sync to orders table
+        if (existing.order_id) {
+            await db.query(`
+                UPDATE orders SET
+                    customer_name = COALESCE(?, customer_name),
+                    customer_phone = COALESCE(?, customer_phone),
+                    address = COALESCE(?, address),
+                    city = COALESCE(?, city),
+                    district = COALESCE(?, district),
+                    state = COALESCE(?, state),
+                    pincode = COALESCE(?, pincode)
+                WHERE order_id = ?
+            `, [
+                finalName || null,
+                finalPhone || null,
+                finalAddress || null,
+                finalCity || null,
+                finalDistrict || null,
+                finalState || null,
+                finalPincode || null,
+                existing.order_id
+            ]);
+        }
+
+        // 3. If lead_id exists, sync customer name and phone to leads table
+        if (existing.lead_id) {
+            await db.query(`
+                UPDATE leads SET
+                    customer_name = COALESCE(?, customer_name),
+                    phone_number = COALESCE(?, phone_number)
+                WHERE lead_id = ?
+            `, [
+                finalName || null,
+                finalPhone || null,
+                existing.lead_id
+            ]);
+        }
+
+        // 4. If notes or remarks provided, add to customer_support_notes
+        const noteText = (notes || remarks || '').trim();
+        if (noteText) {
+            const authorId = (req.user && (req.user.id || req.user.user_id)) || existing.assigned_to || 1;
+            await db.query(`
+                INSERT INTO customer_support_notes (case_id, note, created_by)
+                VALUES (?, ?, ?)
+            `, [id, noteText, authorId]);
+        }
+
+        // Return updated case
+        const [updatedCases] = await db.query(`
+            SELECT c.*, u.name as assigned_name,
+                   COALESCE(c.address, o.address) as address,
+                   COALESCE(c.city, o.city) as city,
+                   COALESCE(c.district, o.district) as district,
+                   COALESCE(c.state, o.state) as state,
+                   COALESCE(c.pincode, o.pincode) as pincode
+            FROM customer_support_cases c
+            LEFT JOIN users u ON c.assigned_to = u.user_id
+            LEFT JOIN orders o ON c.order_id = o.order_id
+            WHERE c.case_id = ?
+        `, [id]);
+
+        return res.json({
+            success: true,
+            message: 'Customer details and notes updated successfully',
+            case: updatedCases[0] || null
+        });
+    } catch (err) {
+        console.error('Error updating case details:', err);
+        return res.status(500).json({ success: false, message: 'Failed to update customer details' });
     }
 };
 

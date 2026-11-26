@@ -2341,6 +2341,11 @@ function exportDealersData() {
         "FIRM / SHOP NAME",
         "CONTACT",
         "ADDRESS",
+        "CITY",
+        "TALUK",
+        "DISTRICT",
+        "STATE",
+        "PIN CODE",
         "TOTAL ORDERS",
         "TOTAL BUSINESS",
         "LAST ORDER",
@@ -2369,6 +2374,12 @@ function exportDealersData() {
             ].filter(Boolean).join(', ');
         }
 
+        const cityVal = d.city || '';
+        const talukVal = d.taluk || (d.address && d.address.match(/([^,]+)\s+Taluk/i) ? d.address.match(/([^,]+)\s+Taluk/i)[1].trim() : '');
+        const districtVal = d.district || '';
+        const stateVal = d.state || '';
+        const pincodeVal = d.pincode || d.pin_code || (d.address && d.address.match(/\b\d{6}\b/) ? d.address.match(/\b\d{6}\b/)[0] : '');
+
         const totalOrdersCount = parseInt(d.total_orders || 0, 10);
         const totalBusinessVal = parseFloat(d.total_business || 0);
         const totalBusinessStr = `₹${totalBusinessVal.toLocaleString('en-IN')}.00`;
@@ -2391,6 +2402,11 @@ function exportDealersData() {
             firmName,
             phone,
             fullAddress,
+            cityVal,
+            talukVal,
+            districtVal,
+            stateVal,
+            pincodeVal,
             totalOrdersCount,
             totalBusinessStr,
             lastOrderStr,
@@ -3293,7 +3309,7 @@ function downloadDealerImportTemplate() {
     window.URL.revokeObjectURL(url);
 
     if (window.recordDealerActivityClient) {
-        window.recordDealerActivityClient('EXPORT', 'DEALER', `CSV(${listToExport.length})`, `Exported ${listToExport.length} dealer record(s) to CSV`);
+        window.recordDealerActivityClient('EXPORT', 'DEALER_TEMPLATE', 'CSV', 'Exported dealer import sample template to CSV');
     }
 }
 

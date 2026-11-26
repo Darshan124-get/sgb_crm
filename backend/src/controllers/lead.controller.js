@@ -2,7 +2,7 @@ const pool = require('../config/db');
 const validationUtils = require('../utils/validation.utils');
 
 exports.getLeads = async (req, res) => {
-    const { status, language, assigned_to, is_today, is_unassigned, source, search, page, limit, module: moduleName, dealer_only } = req.query;
+    const { status, language, assigned_to, is_today, is_unassigned, source, search, page, limit, module: moduleName, dealer_only, time_slot } = req.query;
     const userRole = (req.user && req.user.role) ? req.user.role.toLowerCase() : 'executive';
     const userId = req.user ? req.user.id : null;
     const isExecutiveView = (userRole.includes('executive') || userRole === 'viewer' || userRole === 'sales') && !userRole.includes('whatsapp');
@@ -103,6 +103,15 @@ exports.getLeads = async (req, res) => {
             if (campaign) {
                 query += ' AND TRIM(REPLACE(REPLACE(l.first_message, \'\\n\', \'\'), \'\\r\', \'\')) = TRIM(REPLACE(REPLACE(?, \'\\n\', \'\'), \'\\r\', \'\'))';
                 params.push(campaign.tag_line);
+            }
+        }
+
+        if (time_slot && time_slot !== 'all') {
+            if (time_slot === 'unspecified' || time_slot === 'none' || time_slot === 'anytime') {
+                query += ' AND (l.preferred_time_slot IS NULL OR l.preferred_time_slot = "")';
+            } else {
+                query += ' AND l.preferred_time_slot = ?';
+                params.push(time_slot);
             }
         }
 
@@ -603,7 +612,7 @@ exports.createLead = async (req, res) => {
         phone_number, customer_name, firm_name, first_message, language, 
         address, city, state, district, pincode, source, delivery_type, 
         village, sub_district, taluk, is_dealer, module: reqModule, 
-        status: reqStatus, email, notes 
+        status: reqStatus, email, notes, preferred_time_slot 
     } = req.body;
     const connection = await pool.getConnection();
 
@@ -692,8 +701,8 @@ exports.createLead = async (req, res) => {
         const finalAddress = address ? validationUtils.sanitizeAlphanumeric(address) : (combinedAddress || null);
 
         const [result] = await connection.query(
-            `INSERT INTO leads (phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode, source, status, assigned_to, assigned_by, delivery_type, village, sub_district, taluk) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO leads (phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode, source, status, assigned_to, assigned_by, delivery_type, village, sub_district, taluk, preferred_time_slot) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cleanPhone,
                 finalCustomerName,
@@ -713,7 +722,8 @@ exports.createLead = async (req, res) => {
                 delivery_type || null,
                 cleanVillage || null,
                 cleanTaluk || null,
-                cleanTaluk || null
+                cleanTaluk || null,
+                preferred_time_slot || null
             ]
         );
 
@@ -781,7 +791,7 @@ exports.updateLead = async (req, res) => {
         phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode,
         status, assigned_to, score, next_followup_date, lost_reason, lost_notes,
         current_crop, acreage, delivery_type, call_count, notes, remarks,
-        village, sub_district, taluk
+        village, sub_district, taluk, preferred_time_slot
     } = req.body;
 
     let connection;
@@ -831,13 +841,15 @@ exports.updateLead = async (req, res) => {
             }
         }
 
+        const finalTimeSlot = preferred_time_slot !== undefined ? (preferred_time_slot || null) : currentLead.preferred_time_slot;
+
         await connection.query(
             `UPDATE leads SET 
                 phone_number = ?, customer_name = ?, firm_name = ?, email = ?, first_message = ?, language = ?, 
                 address = ?, city = ?, state = ?, district = ?, pincode = ?, status = ?, assigned_to = ?, assigned_by = ?,
                 score = ?, next_followup_date = ?, lost_reason = ?, lost_notes = ?,
                 current_crop = ?, acreage = ?, delivery_type = ?, call_count = ?,
-                village = ?, sub_district = ?, taluk = ?
+                village = ?, sub_district = ?, taluk = ?, preferred_time_slot = ?
             WHERE lead_id = ?`,
             [
                 cleanPhone,
@@ -865,6 +877,7 @@ exports.updateLead = async (req, res) => {
                 finalVillage || null,
                 finalSubDistrict || null,
                 finalSubDistrict || null,
+                finalTimeSlot || null,
                 req.params.id
             ]
         );

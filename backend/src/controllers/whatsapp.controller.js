@@ -527,36 +527,61 @@ const getQuickReplies = async (req, res) => {
 const saveQuickReply = async (req, res) => {
   try {
     const { id, shortcut, message, mediaData, mimeType } = req.body;
-    if (!shortcut) {
+    const cleanShortcut = String(shortcut || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^\/+/, '')
+      .replace(/[^a-z0-9_-]/g, '');
+
+    if (!cleanShortcut) {
       return res.status(400).json({ error: 'Shortcut is required' });
     }
 
     let mediaUrl = null;
     let mediaType = null;
 
-    if (mediaData) {
+    if (mediaData !== undefined) {
       const storageService = require('../services/storage.service');
-      const dataArray = Array.isArray(mediaData) ? mediaData : [mediaData];
-      const typeArray = Array.isArray(mimeType) ? mimeType : [mimeType];
+      const dataArray = Array.isArray(mediaData) ? mediaData : (mediaData ? [mediaData] : []);
+      const typeArray = Array.isArray(mimeType) ? mimeType : (mimeType ? [mimeType] : []);
 
       let uploadedUrls = [];
       let mappedTypes = [];
 
       for (let i = 0; i < dataArray.length; i++) {
         const mData = dataArray[i];
+        if (!mData || typeof mData !== 'string') continue;
         const mType = typeArray[i] || 'application/octet-stream';
+        const typeStr = String(mType).toLowerCase();
+        const normalizedType = typeStr.startsWith('image') ? 'image' :
+          typeStr.startsWith('video') ? 'video' :
+            typeStr.startsWith('audio') ? 'audio' : 'document';
 
-        if (mData.startsWith('http')) {
-          uploadedUrls.push(mData);
-          mappedTypes.push(mType.startsWith('image') ? 'image' :
-            mType.startsWith('video') ? 'video' :
-              mType.startsWith('audio') ? 'audio' : 'document');
+        // Check if this is an existing media URL/path (not a base64 data URI)
+        const isBase64 = mData.startsWith('data:') || mData.includes(';base64,');
+        if (!isBase64) {
+          uploadedUrls.push(mData.trim());
+          mappedTypes.push(normalizedType);
           continue;
         }
 
-        const buffer = Buffer.from(mData.split(',')[1], 'base64');
-        const extension = mType ? mType.split('/')[1] : 'bin';
-        const fileName = `quick-replies/${Date.now()}-${shortcut}-${i}.${extension}`;
+        // It is a newly uploaded base64 data string
+        const base64Data = mData.includes(',') ? mData.split(',')[1] : mData;
+        const buffer = Buffer.from(base64Data, 'base64');
+        let extension = 'bin';
+        if (mType.includes('/')) {
+          extension = mType.split('/')[1].split(';')[0].trim();
+        } else if (mType) {
+          extension = mType.trim();
+        }
+        if (extension === 'jpeg') extension = 'jpg';
+        if (!extension || extension === 'octet-stream') {
+          extension = normalizedType === 'image' ? 'jpg' :
+            normalizedType === 'video' ? 'mp4' :
+              normalizedType === 'audio' ? 'mp3' : 'bin';
+        }
+
+        const fileName = `quick-replies/${Date.now()}-${cleanShortcut}-${i}.${extension}`;
 
         const uploadResult = await storageService.uploadObject({
           key: fileName,
@@ -564,10 +589,8 @@ const saveQuickReply = async (req, res) => {
           contentType: mType
         });
 
-        uploadedUrls.push(uploadResult.publicUrl);
-        mappedTypes.push(mType.startsWith('image') ? 'image' :
-          mType.startsWith('video') ? 'video' :
-            mType.startsWith('audio') ? 'audio' : 'document');
+        uploadedUrls.push(uploadResult.publicUrl || `/api/media/${fileName}`);
+        mappedTypes.push(normalizedType);
       }
 
       mediaUrl = JSON.stringify(uploadedUrls);
@@ -575,17 +598,17 @@ const saveQuickReply = async (req, res) => {
     }
 
     if (id) {
-      if (mediaData) {
-        await pool.query('UPDATE whatsapp_quick_replies SET shortcut=?, message=?, media_url=?, media_type=? WHERE id=?', [shortcut, message, mediaUrl, mediaType, id]);
-        res.json({ id, shortcut, message, media_url: mediaUrl, media_type: mediaType });
+      if (mediaData !== undefined) {
+        await pool.query('UPDATE whatsapp_quick_replies SET shortcut=?, message=?, media_url=?, media_type=? WHERE id=?', [cleanShortcut, message, mediaUrl, mediaType, id]);
+        res.json({ id: Number(id), shortcut: cleanShortcut, message, media_url: mediaUrl, media_type: mediaType });
       } else {
-        await pool.query('UPDATE whatsapp_quick_replies SET shortcut=?, message=? WHERE id=?', [shortcut, message, id]);
+        await pool.query('UPDATE whatsapp_quick_replies SET shortcut=?, message=? WHERE id=?', [cleanShortcut, message, id]);
         const [rows] = await pool.query('SELECT * FROM whatsapp_quick_replies WHERE id=?', [id]);
         res.json(rows[0]);
       }
     } else {
-      const [result] = await pool.query('INSERT INTO whatsapp_quick_replies (shortcut, message, media_url, media_type) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE message=VALUES(message), media_url=VALUES(media_url), media_type=VALUES(media_type)', [shortcut, message, mediaUrl, mediaType]);
-      res.json({ id: result.insertId, shortcut, message, media_url: mediaUrl, media_type: mediaType });
+      const [result] = await pool.query('INSERT INTO whatsapp_quick_replies (shortcut, message, media_url, media_type) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE message=VALUES(message), media_url=VALUES(media_url), media_type=VALUES(media_type)', [cleanShortcut, message, mediaUrl || '[]', mediaType || '[]']);
+      res.json({ id: result.insertId, shortcut: cleanShortcut, message, media_url: mediaUrl || '[]', media_type: mediaType || '[]' });
     }
   } catch (err) {
     logger.error('Error saving quick reply:', err.message);

@@ -1,5 +1,6 @@
 let currentStatus = 'draft';
 let currentOrder = null;
+let currentOrdersList = [];
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -14,8 +15,28 @@ async function initModule() {
     if (window.renderSidebar) window.renderSidebar('billing');
     if (window.renderTopbar) window.renderTopbar();
     
+    setupSearch();
     loadStats();
     loadOrders('draft');
+}
+
+function setupSearch() {
+    const searchInput = document.getElementById('orderSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+            const q = (e.target.value || '').toLowerCase().trim();
+            if (!q) {
+                renderTable(currentOrdersList);
+                return;
+            }
+            const filtered = currentOrdersList.filter(o => {
+                const idStr = window.formatOrderId ? window.formatOrderId(o.order_id, o.created_at) : `#SGB-${o.order_id}`;
+                const combined = `${idStr} ${o.order_id} ${o.customer_name || ''} ${o.dealer_name || ''} ${o.phone || ''} ${o.city || ''} ${o.dealer_city || ''}`.toLowerCase();
+                return combined.includes(q);
+            });
+            renderTable(filtered);
+        });
+    }
 }
 
 // ─── Stats Loading ───────────────────────────────────────────
@@ -53,7 +74,6 @@ async function loadOrders(status) {
     document.getElementById('tableTitle').innerText = titles[status] || 'Orders';
 
     try {
-        // We use the new unified endpoint added in the controller
         const url = `${window.API_URL}/billing/orders?status=${status}`;
         const res = await fetch(url, {
             headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
@@ -62,41 +82,61 @@ async function loadOrders(status) {
         const data = await res.json();
         loader.style.display = 'none';
 
-        // ROBUSTNESS FIX: Check if data is array
-        const orders = Array.isArray(data) ? data : (data.orders || []);
-        
-        if (orders.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:3rem; color:#94a3b8;">No orders found in this category.</td></tr>`;
-            return;
-        }
+        currentOrdersList = Array.isArray(data) ? data : (data.orders || []);
+        renderTable(currentOrdersList);
 
-        tbody.innerHTML = orders.map(o => `
+    } catch (err) {
+        loader.style.display = 'none';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: #ef4444; padding:2rem;">Failed to load data. Please refresh.</td></tr>`;
+    }
+}
+
+function renderTable(orders) {
+    const tbody = document.getElementById('ordersTableBody');
+    if (!tbody) return;
+
+    if (!orders || orders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:3rem; color:#94a3b8;">No orders found in this category.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = orders.map(o => {
+        const isDealer = o.order_source === 'dealer' || Boolean(o.dealer_id);
+        const totalPaid = parseFloat(o.total_paid || 0);
+        const totalAmount = parseFloat(o.total_amount || 0);
+        const isPaid = totalPaid >= totalAmount && totalAmount > 0;
+
+        return `
             <tr>
-                <td style="font-weight: 800; color: #3b82f6;">${window.formatOrderId(o.order_id, o.created_at)}</td>
+                <td style="font-weight: 800; color: #3b82f6;">${window.formatOrderId ? window.formatOrderId(o.order_id, o.created_at) : '#SGB-' + o.order_id}</td>
                 <td style="color: #64748b;">${new Date(o.created_at).toLocaleDateString()}</td>
-                <td style="font-weight: 700;">${o.customer_name}</td>
+                <td style="font-weight: 700;">
+                    <div style="color: #0f172a; font-size: 0.95rem;">${o.customer_name || 'N/A'}</div>
+                    <div style="margin-top: 3px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                        ${isDealer ? 
+                            `<span style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe;"><i class="fa-solid fa-store" style="font-size:0.62rem;"></i> B2B Dealer</span>` : 
+                            `<span style="display:inline-flex; align-items:center; gap:3px; font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0;"><i class="fa-solid fa-user" style="font-size:0.62rem;"></i> B2C Lead</span>`}
+                        ${o.dealer_city ? `<span style="font-size:0.7rem; color:#64748b;">• ${o.dealer_city}</span>` : ''}
+                    </div>
+                </td>
                 <td><span style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-weight: 600;">${o.item_count || 0} Items</span></td>
                 <td>
-                    <span class="status-badge" style="background: ${o.total_paid >= o.total_amount ? '#dcfce7' : '#fff7ed'}; color: ${o.total_paid >= o.total_amount ? '#15803d' : '#9a3412'};">
-                        ${o.total_paid >= o.total_amount ? 'Fully Paid' : 'Partial/Pending'}
+                    <span class="status-badge" style="background: ${isPaid ? '#dcfce7' : '#fff7ed'}; color: ${isPaid ? '#15803d' : '#9a3412'};">
+                        ${isPaid ? 'Fully Paid' : 'Partial/Pending'}
                     </span>
                 </td>
-                <td style="font-weight: 800;">₹${parseFloat(o.total_amount || 0).toLocaleString()}</td>
+                <td style="font-weight: 800;">₹${totalAmount.toLocaleString()}</td>
                 <td>
                     <div style="display:flex; gap:0.5rem;">
-                        ${status !== 'billed' ? 
+                        ${currentStatus !== 'billed' ? 
                             `<button class="action-btn" onclick="openWorkstation(${o.order_id})"><i class="fas fa-file-invoice-dollar"></i> Process</button>` :
                             `<button class="action-btn" onclick="viewInvoice(${o.invoice_id})"><i class="fas fa-eye"></i> View Invoice</button>`
                         }
                     </div>
                 </td>
             </tr>
-        `).join('');
-
-    } catch (err) {
-        loader.style.display = 'none';
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: #ef4444; padding:2rem;">Failed to load data. Please refresh.</td></tr>`;
-    }
+        `;
+    }).join('');
 }
 
 function switchTab(status) {

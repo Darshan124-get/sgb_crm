@@ -57,7 +57,7 @@ function initCallSummaryChart() {
     if (!ctx) return;
 
     const hours = ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'];
-    
+
     // Gradient fill for line chart
     const chartCtx = ctx.getContext('2d');
     const greenGradient = chartCtx.createLinearGradient(0, 0, 0, 200);
@@ -146,7 +146,7 @@ function initCallDistributionChart() {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
                     callbacks: {
-                        label: function(context) {
+                        label: function (context) {
                             const total = 124;
                             const val = context.raw;
                             const pct = Math.round((val / total) * 100);
@@ -177,24 +177,33 @@ function setupTabs() {
                     if (targetTab === 'logs' && window.loadCdrCallLogs) {
                         window.loadCdrCallLogs();
                     }
+                    if (targetTab === 'live-status' && window.loadLiveAgentStatus) {
+                        window.loadLiveAgentStatus();
+                        window.startLiveStatusAutoRefresh();
+                    }
                 } else {
                     panel.style.display = 'none';
                 }
             });
+
+            // Pause auto-refresh if switched away from live-status
+            if (targetTab !== 'live-status' && window.stopLiveStatusAutoRefresh) {
+                window.stopLiveStatusAutoRefresh();
+            }
         });
     });
 }
 
 // Modal Handlers & Quick Actions
 function setupModals() {
-    window.openAcefoneModal = function(modalId) {
+    window.openAcefoneModal = function (modalId) {
         const modal = document.getElementById(modalId);
         if (modal) {
             modal.style.display = 'flex';
         }
     };
 
-    window.closeAcefoneModal = function(modalId) {
+    window.closeAcefoneModal = function (modalId) {
         const modal = document.getElementById(modalId);
         if (modal) {
             modal.style.display = 'none';
@@ -254,7 +263,7 @@ function setupTokenToggle() {
 }
 
 // Audio Player simulation
-window.playRecordingSimulation = function(callId) {
+window.playRecordingSimulation = function (callId) {
     alert(`Playing call recording for Call ${callId}... (Audio simulation)`);
 };
 
@@ -538,11 +547,11 @@ function initRecordingDurationTrendChart() {
     const ctx = document.getElementById('recordingDurationTrendChart');
     if (!ctx) return;
 
-    const days = Array.from({length: 30}, (_, i) => `${i + 1} Sep`);
+    const days = Array.from({ length: 30 }, (_, i) => `${i + 1} Sep`);
     // Sample daily recording hours
     const durationData = [
-        3.5, 4.2, 2.1, 5.0, 6.2, 4.8, 3.1, 5.5, 7.0, 4.2, 
-        6.8, 5.1, 8.2, 6.0, 4.5, 7.3, 8.5, 5.2, 6.1, 7.8, 
+        3.5, 4.2, 2.1, 5.0, 6.2, 4.8, 3.1, 5.5, 7.0, 4.2,
+        6.8, 5.1, 8.2, 6.0, 4.5, 7.3, 8.5, 5.2, 6.1, 7.8,
         9.0, 6.5, 8.0, 7.1, 6.8, 8.9, 9.5, 7.2, 6.4, 5.0
     ];
 
@@ -577,7 +586,7 @@ function initRecordingDurationTrendChart() {
                     ticks: {
                         color: '#64748b',
                         font: { family: 'Inter', size: 9 },
-                        callback: function(val, index) {
+                        callback: function (val, index) {
                             // Show tick every 5 days
                             return (index === 0 || index === 4 || index === 9 || index === 14 || index === 19 || index === 24 || index === 29) ? days[index] : '';
                         }
@@ -626,7 +635,7 @@ function initTopTelecallersRecordingChart() {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
                     callbacks: {
-                        label: function(ctx) {
+                        label: function (ctx) {
                             const valMap = ['3h 12m', '2h 08m', '1h 45m', '1h 20m', '0h 58m'];
                             return ` Recording Time: ${valMap[ctx.dataIndex]}`;
                         }
@@ -929,7 +938,8 @@ async function loadTelephonyData() {
         loadDids(),
         loadAgents(),
         loadCdrCallLogs(),
-        loadPerformanceData()
+        loadPerformanceData(),
+        window.loadLiveAgentStatus ? window.loadLiveAgentStatus() : Promise.resolve()
     ]);
 }
 
@@ -967,7 +977,7 @@ function renderCrmUsersDropdown(users) {
         if (didAgentSelect) didAgentSelect.innerHTML = '<option value="">No Acefone agents available</option>';
         return;
     }
-    const optionsHtml = '<option value="">Select CRM Telecaller...</option>' + 
+    const optionsHtml = '<option value="">Select CRM Telecaller...</option>' +
         users.map(u => `<option value="${u.user_id}">${u.name} (${u.role || 'Telecaller'}${u.phone ? ' - ' + u.phone : ''})</option>`).join('');
 
     const agentOptionsHtml = '<option value="">Select Acefone Agent...</option>' +
@@ -975,7 +985,7 @@ function renderCrmUsersDropdown(users) {
 
     if (select) {
         select.innerHTML = optionsHtml;
-        select.onchange = function() {
+        select.onchange = function () {
             const userId = this.value;
             const userObj = (window.rawCrmUsers || []).find(u => String(u.user_id) === String(userId));
             const phoneInput = document.getElementById('agentPhoneInput');
@@ -989,7 +999,7 @@ function renderCrmUsersDropdown(users) {
     if (didAgentSelect) didAgentSelect.innerHTML = agentOptionsHtml;
     const cdrTelecallerSelect = document.getElementById('cdrFilterTelecaller');
     if (cdrTelecallerSelect) {
-        cdrTelecallerSelect.innerHTML = '<option value="">All Telecallers</option>' + 
+        cdrTelecallerSelect.innerHTML = '<option value="">All Telecallers</option>' +
             users.map(u => `<option value="${u.user_id}">${u.name}</option>`).join('');
     }
 }
@@ -1023,13 +1033,13 @@ function renderAcefoneAgentsDropdown(agents) {
     }
     const optionsHtml = '<option value="">Select Acefone Agent...</option>' +
         agents.map(a => `<option value="${a.agent_name}">${a.agent_name} (Ext: ${a.extension})</option>`).join('');
-    
+
     if (select) select.innerHTML = optionsHtml;
     if (didAgentSelect) didAgentSelect.innerHTML = optionsHtml;
 }
 
 // Sync Agents from Acefone API
-window.syncAgentsFromAcefone = async function() {
+window.syncAgentsFromAcefone = async function () {
     try {
         const res = await loadAcefoneAgents();
         await loadCrmUsers();
@@ -1046,7 +1056,7 @@ window.syncAgentsFromAcefone = async function() {
 };
 
 // Auto-populate Extension and Agent Mobile when Acefone Agent is selected
-window.onAcefoneAgentChange = function() {
+window.onAcefoneAgentChange = function () {
     const select = document.getElementById('acefoneAgentSelect');
     const extInput = document.getElementById('extensionInput');
     const phoneInput = document.getElementById('agentPhoneInput');
@@ -1064,7 +1074,7 @@ window.onAcefoneAgentChange = function() {
 };
 
 // When a CRM Telecaller is picked from the dropdown, pre-fill form if already mapped
-window.onCrmUserChange = function() {
+window.onCrmUserChange = function () {
     const crmUserSelect = document.getElementById('crmUserSelect');
     const acefoneAgentInput = document.getElementById('acefoneAgentNameInput') || document.getElementById('acefoneAgentSelect');
     const extInput = document.getElementById('extensionInput');
@@ -1160,7 +1170,7 @@ function renderDidsCheckboxGroup(dids) {
 }
 
 // Dynamic Default Outbound DID Dropdown (Picks only from assigned DIDs)
-window.updateDefaultDidOptions = function() {
+window.updateDefaultDidOptions = function () {
     const select = document.getElementById('defaultDidSelect');
     if (!select) return;
 
@@ -1189,7 +1199,7 @@ window.updateDefaultDidOptions = function() {
 };
 
 // Form Reset Helper
-window.resetAgentMappingForm = function() {
+window.resetAgentMappingForm = function () {
     window.editingAgentId = null;
     const form = document.getElementById('agentMappingForm');
     if (form) form.reset();
@@ -1209,7 +1219,7 @@ window.resetAgentMappingForm = function() {
 };
 
 // 4. Save Agent Mapping Handler
-window.saveAgentMapping = async function(event) {
+window.saveAgentMapping = async function (event) {
     if (event) event.preventDefault();
 
     const crmUserSelect = document.getElementById('crmUserSelect');
@@ -1347,7 +1357,7 @@ function renderAgentsTable(agents) {
         const assignedDidsList = (agent.assigned_dids || []).map(d => d.did_number).join(', ') || agent.default_did_number || 'No DIDs';
         const avatarBgColors = ['#ec4899', '#a855f7', '#14b8a6', '#3b82f6', '#f59e0b', '#0ea5e9'];
         const avatarBg = avatarBgColors[index % avatarBgColors.length];
-        const initials = agent.crm_user_name ? agent.crm_user_name.slice(0,2).toUpperCase() : 'AG';
+        const initials = agent.crm_user_name ? agent.crm_user_name.slice(0, 2).toUpperCase() : 'AG';
 
         return `
             <tr>
@@ -1388,7 +1398,7 @@ function renderAgentsTable(agents) {
 }
 
 // Edit Agent Mapping Handler
-window.editAgentMapping = function(agentId) {
+window.editAgentMapping = function (agentId) {
     const agent = (window.rawMappedAgents || []).find(a => a.id === agentId);
     if (!agent) {
         console.warn("Agent not found for ID:", agentId);
@@ -1472,7 +1482,7 @@ window.editAgentMapping = function(agentId) {
 };
 
 // Delete Agent Mapping Handler
-window.deleteAgentMapping = async function(agentId, agentName) {
+window.deleteAgentMapping = async function (agentId, agentName) {
     if (!confirm(`Are you sure you want to remove agent mapping for "${agentName}"?`)) return;
 
     try {
@@ -1707,7 +1717,7 @@ function updateIntegrationUI(int) {
 }
 
 // Clipboard Helpers
-window.copyToClipboard = function(text) {
+window.copyToClipboard = function (text) {
     if (!text) return;
     navigator.clipboard.writeText(text).then(() => {
         if (window.showAlert) window.showAlert('Copied', `Copied to clipboard: ${text}`, 'success');
@@ -1716,14 +1726,14 @@ window.copyToClipboard = function(text) {
     });
 };
 
-window.copyWebhookUrl = function() {
+window.copyWebhookUrl = function () {
     const webhookBase = getWebhookBaseUrl();
     const url = `${webhookBase}/api/integrations/acefone/webhook`;
     window.copyToClipboard(url);
 };
 
 // Save API Credentials Form Handler
-window.saveApiCredentials = async function(event) {
+window.saveApiCredentials = async function (event) {
     if (event) event.preventDefault();
     const tokenInput = document.getElementById('apiConfigTokenInput');
     const envSelect = document.getElementById('apiEnvironmentSelect');
@@ -1771,7 +1781,7 @@ window.saveApiCredentials = async function(event) {
 };
 
 // Test Acefone API Connection
-window.runConnectionTest = async function() {
+window.runConnectionTest = async function () {
     console.log("⚡ Testing connection to Acefone API...");
     try {
         const data = await safeFetchJson('/telephony/test-connection', {
@@ -1859,8 +1869,8 @@ function renderDidsTable(dids) {
     }
 
     tableBody.innerHTML = dids.map((did, index) => {
-        const statusBadge = did.status === 'active' 
-            ? '<span class="badge-status badge-connected">● Active</span>' 
+        const statusBadge = did.status === 'active'
+            ? '<span class="badge-status badge-connected">● Active</span>'
             : '<span class="badge-status badge-missed">● Inactive</span>';
 
         return `
@@ -1881,7 +1891,7 @@ function renderDidsTable(dids) {
 }
 
 // Delete DID Handler
-window.deleteDid = async function(didId, numberStr) {
+window.deleteDid = async function (didId, numberStr) {
     if (!confirm(`Are you sure you want to delete DID number ${numberStr || ''}?`)) return;
 
     try {
@@ -1900,7 +1910,7 @@ window.deleteDid = async function(didId, numberStr) {
 };
 
 // Sync DIDs directly from Acefone API (/v1/my_number)
-window.syncDidsFromAcefone = async function() {
+window.syncDidsFromAcefone = async function () {
     const btn = document.getElementById('btnSyncDids');
     if (btn) {
         btn.disabled = true;
@@ -1934,7 +1944,7 @@ window.syncDidsFromAcefone = async function() {
 };
 
 // Open Modal Handler for Adding New DID
-window.openAddDidModal = function() {
+window.openAddDidModal = function () {
     resetDidForm();
     const titleEl = document.getElementById('modalDidTitle');
     if (titleEl) titleEl.textContent = 'Add New DID Number';
@@ -1942,7 +1952,7 @@ window.openAddDidModal = function() {
 };
 
 // Edit DID form filler
-window.editDid = function(didId) {
+window.editDid = function (didId) {
     const did = (window.rawDids || []).find(d => String(d.id) === String(didId));
     if (!did) return;
 
@@ -1963,7 +1973,7 @@ window.editDid = function(didId) {
 };
 
 // Save DID Form handler
-window.saveDidForm = async function(event) {
+window.saveDidForm = async function (event) {
     if (event) event.preventDefault();
 
     const id = document.getElementById('didIdInput') ? document.getElementById('didIdInput').value : '';
@@ -1999,13 +2009,13 @@ window.saveDidForm = async function(event) {
     }
 };
 
-window.resetDidForm = function() {
+window.resetDidForm = function () {
     const form = document.getElementById('didForm');
     if (form) form.reset();
     if (document.getElementById('didIdInput')) document.getElementById('didIdInput').value = '';
 };
 
-window.filterDidsTable = function() {
+window.filterDidsTable = function () {
     const searchVal = (document.getElementById('searchDidInput')?.value || '').toLowerCase();
     const statusVal = document.getElementById('filterDidStatus')?.value || '';
 
@@ -2053,7 +2063,7 @@ function formatCdrDate(dateStr) {
 }
 
 // Primary CDR Fetch Function
-window.loadCdrCallLogs = async function(page = window.cdrCurrentPage) {
+window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
     window.cdrCurrentPage = page;
     const tableBody = document.getElementById('cdrTableBody');
     if (tableBody) {
@@ -2151,7 +2161,7 @@ window.loadCdrCallLogs = async function(page = window.cdrCurrentPage) {
 };
 
 // Render CDR Table Rows
-window.renderCdrTable = function(calls) {
+window.renderCdrTable = function (calls) {
     const tableBody = document.getElementById('cdrTableBody');
     if (!tableBody) return;
 
@@ -2173,8 +2183,8 @@ window.renderCdrTable = function(calls) {
         const dt = formatCdrDate(call.started_at);
         const isSelected = window.cdrSelectedCall && window.cdrSelectedCall.id === call.id;
         const isConnectedAndTalking = (call.technical_status === 'CONNECTED' || call.technical_status === 'ANSWERED' || call.technical_status === 'COMPLETED') && parseInt(call.talk_time_seconds || 0, 10) > 0;
-        const statusClass = isConnectedAndTalking 
-            ? 'status-pill-connected' 
+        const statusClass = isConnectedAndTalking
+            ? 'status-pill-connected'
             : (call.technical_status === 'BUSY' ? 'status-pill-busy' : 'status-pill-missed');
 
         const statusLabel = isConnectedAndTalking
@@ -2240,7 +2250,7 @@ window.renderCdrTable = function(calls) {
 };
 
 // Render CDR Pagination Controls
-window.renderCdrPagination = function(pagination) {
+window.renderCdrPagination = function (pagination) {
     const infoEl = document.getElementById('cdrPaginationInfo');
     const controlsEl = document.getElementById('cdrPaginationControls');
     if (!infoEl || !controlsEl) return;
@@ -2293,7 +2303,7 @@ window.renderCdrPagination = function(pagination) {
 };
 
 // Select and Display Call Details in the Right Panel
-window.selectCdrCallDetail = function(callId, autoPlay = false) {
+window.selectCdrCallDetail = function (callId, autoPlay = false) {
     const call = (window.cdrCurrentCalls || []).find(c => c.id === callId);
     if (!call) return;
 
@@ -2359,7 +2369,7 @@ window.selectCdrCallDetail = function(callId, autoPlay = false) {
     const downloadBtn = document.getElementById('cdrDetailAudioDownload');
     const noAudioEl = document.getElementById('cdrDetailNoAudio');
 
-    const audioUrl = call.r2_object_key 
+    const audioUrl = call.r2_object_key
         ? getApiUrl(`/media/${call.r2_object_key}`)
         : (call.acefone_recording_url || call.recording_url || null);
 
@@ -2401,7 +2411,7 @@ window.selectCdrCallDetail = function(callId, autoPlay = false) {
     }
 };
 
-window.resetCdrCallDetail = function() {
+window.resetCdrCallDetail = function () {
     window.cdrSelectedCall = null;
     const player = document.getElementById('cdrDetailAudioPlayer');
     if (player) {
@@ -2416,7 +2426,7 @@ window.resetCdrCallDetail = function() {
 };
 
 // Sync CDR from Acefone API Real Endpoint
-window.syncCdrFromAcefone = async function() {
+window.syncCdrFromAcefone = async function () {
     const btn = document.getElementById('btnSyncCdr');
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) {
@@ -2434,7 +2444,7 @@ window.syncCdrFromAcefone = async function() {
         if (data && data.success) {
             if (window.showAlert) {
                 window.showAlert(
-                    "Acefone CDR Synced", 
+                    "Acefone CDR Synced",
                     `✅ Synced ${data.synced_count || 0} calls from Acefone API.${data.recordings_offloaded ? ' ' + data.recordings_offloaded + ' recordings offloaded to Cloudflare R2.' : ''}`,
                     "success"
                 );
@@ -2456,24 +2466,24 @@ window.syncCdrFromAcefone = async function() {
 };
 
 // Filter and Search Handlers
-window.applyCdrFilters = function() {
+window.applyCdrFilters = function () {
     window.loadCdrCallLogs(1);
 };
 
-window.debounceCdrSearch = function() {
+window.debounceCdrSearch = function () {
     clearTimeout(window.cdrSearchDebounceTimer);
     window.cdrSearchDebounceTimer = setTimeout(() => {
         window.loadCdrCallLogs(1);
     }, 350);
 };
 
-window.changeCdrPageLimit = function(newLimit) {
+window.changeCdrPageLimit = function (newLimit) {
     window.cdrPageLimit = parseInt(newLimit, 10) || 25;
     window.loadCdrCallLogs(1);
 };
 
 // Initiate Click to Call Back
-window.cdrInitiateCallBack = async function() {
+window.cdrInitiateCallBack = async function () {
     if (!window.cdrSelectedCall) {
         if (window.showAlert) window.showAlert("No Call Selected", "Please select a call record from the table.", "error");
         return;
@@ -2514,7 +2524,7 @@ window.cdrInitiateCallBack = async function() {
 };
 
 // Export CSV of Current CDR Logs
-window.exportCdrCsv = function() {
+window.exportCdrCsv = function () {
     const calls = window.cdrCurrentCalls;
     if (!calls || calls.length === 0) {
         if (window.showAlert) window.showAlert("No Data", "No call records to export.", "info");
@@ -2583,7 +2593,7 @@ async function loadPerformanceData() {
 }
 
 // Play Real Audio Recording from Cloudflare R2 Stream
-window.playRealRecording = function(objectKey) {
+window.playRealRecording = function (objectKey) {
     const audioUrl = getApiUrl(`/media/${objectKey}`);
     const audio = new Audio(audioUrl);
     audio.play();
@@ -2591,10 +2601,10 @@ window.playRealRecording = function(objectKey) {
 };
 
 // Trigger Test Click to Call
-window.triggerTestCall = async function(crmUserId) {
+window.triggerTestCall = async function (crmUserId) {
     const userObj = (window.rawCrmUsers || []).find(u => String(u.user_id) === String(crmUserId));
     const userName = userObj ? userObj.name : 'Telecaller';
-    
+
     if (window.showAlert) {
         window.showAlert("Initiating Call", `Triggering test Click to Call for ${userName}...`, "info");
     }
@@ -2623,7 +2633,7 @@ window.triggerTestCall = async function(crmUserId) {
 };
 
 // Execute Test Call from Card Form
-window.executeTestCallFromCard = async function() {
+window.executeTestCallFromCard = async function () {
     const testSelect = document.getElementById('testAgentSelect');
     const phoneInput = document.getElementById('testCustomerPhoneInput');
     const crmUserId = testSelect ? testSelect.value : '';
@@ -2665,6 +2675,651 @@ window.executeTestCallFromCard = async function() {
     }
 };
 
+// ==============================================================
+// 🔴 LIVE AGENT STATUS & DELAY MONITORING
+// ==============================================================
 
+window.rawLiveAgentsData = [];
+window.liveStatusAutoRefreshInterval = null;
+window.liveStatusAutoRefreshRemaining = 10;
+window.liveStatusAutoRefreshPaused = false;
+window.isHistoricalLiveDate = false;
 
+// Date Helpers
+window.getTodayLocalDateString = function () {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
 
+window.getYesterdayLocalDateString = function () {
+    const now = new Date();
+    now.setDate(now.getDate() - 1);
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+// Helper: Format seconds to '1h 24m', '3m 12s', or '45s'
+window.formatLiveDuration = function (totalSeconds) {
+    if (totalSeconds === null || totalSeconds === undefined || isNaN(totalSeconds)) return '--';
+    const sec = Math.max(0, Math.floor(totalSeconds));
+    if (sec === 0) return '0s';
+    const hours = Math.floor(sec / 3600);
+    const minutes = Math.floor((sec % 3600) / 60);
+    const seconds = sec % 60;
+
+    const parts = [];
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+    if (seconds > 0 || parts.length === 0) parts.push(`${seconds}s`);
+    return parts.slice(0, 2).join(' ');
+};
+
+// Helper: Format time to 12-hour format '10:32 AM'
+window.formatLiveClockTime = function (isoDateString) {
+    if (!isoDateString) return '--';
+    try {
+        const d = new Date(isoDateString);
+        if (isNaN(d.getTime())) return '--';
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch (e) {
+        return '--';
+    }
+};
+
+// Quick Date Filter Buttons (Today / Yesterday)
+window.setLiveAgentDate = function (mode) {
+    const input = document.getElementById('liveAgentDateInput');
+    const btnToday = document.getElementById('btnDateToday');
+    const btnYest = document.getElementById('btnDateYesterday');
+
+    if (mode === 'today') {
+        const todayStr = window.getTodayLocalDateString();
+        window.isHistoricalLiveDate = false;
+        window.liveStatusAutoRefreshPaused = false;
+        if (input) input.value = todayStr;
+        if (btnToday) {
+            btnToday.style.background = '#10b981';
+            btnToday.style.color = '#ffffff';
+            btnToday.style.borderColor = '#10b981';
+        }
+        if (btnYest) {
+            btnYest.style.background = '#ffffff';
+            btnYest.style.color = '#475569';
+            btnYest.style.borderColor = '#cbd5e1';
+        }
+        window.loadLiveAgentStatus(todayStr).then(() => {
+            window.startLiveStatusAutoRefresh();
+        });
+    } else if (mode === 'yesterday') {
+        const yestStr = window.getYesterdayLocalDateString();
+        window.isHistoricalLiveDate = true;
+        if (input) input.value = yestStr;
+        if (btnYest) {
+            btnYest.style.background = '#2563eb';
+            btnYest.style.color = '#ffffff';
+            btnYest.style.borderColor = '#2563eb';
+        }
+        if (btnToday) {
+            btnToday.style.background = '#ffffff';
+            btnToday.style.color = '#475569';
+            btnToday.style.borderColor = '#cbd5e1';
+        }
+        window.stopLiveStatusAutoRefresh();
+        window.loadLiveAgentStatus(yestStr);
+    }
+};
+
+// Date Picker Input Change Event
+window.onLiveAgentDateChange = function (dateVal) {
+    if (!dateVal) return;
+    const todayStr = window.getTodayLocalDateString();
+    const yestStr = window.getYesterdayLocalDateString();
+
+    const btnToday = document.getElementById('btnDateToday');
+    const btnYest = document.getElementById('btnDateYesterday');
+
+    if (dateVal === todayStr) {
+        window.isHistoricalLiveDate = false;
+        window.liveStatusAutoRefreshPaused = false;
+        if (btnToday) {
+            btnToday.style.background = '#10b981';
+            btnToday.style.color = '#ffffff';
+            btnToday.style.borderColor = '#10b981';
+        }
+        if (btnYest) {
+            btnYest.style.background = '#ffffff';
+            btnYest.style.color = '#475569';
+            btnYest.style.borderColor = '#cbd5e1';
+        }
+        window.loadLiveAgentStatus(dateVal).then(() => {
+            window.startLiveStatusAutoRefresh();
+        });
+    } else {
+        window.isHistoricalLiveDate = true;
+        if (dateVal === yestStr) {
+            if (btnYest) {
+                btnYest.style.background = '#2563eb';
+                btnYest.style.color = '#ffffff';
+                btnYest.style.borderColor = '#2563eb';
+            }
+            if (btnToday) {
+                btnToday.style.background = '#ffffff';
+                btnToday.style.color = '#475569';
+                btnToday.style.borderColor = '#cbd5e1';
+            }
+        } else {
+            if (btnToday) {
+                btnToday.style.background = '#ffffff';
+                btnToday.style.color = '#475569';
+                btnToday.style.borderColor = '#cbd5e1';
+            }
+            if (btnYest) {
+                btnYest.style.background = '#ffffff';
+                btnYest.style.color = '#475569';
+                btnYest.style.borderColor = '#cbd5e1';
+            }
+        }
+        window.stopLiveStatusAutoRefresh();
+        window.loadLiveAgentStatus(dateVal);
+    }
+};
+
+// Manual Refresh Button Click
+window.manualRefreshLiveStatus = async function () {
+    await window.loadLiveAgentStatus();
+    if (!window.isHistoricalLiveDate && !window.liveStatusAutoRefreshPaused) {
+        window.startLiveStatusAutoRefresh();
+    }
+};
+
+// Load Live Telecaller Status from Backend
+window.loadLiveAgentStatus = async function (requestedDate = null) {
+    const refreshIcon = document.getElementById('liveRefreshIcon');
+    if (refreshIcon) refreshIcon.classList.add('fa-spin');
+
+    const dateInput = document.getElementById('liveAgentDateInput');
+    const todayStr = window.getTodayLocalDateString();
+
+    if (dateInput) {
+        if (!dateInput.value) dateInput.value = todayStr;
+        dateInput.max = todayStr;
+    }
+
+    const targetDate = requestedDate || (dateInput ? dateInput.value : todayStr) || todayStr;
+
+    try {
+        const res = await safeFetchJson(`/telephony/live-agent-status?date=${targetDate}`);
+        if (res && res.success && Array.isArray(res.agents)) {
+            window.rawLiveAgentsData = res.agents;
+            const isToday = res.is_today !== false;
+            window.isHistoricalLiveDate = !isToday;
+
+            // 1. Update Date Badge & Auto-refresh Container
+            const dateBadge = document.getElementById('liveAgentDateBadge');
+            const autoRefreshBox = document.getElementById('liveAutoRefreshContainer');
+            const timerEl = document.getElementById('liveStatusRefreshTimer');
+
+            if (dateBadge) {
+                if (isToday) {
+                    dateBadge.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#10b981;animation:pulse-dot 1.8s infinite;display:inline-block;margin-right:4px;"></span> Live: Today';
+                    dateBadge.style.background = '#ecfdf5';
+                    dateBadge.style.color = '#065f46';
+                    dateBadge.style.borderColor = '#a7f3d0';
+                    if (autoRefreshBox) autoRefreshBox.style.display = 'flex';
+                } else {
+                    dateBadge.innerHTML = `<i class="fas fa-calendar-alt" style="margin-right:4px;"></i> Date: ${res.selected_date}`;
+                    dateBadge.style.background = '#eff6ff';
+                    dateBadge.style.color = '#1e40af';
+                    dateBadge.style.borderColor = '#bfdbfe';
+                    if (autoRefreshBox) autoRefreshBox.style.display = 'none';
+                    if (timerEl) timerEl.textContent = 'Auto-refresh paused';
+                }
+            }
+
+            // 2. Update KPI Summary Cards
+            const summary = res.summary || {};
+            const elInCall = document.getElementById('kpiInCallCount');
+            const elIdle = document.getElementById('kpiIdleCount');
+            const elDelayed = document.getElementById('kpiDelayedCount');
+            const elHighDelay = document.getElementById('kpiHighDelayCount');
+            const elTeamAvgGap = document.getElementById('kpiTeamAvgGap');
+            const elOffline = document.getElementById('kpiOfflineCount');
+
+            const cardTitles = document.querySelectorAll('.acefone-kpi-grid .acefone-kpi-title');
+
+            if (isToday) {
+                if (cardTitles[0]) cardTitles[0].textContent = 'Currently In Call';
+                if (cardTitles[1]) cardTitles[1].textContent = 'Idle / Ready (< 5m)';
+                if (cardTitles[2]) cardTitles[2].textContent = 'Delayed (5 - 15m)';
+                if (cardTitles[3]) cardTitles[3].textContent = 'High Delay (> 15m)';
+                if (cardTitles[4]) cardTitles[4].textContent = 'Team Avg. Gap';
+                if (cardTitles[5]) cardTitles[5].textContent = 'Offline / Inactive';
+
+                const delayedCount = res.agents.filter(a => a.status === 'DELAYED').length;
+                if (elInCall) elInCall.textContent = summary.in_call_count ?? 0;
+                if (elIdle) elIdle.textContent = summary.idle_count ?? 0;
+                if (elDelayed) elDelayed.textContent = delayedCount;
+                if (elHighDelay) elHighDelay.textContent = summary.high_delay_count ?? 0;
+                if (elTeamAvgGap) elTeamAvgGap.textContent = window.formatLiveDuration(summary.team_avg_gap_seconds) || '0s';
+                if (elOffline) elOffline.textContent = summary.offline_count ?? 0;
+            } else {
+                // Historical Mode (Yesterday or past date)
+                if (cardTitles[0]) cardTitles[0].textContent = 'Active Telecallers';
+                if (cardTitles[1]) cardTitles[1].textContent = 'Total Dials on Date';
+                if (cardTitles[2]) cardTitles[2].textContent = 'Unique Leads Called';
+                if (cardTitles[3]) cardTitles[3].textContent = 'Connected Calls';
+                if (cardTitles[4]) cardTitles[4].textContent = 'Team Avg. Gap';
+                if (cardTitles[5]) cardTitles[5].textContent = 'Offline / 0 Calls';
+
+                const totalConn = res.agents.reduce((acc, a) => acc + (a.connected_calls_today || 0), 0);
+                if (elInCall) elInCall.textContent = summary.active_shift_count ?? res.agents.filter(a => a.total_calls_today > 0).length;
+                if (elIdle) elIdle.textContent = summary.total_dials ?? res.agents.reduce((acc, a) => acc + (a.total_calls_today || 0), 0);
+                if (elDelayed) elDelayed.textContent = summary.total_unique_customers ?? res.agents.reduce((acc, a) => acc + (a.unique_customers_today || 0), 0);
+                if (elHighDelay) elHighDelay.textContent = totalConn;
+                if (elTeamAvgGap) elTeamAvgGap.textContent = window.formatLiveDuration(summary.team_avg_gap_seconds) || '0s';
+                if (elOffline) elOffline.textContent = summary.offline_count ?? res.agents.filter(a => a.total_calls_today === 0).length;
+            }
+
+            // 3. Telecaller Count Badge & Last Updated Timestamp
+            const badgeEl = document.getElementById('liveAgentCountBadge');
+            if (badgeEl) badgeEl.textContent = `${res.agents.length} Telecaller${res.agents.length === 1 ? '' : 's'}`;
+
+            const updatedEl = document.getElementById('liveStatusLastUpdated');
+            if (updatedEl) {
+                const now = new Date();
+                updatedEl.textContent = `Updated: ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`;
+            }
+
+            // 4. Render Table
+            window.renderLiveAgentsTable(res.agents);
+
+            // 5. Ensure Auto-Refresh is active if Today and tab is visible
+            if (isToday && !window.liveStatusAutoRefreshPaused) {
+                const livePanel = document.getElementById('tab-panel-live-status');
+                const isTabActive = livePanel && livePanel.style.display !== 'none';
+                if (isTabActive && !window.liveStatusAutoRefreshInterval) {
+                    window.startLiveStatusAutoRefresh();
+                }
+            }
+        } else {
+            console.warn("Live agent status response error:", res);
+        }
+    } catch (err) {
+        console.error("Failed to load live agent status:", err);
+        const tbody = document.getElementById('liveAgentTableBody');
+        if (tbody) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="9" style="text-align: center; padding: 2rem; color: #ef4444;">
+                        <i class="fas fa-exclamation-triangle" style="font-size: 1.5rem; margin-bottom: 0.5rem; display: block;"></i>
+                        Failed to fetch live agent status: ${err.message}
+                    </td>
+                </tr>
+            `;
+        }
+    } finally {
+        if (refreshIcon) refreshIcon.classList.remove('fa-spin');
+    }
+};
+
+// Render Table with Filtering & Searching
+window.renderLiveAgentsTable = function (agents) {
+    const tbody = document.getElementById('liveAgentTableBody');
+    if (!tbody) return;
+
+    const searchTerm = (document.getElementById('liveAgentSearch')?.value || '').toLowerCase().trim();
+    const statusFilter = (document.getElementById('liveStatusFilter')?.value || 'ALL').toUpperCase();
+
+    // Filter agents
+    let filtered = (agents || []).filter(agent => {
+        // Status filter
+        if (statusFilter !== 'ALL') {
+            if (statusFilter === 'IN_CALL' && agent.status !== 'IN_CALL') return false;
+            if (statusFilter === 'IDLE' && agent.status !== 'IDLE') return false;
+            if (statusFilter === 'DELAYED' && agent.status !== 'DELAYED') return false;
+            if (statusFilter === 'HIGH_DELAY' && agent.status !== 'HIGH_DELAY') return false;
+            if (statusFilter === 'OFFLINE' && agent.status !== 'OFFLINE') return false;
+        }
+        // Search term filter (name, phone, role, last customer, active customer)
+        if (searchTerm) {
+            const name = (agent.telecaller_name || '').toLowerCase();
+            const phone = (agent.phone || '').toLowerCase();
+            const role = (agent.crm_role || '').toLowerCase();
+            const lastCust = (agent.last_call?.customer_phone || '').toLowerCase();
+            const activeCust = (agent.active_call?.customer_phone || '').toLowerCase();
+            if (!name.includes(searchTerm) && !phone.includes(searchTerm) && !role.includes(searchTerm) && !lastCust.includes(searchTerm) && !activeCust.includes(searchTerm)) {
+                return false;
+            }
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9" style="text-align: center; padding: 2.5rem; color: #94a3b8;">
+                    <i class="fas fa-search" style="font-size: 1.5rem; margin-bottom: 0.5rem; display: block; color: #cbd5e1;"></i>
+                    No telecallers match the current filter or search criteria.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    let rowsHtml = '';
+    filtered.forEach(agent => {
+        // Initials avatar
+        const initials = (agent.telecaller_name || 'AG')
+            .split(' ')
+            .map(w => w[0])
+            .slice(0, 2)
+            .join('')
+            .toUpperCase();
+
+        // Status Styling & Avatar Ring
+        let avatarBorder = '#94a3b8';
+        let statusBadge = '';
+        let delayDisplay = '';
+        let activeCallSnippet = '';
+
+        if (agent.status === 'IN_CALL') {
+            avatarBorder = '#10b981';
+            const active = agent.active_call || {};
+            const custPhone = active.customer_phone || 'Customer';
+            const dur = active.duration_seconds || 0;
+            const src = active.source === 'crm_live' ? 'CRM Direct' : 'Acefone Live';
+
+            statusBadge = `
+                <div style="display:inline-flex;align-items:center;gap:6px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:4px 9px;border-radius:20px;font-size:0.75rem;font-weight:700;">
+                    <span style="width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 0 2px rgba(16,185,129,0.3);animation:pulse-dot 1.5s infinite;"></span>
+                    IN CALL
+                </div>
+            `;
+            activeCallSnippet = `
+                <div style="margin-top:4px;font-size:0.75rem;color:#0f172a;display:flex;flex-direction:column;gap:2px;">
+                    <span style="font-weight:600;"><i class="fas fa-phone-alt" style="color:#10b981;font-size:0.7rem;"></i> ${custPhone}</span>
+                    <span style="font-size:0.7rem;color:#64748b;">Duration: <strong style="color:#059669;">${window.formatLiveDuration(dur)}</strong> (${src})</span>
+                </div>
+            `;
+
+            delayDisplay = `
+                <div style="display:inline-flex;align-items:center;gap:4px;color:#10b981;font-weight:700;font-size:0.85rem;">
+                    <i class="fas fa-headset"></i> 0s
+                </div>
+                <div style="font-size:0.7rem;color:#059669;font-weight:600;">Speaking Now</div>
+            `;
+        } else if (agent.status === 'IDLE') {
+            avatarBorder = '#3b82f6';
+            statusBadge = `
+                <span class="badge-status" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">
+                    <i class="fas fa-check-circle" style="margin-right:4px;"></i> Idle / Ready
+                </span>
+            `;
+            delayDisplay = `
+                <span style="color:#2563eb;font-weight:700;font-size:0.92rem;">${window.formatLiveDuration(agent.current_delay_seconds)}</span>
+                <div style="font-size:0.7rem;color:#64748b;">Ready / Dialing</div>
+            `;
+        } else if (agent.status === 'DELAYED') {
+            avatarBorder = '#f59e0b';
+            statusBadge = `
+                <span class="badge-status" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;">
+                    <i class="fas fa-clock" style="margin-right:4px;"></i> Delayed (5-15m)
+                </span>
+            `;
+            delayDisplay = `
+                <span style="color:#d97706;font-weight:700;font-size:0.92rem;"><i class="fas fa-hourglass-half"></i> ${window.formatLiveDuration(agent.current_delay_seconds)}</span>
+                <div style="font-size:0.7rem;color:#b45309;font-weight:600;">Inter-call delay</div>
+            `;
+        } else if (agent.status === 'HIGH_DELAY') {
+            avatarBorder = '#ef4444';
+            statusBadge = `
+                <span class="badge-status" style="background:#fef2f2;color:#991b1b;border:1px solid #fecaca;">
+                    <i class="fas fa-exclamation-triangle" style="margin-right:4px;"></i> High Delay (&gt;15m)
+                </span>
+            `;
+            delayDisplay = `
+                <div style="display:inline-flex;align-items:center;gap:4px;background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:6px;border:1px solid #fca5a5;font-weight:800;font-size:0.88rem;">
+                    <i class="fas fa-exclamation-circle"></i> ${window.formatLiveDuration(agent.current_delay_seconds)}
+                </div>
+                <div style="font-size:0.7rem;color:#dc2626;font-weight:700;margin-top:2px;">⚠️ Inactive / Wasting time</div>
+            `;
+        } else if (agent.status === 'COMPLETED') {
+            // Shift completed on historical date
+            avatarBorder = '#10b981';
+            statusBadge = `
+                <span class="badge-status" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">
+                    <i class="fas fa-check-double" style="margin-right:4px;"></i> Active Shift
+                </span>
+            `;
+            delayDisplay = `
+                <span style="color:#059669;font-weight:700;font-size:0.88rem;"><i class="fas fa-flag-checkered"></i> Completed</span>
+                <div style="font-size:0.7rem;color:#64748b;">${agent.last_call ? 'Last call ' + window.formatLiveClockTime(agent.last_call.started_at) : 'Active Day'}</div>
+            `;
+        } else {
+            // OFFLINE
+            avatarBorder = '#94a3b8';
+            statusBadge = `
+                <span class="badge-status" style="background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;">
+                    <i class="fas fa-moon" style="margin-right:4px;"></i> Offline
+                </span>
+            `;
+            delayDisplay = `
+                <span style="color:#94a3b8;font-size:0.85rem;">--</span>
+                <div style="font-size:0.7rem;color:#94a3b8;">No calls on date</div>
+            `;
+        }
+
+        // Avg Gap & Speed Badge
+        let avgGapHtml = '--';
+        if (agent.avg_gap_seconds > 0) {
+            const avgSec = agent.avg_gap_seconds;
+            let speedBadge = '';
+            if (avgSec <= 90) {
+                speedBadge = '<span style="display:inline-block;margin-top:3px;font-size:0.68rem;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:1px 6px;border-radius:4px;font-weight:700;">⚡ Fast Dialing</span>';
+            } else if (avgSec <= 240) {
+                speedBadge = '<span style="display:inline-block;margin-top:3px;font-size:0.68rem;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;padding:1px 6px;border-radius:4px;font-weight:600;">✓ Normal Pace</span>';
+            } else {
+                speedBadge = '<span style="display:inline-block;margin-top:3px;font-size:0.68rem;background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:1px 6px;border-radius:4px;font-weight:600;">⚠️ Slow Pace</span>';
+            }
+            avgGapHtml = `
+                <div style="font-weight:700;font-size:0.92rem;color:#0f172a;">${window.formatLiveDuration(avgSec)}</div>
+                ${speedBadge}
+            `;
+        }
+
+        // Max Gap / Break on Date
+        let maxGapHtml = '--';
+        if (agent.max_gap_seconds > 0) {
+            let intervalText = '';
+            if (agent.max_gap_interval && agent.max_gap_interval.from && agent.max_gap_interval.to) {
+                intervalText = `${window.formatLiveClockTime(agent.max_gap_interval.from)} - ${window.formatLiveClockTime(agent.max_gap_interval.to)}`;
+            }
+            maxGapHtml = `
+                <div style="font-weight:700;font-size:0.9rem;color:#475569;">${window.formatLiveDuration(agent.max_gap_seconds)}</div>
+                ${intervalText ? `<div style="font-size:0.68rem;color:#94a3b8;">${intervalText}</div>` : ''}
+            `;
+        }
+
+        // Calls on Date Breakdown
+        const totalCalls = agent.total_calls_today || 0;
+        const connCalls = agent.connected_calls_today || 0;
+        const missCalls = agent.missed_calls_today || 0;
+        const connPct = totalCalls > 0 ? Math.round((connCalls / totalCalls) * 100) : 0;
+
+        const callsHtml = totalCalls > 0 ? `
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+                <span style="font-weight:800;font-size:0.95rem;color:#0f172a;">${totalCalls}</span>
+                <span style="font-size:0.7rem;color:#64748b;font-weight:600;">dials (${connPct}% conn.)</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <span style="background:#dcfce7;color:#166534;font-size:0.68rem;font-weight:700;padding:2px 5px;border-radius:4px;">${connCalls} Conn</span>
+                <span style="background:#fee2e2;color:#991b1b;font-size:0.68rem;font-weight:700;padding:2px 5px;border-radius:4px;">${missCalls} Miss</span>
+            </div>
+        ` : `
+            <span style="color:#94a3b8;font-size:0.85rem;">0 calls</span>
+        `;
+
+        // Unique Customers Called on Date
+        const uniqueCust = agent.unique_customers_today || 0;
+        const uniqueHtml = uniqueCust > 0 ? `
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
+                <span style="font-weight:800;font-size:0.95rem;color:#0f172a;">${uniqueCust}</span>
+                <span style="font-size:0.7rem;color:#64748b;font-weight:600;">customers</span>
+            </div>
+            <div style="font-size:0.68rem;color:#2563eb;font-weight:600;display:inline-flex;align-items:center;gap:3px;">
+                <i class="fas fa-users" style="font-size:0.65rem;"></i> Unique Leads
+            </div>
+        ` : `
+            <span style="color:#94a3b8;font-size:0.85rem;">0 leads</span>
+        `;
+
+        // Total Talk Time
+        const talkHtml = agent.total_talk_time_seconds > 0 ? `
+            <span style="font-weight:700;font-size:0.92rem;color:#0f172a;">${window.formatLiveDuration(agent.total_talk_time_seconds)}</span>
+        ` : `
+            <span style="color:#94a3b8;font-size:0.85rem;">0s</span>
+        `;
+
+        // Last Call Info
+        let lastCallHtml = '<span style="color:#94a3b8;font-size:0.85rem;">No calls on date</span>';
+        if (agent.last_call) {
+            const lc = agent.last_call;
+            const isConn = (lc.technical_status || '').toUpperCase() === 'COMPLETED' || (lc.talk_time_seconds > 0);
+            const statusClass = isConn ? 'badge-connected' : 'badge-missed';
+            const statusText = isConn ? 'Connected' : 'Missed';
+            lastCallHtml = `
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="badge-status ${statusClass}" style="font-size:0.65rem;padding:1px 5px;">${statusText}</span>
+                    <span style="font-weight:600;font-size:0.8rem;color:#0f172a;">${lc.customer_phone || '--'}</span>
+                </div>
+                <div style="font-size:0.7rem;color:#64748b;margin-top:2px;">
+                    <span>${window.formatLiveClockTime(lc.started_at)}</span> &bull; 
+                    <span>Dur: ${window.formatLiveDuration(lc.duration_seconds || lc.talk_time_seconds)}</span>
+                </div>
+            `;
+        }
+
+        // Clean role name
+        const cleanRole = (agent.crm_role || 'telecaller').replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+
+        rowsHtml += `
+            <tr>
+                <td>
+                    <div style="display:flex;align-items:center;gap:0.75rem;">
+                        <div style="width:38px;height:38px;border-radius:50%;background:#f1f5f9;color:#1e293b;border:2px solid ${avatarBorder};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8rem;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+                            ${initials}
+                        </div>
+                        <div>
+                            <div style="font-weight:800;color:#0f172a;font-size:0.9rem;">${agent.telecaller_name}</div>
+                            <div style="font-size:0.72rem;color:#64748b;display:flex;align-items:center;gap:6px;margin-top:1px;">
+                                <span><i class="fas fa-phone" style="font-size:0.65rem;"></i> ${agent.phone || '--'}</span>
+                                ${agent.extension ? `<span>&bull; Ext: ${agent.extension}</span>` : ''}
+                            </div>
+                            <div style="font-size:0.68rem;color:#94a3b8;font-weight:500;">${cleanRole}</div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    ${statusBadge}
+                    ${activeCallSnippet}
+                </td>
+                <td>${delayDisplay}</td>
+                <td>${avgGapHtml}</td>
+                <td>${maxGapHtml}</td>
+                <td>${callsHtml}</td>
+                <td>${uniqueHtml}</td>
+                <td>${talkHtml}</td>
+                <td>${lastCallHtml}</td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = rowsHtml;
+};
+
+// Filter live agents table on user search or dropdown select
+window.filterLiveAgentsTable = function () {
+    window.renderLiveAgentsTable(window.rawLiveAgentsData || []);
+};
+
+// Auto-Refresh Logic (every 10 seconds)
+window.startLiveStatusAutoRefresh = function () {
+    window.stopLiveStatusAutoRefresh();
+
+    const dateInput = document.getElementById('liveAgentDateInput');
+    const todayStr = window.getTodayLocalDateString();
+    const isToday = !dateInput || !dateInput.value || (dateInput.value === todayStr);
+
+    if (!isToday || window.isHistoricalLiveDate) {
+        const timerEl = document.getElementById('liveStatusRefreshTimer');
+        if (timerEl) timerEl.textContent = 'Auto-refresh paused';
+        return;
+    }
+
+    window.liveStatusAutoRefreshRemaining = 10;
+    window.liveStatusAutoRefreshPaused = false;
+
+    const timerEl = document.getElementById('liveStatusRefreshTimer');
+    const toggleBtn = document.getElementById('btnToggleLiveAutoRefresh');
+    if (toggleBtn) toggleBtn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+    if (timerEl) timerEl.textContent = 'Refreshes in 10s';
+
+    window.liveStatusAutoRefreshInterval = setInterval(async () => {
+        if (window.liveStatusAutoRefreshPaused || window.isHistoricalLiveDate) return;
+
+        // Check if tab panel is visible
+        const livePanel = document.getElementById('tab-panel-live-status');
+        if (livePanel && livePanel.style.display === 'none') {
+            window.stopLiveStatusAutoRefresh();
+            return;
+        }
+
+        const tEl = document.getElementById('liveStatusRefreshTimer');
+        window.liveStatusAutoRefreshRemaining--;
+
+        if (window.liveStatusAutoRefreshRemaining <= 0) {
+            window.liveStatusAutoRefreshRemaining = 10;
+            if (tEl) tEl.textContent = 'Refreshing...';
+            try {
+                await window.loadLiveAgentStatus();
+            } catch (e) {
+                console.warn('Auto refresh error:', e);
+            }
+            if (tEl && !window.liveStatusAutoRefreshPaused && !window.isHistoricalLiveDate) {
+                tEl.textContent = 'Refreshes in 10s';
+            }
+        } else {
+            if (tEl) tEl.textContent = `Refreshes in ${window.liveStatusAutoRefreshRemaining}s`;
+        }
+    }, 1000);
+};
+
+window.stopLiveStatusAutoRefresh = function () {
+    if (window.liveStatusAutoRefreshInterval) {
+        clearInterval(window.liveStatusAutoRefreshInterval);
+        window.liveStatusAutoRefreshInterval = null;
+    }
+};
+
+window.toggleLiveStatusAutoRefresh = function () {
+    if (window.isHistoricalLiveDate) return;
+    window.liveStatusAutoRefreshPaused = !window.liveStatusAutoRefreshPaused;
+    const toggleBtn = document.getElementById('btnToggleLiveAutoRefresh');
+    const timerEl = document.getElementById('liveStatusRefreshTimer');
+
+    if (window.liveStatusAutoRefreshPaused) {
+        if (toggleBtn) toggleBtn.innerHTML = '<i class="fas fa-play"></i> Resume';
+        if (timerEl) timerEl.textContent = 'Auto-refresh paused';
+        window.stopLiveStatusAutoRefresh();
+    } else {
+        if (toggleBtn) toggleBtn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+        window.liveStatusAutoRefreshRemaining = 10;
+        if (timerEl) timerEl.textContent = 'Refreshes in 10s';
+        window.startLiveStatusAutoRefresh();
+    }
+};

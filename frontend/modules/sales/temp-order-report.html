@@ -296,6 +296,9 @@
                 <button class="tor-tab-btn" id="tab-summary" onclick="switchTab('summary')">
                     <i class="fas fa-chart-bar"></i> Monthly Summary
                 </button>
+                <button class="tor-tab-btn" id="tab-weekly" onclick="switchTab('weekly')">
+                    <i class="fas fa-calendar-week"></i> Weekly Summary
+                </button>
             </div>
 
             <!-- ═══ TAB: DAILY RECORDS ═══ -->
@@ -429,6 +432,55 @@
                     </div>
                 </div>
             </div>
+
+            <!-- ═══ TAB: WEEKLY SUMMARY ═══ -->
+            <div id="panel-weekly" style="display:none;">
+                <div class="tor-card" style="padding:1.25rem 1.5rem;">
+                    <div class="tor-filter-bar">
+                        <div class="tor-field">
+                            <label>From Date</label>
+                            <input type="date" id="wk_from_date" onchange="loadWeeklySummary()">
+                        </div>
+                        <div class="tor-field">
+                            <label>To Date</label>
+                            <input type="date" id="wk_to_date" onchange="loadWeeklySummary()">
+                        </div>
+                        <div class="tor-field">
+                            <label>Telecaller</label>
+                            <select id="wk_telecaller" onchange="loadWeeklySummary()">
+                                <option value="">All Telecallers</option>
+                            </select>
+                        </div>
+                        <button class="tor-btn-clear" onclick="resetWeeklyDates()"><i class="fas fa-rotate-left"></i> This Week</button>
+                    </div>
+                </div>
+                <div class="tor-stats-row">
+                    <div class="tor-stat"><div class="label">Total Products Sold</div><div class="value indigo" id="wk_stat_qty">—</div></div>
+                    <div class="tor-stat"><div class="label">Grand Total Amount</div><div class="value emerald" id="wk_stat_amount">—</div></div>
+                    <div class="tor-stat"><div class="label">Product Lines</div><div class="value" id="wk_stat_products">—</div></div>
+                </div>
+                <div class="tor-card" style="padding:0;overflow:hidden;">
+                    <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--tor-border);font-size:0.85rem;font-weight:700;color:#1e293b;">
+                        <i class="fas fa-boxes-stacking" style="color:var(--tor-primary);margin-right:0.4rem;"></i>Product-wise Breakdown
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead><tr><th>#</th><th>Product</th><th>Qty Sold</th><th>Total Amount (₹)</th></tr></thead>
+                            <tbody id="weeklyProductBody"><tr><td colspan="4" class="tor-loading"><i class="fas fa-circle-notch fa-spin"></i></td></tr></tbody>
+                            <tfoot><tr><td colspan="2">GRAND TOTAL</td><td id="wk_foot_qty">—</td><td id="wk_foot_amount">—</td></tr></tfoot>
+                        </table>
+                    </div>
+                </div>
+                <div class="tor-tc-section" id="wkTcBreakdownSection" style="display:none;">
+                    <div class="tor-tc-section-title"><i class="fas fa-users" style="margin-right:0.4rem;"></i>Telecaller-wise Breakdown</div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead><tr><th>#</th><th>Telecaller</th><th>Records</th><th>Qty Sold</th><th>Total Amount (₹)</th></tr></thead>
+                            <tbody id="weeklyTcBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </main>
 </div>
@@ -451,8 +503,8 @@
         <!-- Body -->
         <div class="tor-modal-body">
 
-            <!-- Date + Telecaller -->
-            <div class="tor-top-fields">
+            <!-- Date + Telecaller + Order Source -->
+            <div class="tor-top-fields" style="grid-template-columns: repeat(3, 1fr);">
                 <div class="tor-field">
                     <label>Record Date <span class="req">*</span></label>
                     <input type="date" id="form_date" required>
@@ -461,6 +513,19 @@
                     <label>Telecaller <span class="req">*</span></label>
                     <select id="form_telecaller" required>
                         <option value="">— Select Telecaller —</option>
+                    </select>
+                </div>
+                <div class="tor-field">
+                    <label>Order From <span class="req">*</span></label>
+                    <select id="form_order_source" required>
+                        <option value="">— Select Order Source —</option>
+                        <option value="CRM">CRM</option>
+                        <option value="Direct Call">Direct Call</option>
+                        <option value="Carousel Form">Carousel Form</option>
+                        <option value="Carousel Msg">Carousel Msg</option>
+                        <option value="Social Media">Social Media</option>
+                        <option value="Influencing Marketing">Influencing Marketing</option>
+                        <option value="Others">Others</option>
                     </select>
                 </div>
             </div>

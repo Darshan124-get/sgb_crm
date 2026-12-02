@@ -8,6 +8,8 @@ router.get('/stats', authenticateToken, leadController.getStats);
 router.post('/bulk-assign', authenticateToken, leadController.bulkAssign);
 router.post('/bulk-unassign', authenticateToken, leadController.bulkUnassign);
 router.post('/auto-assign', authenticateToken, leadController.autoAssign);
+router.get('/assign-messages', authenticateToken, leadController.getAssignMessages);
+router.put('/assign-messages/:userId', authenticateToken, leadController.saveAssignMessage);
 
 router.get('/:id', authenticateToken, leadController.getLeadById);
 router.post('/', authenticateToken, isAdminOrSales, leadController.createLead);

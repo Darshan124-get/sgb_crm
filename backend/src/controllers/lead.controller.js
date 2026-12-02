@@ -99,10 +99,17 @@ exports.getLeads = async (req, res) => {
         }
 
         if (req.query.campaign_id && req.query.campaign_id !== 'all') {
-            const [[campaign]] = await pool.query('SELECT tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
-            if (campaign) {
-                query += ' AND TRIM(REPLACE(REPLACE(l.first_message, \'\\n\', \'\'), \'\\r\', \'\')) = TRIM(REPLACE(REPLACE(?, \'\\n\', \'\'), \'\\r\', \'\'))';
-                params.push(campaign.tag_line);
+            if (req.query.campaign_id === 'direct_whatsapp') {
+                query += ` AND l.source = 'whatsapp' AND NOT EXISTS (
+                    SELECT 1 FROM campaigns c
+                    WHERE TRIM(REPLACE(REPLACE(c.tag_line, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', ''))
+                )`;
+            } else {
+                const [[campaign]] = await pool.query('SELECT tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
+                if (campaign) {
+                    query += ' AND TRIM(REPLACE(REPLACE(l.first_message, \'\\n\', \'\'), \'\\r\', \'\')) = TRIM(REPLACE(REPLACE(?, \'\\n\', \'\'), \'\\r\', \'\'))';
+                    params.push(campaign.tag_line);
+                }
             }
         }
 
@@ -958,6 +965,11 @@ exports.assignLead = async (req, res) => {
             console.error('FCM Notification error (assignLead):', notifErr.message);
         }
 
+        // Auto-send telecaller's custom WhatsApp welcome message (non-blocking)
+        sendLeadAssignMessage([req.params.id], assigned_to).catch(err =>
+            console.error('Auto assign message error (assignLead):', err.message)
+        );
+
         res.json({ message: 'Lead assigned successfully' });
     } catch (err) {
         res.status(500).json({ message: 'Error assigning lead' });
@@ -1221,6 +1233,11 @@ exports.bulkAssign = async (req, res) => {
             console.error('FCM Notification error (bulkAssign):', notifErr.message);
         }
 
+        // Auto-send telecaller's custom WhatsApp welcome message (non-blocking)
+        sendLeadAssignMessage(leadIds, staffId).catch(err =>
+            console.error('Auto assign message error (bulkAssign):', err.message)
+        );
+
         res.json({ message: 'Bulk assignment complete', count: result.affectedRows });
     } catch (err) {
         try { if (connection) await connection.rollback(); } catch (re) { }
@@ -1399,5 +1416,107 @@ exports.addLeadNote = async (req, res) => {
     } catch (err) {
         console.error('addLeadNote Error:', err);
         res.status(500).json({ message: 'Error adding note: ' + err.message });
+    }
+};
+
+/**
+ * Helper: Send telecaller's custom WhatsApp message to newly assigned leads (within 24h window)
+ */
+async function sendLeadAssignMessage(leadIds, assignedToUserId) {
+    if (!assignedToUserId || !Array.isArray(leadIds) || leadIds.length === 0) return;
+    try {
+        const [userRows] = await pool.query(
+            'SELECT user_id, name, phone, lead_assign_message, lead_assign_message_enabled FROM users WHERE user_id = ?',
+            [assignedToUserId]
+        );
+        const staff = userRows[0];
+        if (!staff || !staff.lead_assign_message_enabled || !staff.lead_assign_message || !staff.lead_assign_message.trim()) {
+            return;
+        }
+
+        const [leads] = await pool.query(
+            'SELECT lead_id, customer_name, phone_number FROM leads WHERE lead_id IN (?)',
+            [leadIds]
+        );
+        if (!leads.length) return;
+
+        const whatsappService = require('../services/whatsapp.service');
+        const messageService = require('../services/message.service');
+        const { normalizePhone } = require('../utils/phoneUtils');
+
+        for (const lead of leads) {
+            if (!lead.phone_number) continue;
+            const cleanPhone = normalizePhone(lead.phone_number);
+            if (!cleanPhone) continue;
+
+            const finalMessage = staff.lead_assign_message
+                .replace(/\{telecaller_name\}/gi, staff.name || '')
+                .replace(/\{telecaller_phone\}/gi, staff.phone || '')
+                .replace(/\{customer_name\}/gi, lead.customer_name || 'Customer')
+                .trim();
+
+            if (!finalMessage) continue;
+
+            try {
+                const waResult = await whatsappService.sendMessage(cleanPhone, finalMessage);
+                const msgId = waResult?.messages?.[0]?.id || `assign_${Date.now()}_${lead.lead_id}`;
+                await messageService.saveOutgoingMessage({
+                    chatId: msgId,
+                    phone: cleanPhone,
+                    messageType: 'text',
+                    body: finalMessage,
+                    status: 'sent',
+                    senderId: staff.user_id,
+                    senderName: staff.name || 'System'
+                });
+            } catch (sendErr) {
+                console.error(`[AssignMessage] Failed for lead ${lead.lead_id} (${cleanPhone}):`, sendErr.message);
+            }
+        }
+    } catch (err) {
+        console.error('[AssignMessage] Error:', err.message);
+    }
+}
+
+/**
+ * GET /api/leads/assign-messages
+ * Fetch all telecallers/sales staff with their custom lead-assignment WhatsApp message
+ */
+exports.getAssignMessages = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT u.user_id, u.name, u.phone, COALESCE(r.name, 'staff') AS role,
+                   u.lead_assign_message, u.lead_assign_message_enabled
+            FROM users u
+            LEFT JOIN roles r ON u.role_id = r.role_id
+            WHERE r.name LIKE '%telecaller%'
+              AND u.status = 'active'
+            ORDER BY u.name ASC
+        `);
+        res.json({ success: true, staff: rows });
+    } catch (err) {
+        console.error('getAssignMessages Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch telecaller assign messages' });
+    }
+};
+
+/**
+ * PUT /api/leads/assign-messages/:userId
+ * Update a telecaller's custom lead-assignment WhatsApp message & enabled toggle
+ */
+exports.saveAssignMessage = async (req, res) => {
+    try {
+        const { userId } = req.params;
+        const { lead_assign_message, lead_assign_message_enabled } = req.body;
+
+        await pool.query(
+            'UPDATE users SET lead_assign_message = ?, lead_assign_message_enabled = ? WHERE user_id = ?',
+            [lead_assign_message || null, lead_assign_message_enabled ? 1 : 0, userId]
+        );
+
+        res.json({ success: true, message: 'Telecaller assign message saved successfully' });
+    } catch (err) {
+        console.error('saveAssignMessage Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to save telecaller assign message' });
     }
 };

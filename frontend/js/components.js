@@ -1916,6 +1916,7 @@ async function initLeadList(filters = {}, page = 1) {
                         const campaigns = await response.json();
                         const val = campaignF.value;
                         let html = '<option value="all">All Campaigns</option>';
+                        html += '<option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>';
                         campaigns.forEach(c => {
                             html += `<option value="${c.id}">${c.campaign_id} - ${c.tag_line.substring(0, 30)}${c.tag_line.length > 30 ? '...' : ''}</option>`;
                         });

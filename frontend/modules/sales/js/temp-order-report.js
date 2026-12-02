@@ -131,11 +131,24 @@ function populateTelecallerDropdowns() {
 async function loadProducts() {
     try {
         const token = localStorage.getItem('token');
-        const res   = await fetch(`${window.API_URL}/products`, {
-            headers: { Authorization: `Bearer ${token}` }
-        });
-        if (!res.ok) throw new Error('Failed to fetch products');
-        _allProducts = await res.json();
+        const [prodRes, setsRes] = await Promise.all([
+            fetch(`${window.API_URL}/products`, { headers: { Authorization: `Bearer ${token}` } }),
+            fetch(`${window.API_URL}/product-sets`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+        ]);
+        if (!prodRes.ok) throw new Error('Failed to fetch products');
+        const products = await prodRes.json();
+        let fullSets = [];
+        if (setsRes && setsRes.ok) {
+            const setsData = await setsRes.json();
+            const setsArr = Array.isArray(setsData) ? setsData : (setsData.sets || setsData.data || []);
+            fullSets = setsArr.map(s => ({
+                product_id: `set_${s.set_id}`,
+                name: `${s.name} (Full Set)`,
+                selling_price: s.total_price || 0,
+                is_full_set: true
+            }));
+        }
+        _allProducts = [...fullSets, ...products];
 
         // Populate edit modal product dropdown
         const editProduct = document.getElementById('edit_product');
@@ -177,12 +190,18 @@ function renderProductCards(searchQuery = '') {
         const pid = String(p.product_id);
         const isSelected = _selectedProducts.has(pid);
         const price = parseFloat(p.selling_price || 0);
+        const isSet = !!p.is_full_set;
+
+        const cardStyle = isSet && !isSelected
+            ? 'background:#faf5ff;border-color:#d8b4fe;'
+            : '';
+        const priceStyle = isSet ? 'color:#9333ea;font-weight:800;' : '';
 
         return `
-            <div class="prod-card ${isSelected ? 'selected' : ''}" id="prodCard_${pid}" onclick="toggleProductSelection('${pid}')">
+            <div class="prod-card ${isSelected ? 'selected' : ''}" id="prodCard_${pid}" style="${cardStyle}" onclick="toggleProductSelection('${pid}')">
                 <span class="prod-card-check"><i class="fas fa-check"></i></span>
                 <span class="prod-card-name">${escHtml(p.name)}</span>
-                <span class="prod-card-price">₹${formatNum(price)}</span>
+                <span class="prod-card-price" style="${priceStyle}">₹${formatNum(price)}</span>
                 <span class="prod-card-unit">${p.unit ? escHtml(p.unit) : ''}</span>
             </div>
         `;
@@ -334,11 +353,116 @@ function removeProductLine(productId) {
 function switchTab(tab) {
     document.getElementById('panel-records').style.display = tab === 'records' ? '' : 'none';
     document.getElementById('panel-summary').style.display = tab === 'summary' ? '' : 'none';
+    const wkPanel = document.getElementById('panel-weekly');
+    if (wkPanel) wkPanel.style.display = tab === 'weekly' ? '' : 'none';
 
     document.getElementById('tab-records').classList.toggle('active', tab === 'records');
     document.getElementById('tab-summary').classList.toggle('active', tab === 'summary');
+    const wkTab = document.getElementById('tab-weekly');
+    if (wkTab) wkTab.classList.toggle('active', tab === 'weekly');
 
     if (tab === 'summary') loadSummary();
+    if (tab === 'weekly') {
+        const fromEl = document.getElementById('wk_from_date');
+        const toEl = document.getElementById('wk_to_date');
+        if (fromEl && toEl && (!fromEl.value || !toEl.value)) {
+            resetWeeklyDates();
+        } else {
+            loadWeeklySummary();
+        }
+    }
+}
+
+function resetWeeklyDates() {
+    const now = new Date();
+    const day = now.getDay(); // 0 = Sun, 1 = Mon
+    const diffToMon = day === 0 ? 6 : day - 1;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - diffToMon);
+
+    const fromEl = document.getElementById('wk_from_date');
+    const toEl = document.getElementById('wk_to_date');
+    if (fromEl) fromEl.value = getLocalDateStr(monday);
+    if (toEl) toEl.value = getLocalDateStr(now);
+    loadWeeklySummary();
+}
+
+async function loadWeeklySummary() {
+    const fromDate = document.getElementById('wk_from_date')?.value;
+    const toDate = document.getElementById('wk_to_date')?.value;
+    if (!fromDate || !toDate) return;
+
+    // Sync telecaller dropdown options from flt_telecaller if needed
+    const wkTcEl = document.getElementById('wk_telecaller');
+    const fltTcEl = document.getElementById('flt_telecaller');
+    if (wkTcEl && fltTcEl && wkTcEl.options.length <= 1 && fltTcEl.options.length > 1) {
+        wkTcEl.innerHTML = fltTcEl.innerHTML;
+    }
+
+    const tc = wkTcEl?.value || '';
+    const p = new URLSearchParams({ from_date: fromDate, to_date: toDate });
+    if (tc) p.set('telecaller_id', tc);
+
+    const tbody = document.getElementById('weeklyProductBody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="tor-loading"><i class="fas fa-circle-notch fa-spin"></i> Loading weekly summary…</td></tr>';
+
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${window.API_URL}/temp-order-report/summary?${p.toString()}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load weekly summary');
+
+        const qtyEl = document.getElementById('wk_stat_qty');
+        const amtEl = document.getElementById('wk_stat_amount');
+        const prodEl = document.getElementById('wk_stat_products');
+        const footQty = document.getElementById('wk_foot_qty');
+        const footAmt = document.getElementById('wk_foot_amount');
+
+        if (qtyEl) qtyEl.textContent = data.grandTotals?.total_qty ?? 0;
+        if (amtEl) amtEl.textContent = `₹${formatNum(data.grandTotals?.total_amount ?? 0)}`;
+        if (prodEl) prodEl.textContent = (data.productBreakdown || []).length;
+        if (footQty) footQty.textContent = data.grandTotals?.total_qty ?? 0;
+        if (footAmt) footAmt.textContent = `₹${formatNum(data.grandTotals?.total_amount ?? 0)}`;
+
+        const products = data.productBreakdown || [];
+        if (!products.length) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:2rem;color:#94a3b8;">No sales records found for this date range.</td></tr>';
+        } else {
+            tbody.innerHTML = products.map((r, i) => `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td><strong>${escHtml(r.product_name)}</strong></td>
+                    <td>${r.total_qty}</td>
+                    <td><strong>₹${formatNum(r.total_amount)}</strong></td>
+                </tr>
+            `).join('');
+        }
+
+        const tcSection = document.getElementById('wkTcBreakdownSection');
+        const tcBody = document.getElementById('weeklyTcBody');
+        const tcs = data.telecallerBreakdown || [];
+        if (tcSection && tcBody) {
+            if (tcs.length) {
+                tcSection.style.display = '';
+                tcBody.innerHTML = tcs.map((t, i) => `
+                    <tr>
+                        <td>${i + 1}</td>
+                        <td><strong>${escHtml(t.telecaller_name)}</strong></td>
+                        <td>${t.record_count}</td>
+                        <td>${t.total_qty}</td>
+                        <td><strong>₹${formatNum(t.total_amount)}</strong></td>
+                    </tr>
+                `).join('');
+            } else {
+                tcSection.style.display = 'none';
+            }
+        }
+    } catch (err) {
+        console.error('[TOR] loadWeeklySummary:', err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:1.5rem;color:#ef4444;">${escHtml(err.message)}</td></tr>`;
+    }
 }
 
 // ── Build filter params ───────────────────────────────────────
@@ -592,9 +716,11 @@ function openAddModal() {
         formDate.removeAttribute('max');
     }
 
-    // Reset selected telecaller & clear search
+    // Reset selected telecaller, order source & clear search
     const formTc = document.getElementById('form_telecaller');
     if (formTc) formTc.value = '';
+    const formOs = document.getElementById('form_order_source');
+    if (formOs) formOs.value = '';
 
     const searchInp = document.getElementById('prodSearch');
     if (searchInp) searchInp.value = '';
@@ -619,12 +745,16 @@ function overlayClose(e) {
 async function saveBatch() {
     const record_date   = document.getElementById('form_date').value;
     const telecaller_id = document.getElementById('form_telecaller').value;
+    const order_source  = document.getElementById('form_order_source')?.value || '';
 
     if (!record_date) {
         return showAlert('Validation', 'Please select a record date.', 'warning');
     }
     if (!telecaller_id) {
         return showAlert('Validation', 'Please select a telecaller.', 'warning');
+    }
+    if (!order_source) {
+        return showAlert('Validation', 'Please select where the order came from.', 'warning');
     }
     if (_selectedProducts.size === 0) {
         return showAlert('Validation', 'Please click and select at least one product.', 'warning');
@@ -653,6 +783,7 @@ async function saveBatch() {
             body: JSON.stringify({
                 record_date,
                 telecaller_id,
+                order_source,
                 items,
             }),
         });

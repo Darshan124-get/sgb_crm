@@ -263,6 +263,19 @@ const detailsAvatarEl = document.getElementById('details-avatar');
 const displayLocationEl = document.getElementById('display-location');
 const displayLanguageEl = document.getElementById('display-language');
 const assignedToEl = document.getElementById('details-assigned-to');
+const viewMoreToggleEl = document.getElementById('view-more-toggle');
+const moreDetailsSectionEl = document.getElementById('more-details-section');
+
+if (viewMoreToggleEl && moreDetailsSectionEl && !viewMoreToggleEl.dataset.bound) {
+    viewMoreToggleEl.dataset.bound = 'true';
+    viewMoreToggleEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const isHidden = moreDetailsSectionEl.classList.toggle('hidden');
+        viewMoreToggleEl.innerHTML = isHidden
+            ? 'View More Details <i class="fas fa-chevron-down"></i>'
+            : 'Hide Details <i class="fas fa-chevron-up"></i>';
+    });
+}
 
 // Edit Form Elements
 const editContactBtn = document.getElementById('edit-contact-btn');
@@ -512,24 +525,26 @@ function renderSidebarTabs() {
     const paymentCount = totalPaymentCount !== undefined ? totalPaymentCount : (allCustomers || []).filter(c => c.has_pending_payment).length;
 
     let html = `
-        <div class="tab-item ${currentTab === 'all' ? 'active' : ''}" data-tab="all">All <span id="all-unread-count" style="margin-left: 4px;">${totalCount}</span></div>
-        <div class="tab-item ${currentTab === 'unviewed' ? 'active' : ''}" data-tab="unviewed">Unread <span id="unread-count" style="margin-left: 4px;">${unreadCount}</span></div>
-        <div class="tab-item ${isFavoritesActive ? 'active' : ''}" data-tab="favorites" id="tab-favorites-pill" style="${isFavoritesActive ? 'color: #d97706; border-color: #f59e0b; background: #fffbeb;' : 'color: #d97706; border-color: #fde68a;'} font-weight: 700;">
-            <i class="fas fa-star" style="color: #f59e0b; margin-right: 4px; font-size: 0.8rem;"></i> Favorites <span id="favorites-pill-count" style="margin-left: 4px; font-weight: 800;">${favoritesCount}</span>
+        <div class="tab-item ${currentTab === 'all' ? 'active' : ''}" data-tab="all">All <span id="all-unread-count" style="font-weight: 600;">${totalCount}</span></div>
+        <div class="tab-item ${currentTab === 'unviewed' ? 'active' : ''}" data-tab="unviewed">Unread <span id="unread-count" style="font-weight: 600;">${unreadCount}</span></div>
+        <div class="tab-item ${isFavoritesActive ? 'active' : ''}" data-tab="favorites" id="tab-favorites-pill" style="${isFavoritesActive ? 'color: #b45309; border-color: #f59e0b; background: #fef3c7;' : ''}">
+            <i class="fas fa-star" style="color: #f59e0b; font-size: 11px;"></i> Favorites <span id="favorites-pill-count" style="font-weight: 600;">${favoritesCount}</span>
         </div>
-        <div class="tab-item ${isHandoffActive ? 'active' : ''}" data-tab="${isAdminOrManager ? 'handoff' : 'my_handoff'}" id="tab-handoff-pill" style="${isHandoffActive ? 'color: #ef4444; border-color: #ef4444; background: #fef2f2;' : 'color: #ef4444; border-color: #fca5a5;'} font-weight: 700;">
-            Handoff <span id="handoff-pill-count" style="margin-left: 4px; font-weight: 800;">${handoffCount}</span>
+        <div class="tab-item ${isHandoffActive ? 'active' : ''}" data-tab="${isAdminOrManager ? 'handoff' : 'my_handoff'}" id="tab-handoff-pill" style="${isHandoffActive ? 'color: #b91c1c; border-color: #ef4444; background: #fee2e2;' : ''}">
+            <span class="tab-dot" style="background: #ef4444;"></span> Handoff <span id="handoff-pill-count" style="font-weight: 600;">${handoffCount}</span>
         </div>
-        <div class="tab-item ${isPaymentActive ? 'active' : ''}" data-tab="payment" id="tab-payment-pill" style="${isPaymentActive ? 'color: #e11d48; border-color: #e11d48; background: #fff1f2;' : 'color: #e11d48; border-color: #fda4af;'} font-weight: 700;">
-            Payment <span id="payment-pill-count" style="margin-left: 4px; background: #e11d48; color: #ffffff; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 800;">${paymentCount}</span>
+        <div class="tab-item ${isPaymentActive ? 'active' : ''}" data-tab="payment" id="tab-payment-pill" style="${isPaymentActive ? 'color: #be123c; border-color: #e11d48; background: #ffe4e6;' : ''}">
+            <span class="tab-dot" style="background: #22c55e;"></span> Payment <span id="payment-pill-count" style="font-weight: 600;">${paymentCount}</span>
         </div>
         
         <select id="campaign-filter-select" class="tab-select ${isCampaignActive ? 'active' : ''}" style="
             flex: 0 0 auto;
-            padding: 6px 12px;
-            color: ${isCampaignActive ? '#008069' : 'var(--whatsapp-secondary)'};
-            font-size: 0.85rem;
+            padding: 4px 10px;
+            color: ${isCampaignActive ? '#008069' : '#54656f'};
+            font-size: 12.5px;
             font-weight: 500;
+            line-height: 1.3;
+            border-radius: 999px;
             cursor: pointer;
             border: 1px solid ${isCampaignActive ? '#008069' : 'var(--whatsapp-border)'};
             border-radius: 20px;
@@ -1775,6 +1790,20 @@ async function selectCustomer(customer) {
     displayLanguageEl.innerText = customer.language || '-';
     assignedToEl.innerText = customer.assigned_name || 'Unassigned';
 
+    // Populate Additional Lead Details (View More Details)
+    const dLeadId = document.getElementById('details-lead-id');
+    const dStatus = document.getElementById('details-lead-status');
+    const dScore = document.getElementById('details-lead-score');
+    const dPin = document.getElementById('details-pincode');
+    const dCrop = document.getElementById('details-crop');
+    const dAcre = document.getElementById('details-acreage');
+    if (dLeadId) dLeadId.innerText = customer.lead_id ? `#${customer.lead_id}` : '-';
+    if (dStatus) dStatus.innerText = (customer.lead_status || customer.status || '-').replace(/_/g, ' ');
+    if (dScore) dScore.innerText = customer.score ? String(customer.score).toUpperCase() : '-';
+    if (dPin) dPin.innerText = customer.pincode || '-';
+    if (dCrop) dCrop.innerText = customer.current_crop || '-';
+    if (dAcre) dAcre.innerText = customer.acreage ? `${customer.acreage} acres` : '-';
+
     // 24h Window Badge
     update24hWindow(customer);
 
@@ -2774,8 +2803,17 @@ window.showContextMenu = function (event, chatId) {
 
     const effectiveMimeType = msg.mime_type || (msg.message_type === 'image' ? 'image/jpeg' : (msg.message_type === 'video' ? 'video/mp4' : ((msg.message_type === 'audio' || msg.message_type === 'voice') ? 'audio/mpeg' : (msg.message_type === 'document' ? 'application/octet-stream' : null))));
     const isMedia = !!effectiveMimeType;
+    const canReact = !!(msg.message_id && String(msg.message_id).startsWith('wamid.'));
+    const quickEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    const reactionBarHtml = canReact ? `
+        <div class="context-reaction-bar">
+            ${quickEmojis.map(em => `<button type="button" class="context-reaction-btn ${msg.reaction === em ? 'active' : ''}" onclick="reactToMessage(${chatId}, '${em}')" title="React ${em}">${em}</button>`).join('')}
+            ${msg.reaction ? `<button type="button" class="context-reaction-btn remove" onclick="reactToMessage(${chatId}, '')" title="Remove reaction">✕</button>` : ''}
+        </div>
+    ` : '';
 
     menu.innerHTML = `
+        ${reactionBarHtml}
         <div class="context-menu-item" onclick="replyToMessage(${chatId})">
             <i class="fas fa-reply"></i> Reply
         </div>
@@ -2818,6 +2856,42 @@ window.showContextMenu = function (event, chatId) {
     setTimeout(() => {
         document.addEventListener('click', closeAllContextMenus);
     }, 0);
+};
+
+window.reactToMessage = async function (chatId, emoji) {
+    closeAllContextMenus();
+    if (!activeCustomer || !activeCustomer.phone) return;
+    const msg = currentHistory.find(m => m.chat_id === chatId);
+    if (!msg) return;
+
+    const prevReaction = msg.reaction || null;
+    const nextReaction = (emoji && emoji === prevReaction) ? '' : (emoji || '');
+    msg.reaction = nextReaction || null;
+    renderMessages(currentHistory, false, false);
+
+    try {
+        const response = await fetch(`${API_BASE}/react`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...getAuthHeader()
+            },
+            body: JSON.stringify({
+                chatId,
+                phone: activeCustomer.phone,
+                emoji: nextReaction
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || 'Failed to send reaction');
+        }
+    } catch (err) {
+        console.error('reactToMessage error:', err);
+        msg.reaction = prevReaction;
+        renderMessages(currentHistory, false, false);
+        alert(err.message || 'Failed to send reaction');
+    }
 };
 
 window.closeAllContextMenus = function () {
@@ -3207,8 +3281,8 @@ function createSingleMessageElement(msg, history = []) {
                 </div>`;
         } else if (effectiveMimeType.startsWith('audio')) {
             contentHtml = `
-                <div class="message-media" style="padding: 10px; background: #202c33; border-radius: 8px; min-width: 280px; width: 100%;">
-                    <audio controls style="width: 100%; display: block; outline: none;">
+                <div class="message-media" style="padding: 4px 0; background: transparent; border-radius: 8px; min-width: 250px; width: 100%;">
+                    <audio controls style="width: 100%; height: 38px; display: block; outline: none; border-radius: 20px;">
                         <source src="${mediaUrl}" type="${effectiveMimeType === 'audio' || effectiveMimeType === 'voice' ? 'audio/mpeg' : effectiveMimeType}">
                     </audio>
                 </div>`;
@@ -3230,6 +3304,8 @@ function createSingleMessageElement(msg, history = []) {
             } else {
                 displayText = '(Empty message)';
             }
+        } else if (displayText === 'Media/Other type: unsupported' || msg.message_type === 'unsupported') {
+            displayText = `<span style="display: inline-flex; align-items: center; gap: 6px; font-style: italic; color: #667781;"><i class="fas fa-ban" style="font-size: 0.85rem; opacity: 0.75;"></i> Deleted or unsupported message (e.g. Poll)</span>`;
         } else {
             displayText = displayText.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
         }
@@ -3269,13 +3345,25 @@ function createSingleMessageElement(msg, history = []) {
     }
 
     let reactionBadgeHtml = '';
-    if (msg.reaction && msg.reaction.trim() && !isReactionMsg) {
-        msgEl.classList.add('has-reaction-badge');
-        reactionBadgeHtml = `
-            <div class="message-reaction-badge" title="Reacted: ${escapeHtml(msg.reaction)}">
-                <span class="reaction-emoji">${escapeHtml(msg.reaction)}</span>
-            </div>
-        `;
+    if (msg.reaction && String(msg.reaction).trim() && !isReactionMsg) {
+        const rawReactions = String(msg.reaction)
+            .split(/[\s,]+/)
+            .map(r => r.trim())
+            .filter(Boolean);
+        if (rawReactions.length > 0) {
+            const countsMap = new Map();
+            rawReactions.forEach(emoji => {
+                countsMap.set(emoji, (countsMap.get(emoji) || 0) + 1);
+            });
+            msgEl.classList.add('has-reaction-badge');
+            const pillsHtml = Array.from(countsMap.entries()).map(([emoji, count]) => `
+                <span class="message-reaction-pill" title="Reacted: ${escapeHtml(emoji)} (${count})">
+                    <span class="reaction-emoji">${escapeHtml(emoji)}</span>
+                    <span class="reaction-count">${count}</span>
+                </span>
+            `).join('');
+            reactionBadgeHtml = `<div class="message-reactions-row">${pillsHtml}</div>`;
+        }
     }
 
     msgEl.innerHTML = `
@@ -3353,9 +3441,23 @@ function renderMessages(history, shouldResetLimit = true, forceScrollToBottom = 
         fragment.appendChild(topIndicator);
     }
 
+    const visibleTargetIds = new Set(
+        visibleHistory
+            .filter(m => m.message_type !== 'reaction' && m.chat_id)
+            .map(m => String(m.chat_id))
+    );
+
     let lastDateStr = null;
 
     visibleHistory.forEach(msg => {
+        const isReactionLog = msg.message_type === 'reaction' || (msg.body && (msg.body === 'Media/Other type: reaction' || msg.body.startsWith('Reacted ') || msg.body === 'Removed reaction' || msg.body.includes('type: reaction')));
+        if (isReactionLog) {
+            if (msg.body === 'Removed reaction') return;
+            if (msg.reply_to_chat_id && visibleTargetIds.has(String(msg.reply_to_chat_id))) {
+                return;
+            }
+        }
+
         const msgDate = new Date(msg.timestamp);
 
         // --- Date Divider Logic ---
@@ -3398,6 +3500,9 @@ function renderMessages(history, shouldResetLimit = true, forceScrollToBottom = 
     // Single DOM mutation update
     messageContainerEl.innerHTML = '';
     messageContainerEl.appendChild(fragment);
+    if (window.lucide) {
+        try { window.lucide.createIcons(); } catch (e) {}
+    }
 
     if (forceScrollToBottom || shouldResetLimit || isFirstLoad || isAtBottom) {
         scrollToBottomInstant();

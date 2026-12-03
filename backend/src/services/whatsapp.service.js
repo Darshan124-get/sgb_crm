@@ -515,6 +515,38 @@ const deleteMessageForEveryone = async (messageId) => {
   }
 };
 
+/**
+ * Sends a reaction (or removes it when emoji is empty) to a WhatsApp message
+ */
+const sendReaction = async (to, targetMessageId, emoji = '') => {
+  try {
+    const recipient = formatForWhatsApp(to);
+    const data = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: recipient,
+      type: 'reaction',
+      reaction: {
+        message_id: targetMessageId,
+        emoji: emoji || ''
+      }
+    };
+
+    const response = await axios.post(`${BASE_URL}/${getPhoneId()}/messages`, data, {
+      headers: {
+        Authorization: `Bearer ${getToken()}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    logger.info(`Reaction "${emoji || 'removed'}" sent to ${to} for ${targetMessageId}: ${response.status}`);
+    return response.data;
+  } catch (err) {
+    logger.error('Error sending WhatsApp reaction:', formatMetaError(err));
+    throw new Error(formatMetaError(err));
+  }
+};
+
 module.exports = {
   sendMessage,
   sendButtons,
@@ -525,4 +557,5 @@ module.exports = {
   sendMediaMessage,
   downloadMedia,
   deleteMessageForEveryone,
+  sendReaction,
 };

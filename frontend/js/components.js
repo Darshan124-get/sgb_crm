@@ -3,6 +3,25 @@
 // Loaded on every protected page. Must come AFTER config.js.
 // ============================================================
 
+(function ensureBrandFavicon() {
+    if (typeof document === 'undefined' || !document.head) return;
+    const root = window.ROOT_PATH || '../../';
+    const logoHref = `${root}assets/logo.png`;
+    if (!document.querySelector('link[rel="icon"]')) {
+        const iconLink = document.createElement('link');
+        iconLink.rel = 'icon';
+        iconLink.type = 'image/png';
+        iconLink.href = logoHref;
+        document.head.appendChild(iconLink);
+    }
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+        const appleLink = document.createElement('link');
+        appleLink.rel = 'apple-touch-icon';
+        appleLink.href = logoHref;
+        document.head.appendChild(appleLink);
+    }
+})();
+
 window.copyToClipboard = function (text) {
     if (!text) return;
     navigator.clipboard.writeText(text).then(() => {
@@ -1710,6 +1729,48 @@ window.ensureFlatpickr = function (callback) {
     };
 };
 
+window.showLeadCampaignClicksModal = function (leadId) {
+    const lead = (window.currentLeadsList || []).find(l => l.lead_id === leadId);
+    if (!lead || !Array.isArray(lead.campaign_clicks) || lead.campaign_clicks.length === 0) return;
+
+    let existing = document.getElementById('leadCampaignClicksModal');
+    if (existing) existing.remove();
+
+    const rowsHtml = lead.campaign_clicks.map((c, i) => {
+        const dt = c.clicked_at ? new Date(c.clicked_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+        return `
+            <div style="padding: 0.7rem 0.85rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem;">
+                <div>
+                    <div style="font-weight: 700; font-size: 0.85rem; color: #0f172a;">${i + 1}. ${c.campaign_code || c.ad_headline || 'Meta Ad'}</div>
+                    ${c.ad_source_id ? `<div style="font-size: 0.74rem; color: #475569; margin-top: 2px;">Meta Ad ID: <code>${c.ad_source_id}</code></div>` : ''}
+                    ${c.ctwa_clid ? `<div style="font-size: 0.7rem; color: #64748b; margin-top: 1px; word-break: break-all;">ctwa_clid: ${c.ctwa_clid.slice(0, 32)}...</div>` : ''}
+                </div>
+                <div style="font-size: 0.74rem; color: #64748b; white-space: nowrap;">${dt}</div>
+            </div>
+        `;
+    }).join('');
+
+    const modal = document.createElement('div');
+    modal.id = 'leadCampaignClicksModal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+    modal.innerHTML = `
+        <div style="background:#fff;border-radius:12px;width:100%;max-width:520px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
+            <div style="padding:1rem 1.25rem;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;">
+                <div>
+                    <h3 style="margin:0;font-size:1rem;font-weight:800;color:#0f172a;">Campaign Clicks (${lead.campaign_clicks.length})</h3>
+                    <div style="font-size:0.78rem;color:#64748b;">${lead.customer_name || 'Unknown'} &bull; ${lead.phone_number || ''}</div>
+                </div>
+                <button type="button" onclick="document.getElementById('leadCampaignClicksModal')?.remove()" style="background:none;border:none;font-size:1.35rem;color:#64748b;cursor:pointer;">&times;</button>
+            </div>
+            <div style="padding:1rem 1.25rem;overflow-y:auto;display:flex;flex-direction:column;gap:0.6rem;">
+                ${rowsHtml}
+            </div>
+        </div>
+    `;
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    document.body.appendChild(modal);
+};
+
 window.initLeadList = initLeadList;
 async function initLeadList(filters = {}, page = 1) {
     const tbody = document.getElementById('leadsTableBody');
@@ -2034,7 +2095,7 @@ async function initLeadList(filters = {}, page = 1) {
         };
     }
 
-    tbody.innerHTML = '<tr><td colspan="12" class="loading-state"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading leads...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" class="loading-state"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading leads...</td></tr>';
 
     window.currentBaseFilters = filters; // Original context (e.g. {assigned_to: NULL})
     window.currentLeadsPage = page;
@@ -2078,8 +2139,27 @@ async function initLeadList(filters = {}, page = 1) {
         const leads = data.leads || [];
         window.currentLeadsList = leads; // For export
 
+        const dateTotalBadge = document.getElementById('dateFilterTotalBadge');
+        if (dateTotalBadge) {
+            if (dateF && dateF.value) {
+                const count = data.totalLeads ?? leads.length;
+                const repeatClicks = data.campaignClickSummary?.repeatCampaignClicks || 0;
+                const adClicks = data.campaignClickSummary?.totalCampaignClicks || 0;
+                const combinedTotal = count + repeatClicks;
+                if (repeatClicks > 0) {
+                    dateTotalBadge.innerHTML = `<i class="fa-solid fa-users" style="color: #10b981;"></i> Total: <strong>${combinedTotal}</strong> <span style="font-weight:500;color:#047857;">(${count} Unique + ${repeatClicks} Repeat &bull; ${adClicks} Ad Clicks)</span>`;
+                } else {
+                    dateTotalBadge.innerHTML = `<i class="fa-solid fa-users" style="color: #10b981;"></i> Total Leads: <strong>${count}</strong>${adClicks > 0 ? ` <span style="font-weight:500;color:#047857;">(${adClicks} Ad Clicks)</span>` : ''}`;
+                }
+                dateTotalBadge.style.display = 'inline-flex';
+            } else {
+                dateTotalBadge.style.display = 'none';
+                dateTotalBadge.textContent = '';
+            }
+        }
+
         if (!leads || leads.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="12" class="empty-state">No leads available.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="13" class="empty-state">No leads available.</td></tr>';
             // Clear pagination controls if empty
             const pagContainer = document.getElementById('leadsPagination');
             if (pagContainer) pagContainer.style.display = 'none';
@@ -2090,7 +2170,8 @@ async function initLeadList(filters = {}, page = 1) {
         const currentUserRole = (currentUser.role || '').toLowerCase();
         const isTelecomPanelUser = currentUserRole === 'telecaller' || currentUserRole === 'telecaller_executive' || (currentUserRole.includes('telecaller') && !currentUserRole.includes('manager'));
 
-        tbody.innerHTML = leads.map(lead => {
+        tbody.innerHTML = leads.map((lead, idx) => {
+            const slNo = ((window.currentLeadsPage - 1) * window.currentLeadsLimit) + idx + 1;
             const rawStatus = (lead.status || '').toLowerCase();
             const hasAssignee = Boolean(lead.assigned_to || (lead.assigned_to_name && lead.assigned_to_name !== 'Unassigned' && lead.assigned_to_name !== 'null') || (lead.assigned_staff && lead.assigned_staff !== 'Unassigned') || rawStatus === 'assigned');
             const isFreshLead = rawStatus === 'new' || rawStatus === 'assigned' || !rawStatus;
@@ -2202,10 +2283,17 @@ async function initLeadList(filters = {}, page = 1) {
 
             const rawName = (lead.customer_name || 'Unknown').replace(/[\r\n]+/g, ' ').trim();
             const rawMsg = (lead.first_message || '-').replace(/[\r\n]+/g, ' ').trim();
-            const campaignBadgeHtml = lead.campaign_id_code ? (() => {
-                const fullCode = lead.campaign_id_code;
+            const clicksList = Array.isArray(lead.campaign_clicks) ? lead.campaign_clicks : [];
+            const primaryCode = lead.campaign_id_code || (clicksList[0] && clicksList[0].campaign_code) || '';
+            const extraCount = clicksList.length > 1 ? (clicksList.length - 1) : 0;
+            const campaignBadgeHtml = primaryCode ? (() => {
+                const fullCode = primaryCode;
                 const shortCode = fullCode.length > 12 ? fullCode.substring(0, 10) + '...' : fullCode;
-                return `<span class="campaign-tag" title="${fullCode}" style="display: inline-block; background: #eff6ff; color: #3b82f6; border: 1px solid #bfdbfe; font-size: 0.65rem; font-weight: 700; padding: 1px 4px; border-radius: 4px; text-transform: uppercase; cursor: help; white-space: nowrap;">📣 ${shortCode}</span>`;
+                const extraTooltip = clicksList.map(c => c.campaign_code || c.ad_source_id || 'Ad').join(', ');
+                const extraPill = extraCount > 0
+                    ? `<span onclick="event.stopPropagation(); showLeadCampaignClicksModal(${lead.lead_id})" title="Clicked ${clicksList.length} campaigns: ${extraTooltip}" style="display: inline-block; margin-left: 3px; background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 999px; cursor: pointer; white-space: nowrap;">+${extraCount} (${clicksList.length})</span>`
+                    : '';
+                return `<span class="campaign-tag" title="${fullCode}" style="display: inline-block; background: #eff6ff; color: #3b82f6; border: 1px solid #bfdbfe; font-size: 0.65rem; font-weight: 700; padding: 1px 4px; border-radius: 4px; text-transform: uppercase; cursor: help; white-space: nowrap;">📣 ${shortCode}</span>${extraPill}`;
             })() : '';
 
             // Assigned Staff representation: Green for Assigned To, Orange for Assigned By
@@ -2233,6 +2321,7 @@ async function initLeadList(filters = {}, page = 1) {
             return `
             <tr id="lead-row-${lead.lead_id}" onclick="viewLeadDetails(${lead.lead_id})" style="cursor:pointer;">
                 <td onclick="event.stopPropagation()" style="text-align: center; width: 38px; padding: 0.5rem 0.25rem;"><input type="checkbox" class="lead-checkbox" data-id="${lead.lead_id}" ${isChecked} onclick="event.stopPropagation(); toggleLeadSelection(this)"></td>
+                <td style="text-align: center; font-weight: 600; color: #64748b; font-size: 0.78rem;">${slNo}</td>
                 <td title="${rawName}">
                     <div class="name-cell">
                         <div class="name-initial">${nameInitial}</div>

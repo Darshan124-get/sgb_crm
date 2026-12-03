@@ -184,6 +184,11 @@ const receiveMessage = async (req, res) => {
             // 2. Store as Lead (Requirement: Any message creates/updates a lead)
             await messageService.storeMessageAsLead(fromNumber, inputText);
 
+            // 2b. Record Meta Ad Referral / Multi-Campaign Click (if referral or campaign tagline)
+            if (msg.type !== 'reaction') {
+              await messageService.recordCampaignClick(fromNumber, inputText, msg.referral || null);
+            }
+
             // 3. Log to Chat History (pass msg.id as the messageId parameter, and replyToChatId)
             const mediaPayload = msg.type === 'location' ? locationUrl : mediaBuffer;
             await messageService.logChatMessage(fromNumber, 'incoming', msg.type, inputText, mediaPayload, mimeType, null, msg.id, 'sent', replyToChatId, 0, null, reactionEmoji);
@@ -942,6 +947,62 @@ const toggleFavorite = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/whatsapp/react
+ * Sends an emoji reaction (or removes it) on a specific WhatsApp message
+ */
+const sendReaction = async (req, res) => {
+  const { chatId, phone, emoji } = req.body;
+  const senderId = req.user ? (req.user.id || req.user.user_id || null) : null;
+
+  if (!chatId || !phone) {
+    return res.status(400).json({ error: 'chatId and phone are required' });
+  }
+
+  try {
+    const [rows] = await pool.query(
+      'SELECT chat_id, message_id FROM chat_messages WHERE chat_id = ? LIMIT 1',
+      [chatId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Target message not found' });
+    }
+
+    const target = rows[0];
+    if (!target.message_id || !String(target.message_id).startsWith('wamid.')) {
+      return res.status(400).json({ error: 'Cannot react: WhatsApp message ID is missing for this message' });
+    }
+
+    const cleanEmoji = emoji ? String(emoji).trim() : '';
+    const apiRes = await whatsappService.sendReaction(phone, target.message_id, cleanEmoji);
+    const metaMsgId = apiRes?.messages?.[0]?.id || null;
+
+    await pool.query('UPDATE chat_messages SET reaction = ? WHERE chat_id = ?', [cleanEmoji || null, target.chat_id]);
+
+    const logText = cleanEmoji ? `Reacted ${cleanEmoji}` : 'Removed reaction';
+    await messageService.logChatMessage(
+      phone,
+      'outgoing',
+      'reaction',
+      logText,
+      null,
+      null,
+      senderId,
+      metaMsgId,
+      'sent',
+      target.chat_id,
+      0,
+      null,
+      cleanEmoji || null
+    ).catch(e => logger.error('Error logging outgoing reaction:', e.message));
+
+    res.json({ success: true, chatId: target.chat_id, emoji: cleanEmoji || null });
+  } catch (err) {
+    logger.error('sendReaction error:', err.message);
+    res.status(500).json({ error: err.message || 'Failed to send reaction' });
+  }
+};
+
 module.exports = {
   verifyWebhook,
   receiveMessage,
@@ -960,5 +1021,6 @@ module.exports = {
   rejectPayment,
   getPendingPaymentSummary,
   getFavorites,
-  toggleFavorite
+  toggleFavorite,
+  sendReaction
 };

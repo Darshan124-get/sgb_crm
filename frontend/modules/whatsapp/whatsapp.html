@@ -5,9 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WhatsApp CRM - SGB Agro</title>
+    <link rel="icon" type="image/png" href="../../assets/logo.png">
+    <link rel="apple-touch-icon" href="../../assets/logo.png">
+    <meta property="og:image" content="../../assets/logo.png">
     <link rel="stylesheet" href="../../css/styles.css">
-    <link rel="stylesheet" href="css/whatsapp.css">
+    <link rel="stylesheet" href="css/whatsapp.css?v=7">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         .main-content {
             overflow: hidden !important;
@@ -147,8 +151,8 @@
                                 <h2>Conversations</h2>
                                 <div style="position: relative;">
                                     <button id="sidebar-menu-btn"
-                                        style="background: none; border: none; color: var(--whatsapp-secondary); font-size: 1.1rem; cursor: pointer; padding: 5px 10px;">
-                                        <i class="fas fa-ellipsis-v"></i>
+                                        style="background: none; border: none; color: var(--whatsapp-secondary); font-size: 1.1rem; cursor: pointer; padding: 6px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;">
+                                        <i data-lucide="more-vertical" style="width: 18px; height: 18px;"></i>
                                     </button>
                                     <div id="sidebar-menu-content" style="
                             display: none; 
@@ -256,10 +260,9 @@
                                         style="background: none; border: none; color: #8696a0; font-size: 1.2rem; display: none;"><i
                                             class="fas fa-arrow-left"></i></button>
                                     <button type="button" id="toggle-left-sidebar" onclick="window.toggleLeftSidebar()"
-                                        style="background: none; border: none; color: #8696a0; font-size: 1.25rem; cursor: pointer; display: flex; align-items: center; padding: 0 5px; transition: opacity 0.2s; outline: none;"
-                                        onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'"
+                                        style="background: none; border: none; color: var(--whatsapp-secondary); cursor: pointer; display: flex; align-items: center; padding: 6px; border-radius: 8px; transition: background 0.2s; outline: none;"
                                         title="Toggle Conversations List">
-                                        <i class="fas fa-bars"></i>
+                                        <i data-lucide="panel-left" style="width: 19px; height: 19px;"></i>
                                     </button>
                                     <div id="active-avatar" class="avatar"
                                         style="width: 45px; height: 45px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; background: #666;">
@@ -315,11 +318,11 @@
                                     </div>
                                     <button type="button" id="toggle-right-sidebar"
                                         onclick="window.toggleRightSidebar()" class="action-link-btn"
-                                        title="Toggle Details Panel" style="margin-right: 10px;">
-                                        <i class="fas fa-info-circle"></i> Details
+                                        title="Toggle Details Panel" style="margin-right: 6px; display: inline-flex; align-items: center; gap: 6px;">
+                                        <i data-lucide="info" style="width: 16px; height: 16px;"></i> Details
                                     </button>
-                                    <button id="transfer-btn" class="action-link-btn">
-                                        <i class="fas fa-exchange-alt"></i> Transfer
+                                    <button id="transfer-btn" class="action-link-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+                                        <i data-lucide="arrow-left-right" style="width: 16px; height: 16px;"></i> Transfer
                                     </button>
                                 </div>
                             </header>
@@ -385,7 +388,7 @@
                             <!-- Floating Scroll to Bottom Button -->
                             <button id="scroll-to-bottom-btn" class="scroll-to-bottom-btn"
                                 aria-label="Scroll to bottom">
-                                <i class="fas fa-chevron-down"></i>
+                                <i data-lucide="chevron-down" style="width: 20px; height: 20px;"></i>
                                 <span id="scroll-unread-badge" class="scroll-unread-badge hidden">0</span>
                             </button>
 
@@ -419,23 +422,20 @@
                                 </div>
 
                                 <div class="input-container">
-                                    <button type="button" id="attach-btn"
-                                        style="background: none; border: none; color: var(--whatsapp-secondary); font-size: 1.3rem; cursor: pointer; padding: 5px;"
+                                    <button type="button" id="attach-btn" class="composer-icon-btn"
                                         title="Attach file">
-                                        <i class="fas fa-paperclip"></i>
+                                        <i data-lucide="paperclip" style="width: 20px; height: 20px;"></i>
                                     </button>
-                                    <button type="button" id="quick-reply-btn"
-                                        style="background: none; border: none; color: var(--whatsapp-secondary); font-size: 1.2rem; cursor: pointer; padding: 5px 8px; transition: color 0.2s;"
+                                    <button type="button" id="quick-reply-btn" class="composer-icon-btn"
                                         title="Quick Replies (or type /)">
-                                        <i class="fas fa-bolt"></i>
+                                        <i data-lucide="zap" style="width: 19px; height: 19px;"></i>
                                     </button>
                                     <input type="file" id="media-input" name="media-input"
                                         aria-label="Upload media file" class="hidden">
                                     <textarea id="message-input" name="message-input" aria-label="Type a message"
-                                        placeholder="Type a message or / for quick replies..." rows="1"
-                                        style="resize: none; font-family: inherit; width: 100%; border: none; outline: none; background: var(--input-bg); color: var(--whatsapp-text); border: 1px solid var(--whatsapp-border); padding: 12px 15px; border-radius: 8px; margin: 0 10px; max-height: 100px; overflow-y: auto;"></textarea>
-                                    <button type="button" id="send-btn" class="send-btn">
-                                        <i class="fas fa-paper-plane"></i>
+                                        placeholder="Type a message or / for quick replies..." rows="1"></textarea>
+                                    <button type="button" id="send-btn" class="send-btn" title="Send message">
+                                        <i data-lucide="send" style="width: 18px; height: 18px;"></i>
                                     </button>
                                 </div>
                             </footer>
@@ -563,6 +563,34 @@
                                         Changes</button>
                                     <button id="cancel-edit-btn" class="cancel-btn" style="flex: 1;">Cancel</button>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div id="more-details-section" class="details-section hidden">
+                            <span class="section-title" style="display:block; margin-bottom: 10px;">Additional Lead Details</span>
+                            <div class="info-row">
+                                <span class="label">Lead ID</span>
+                                <span id="details-lead-id" class="value">-</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">Status</span>
+                                <span id="details-lead-status" class="value">-</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">Score</span>
+                                <span id="details-lead-score" class="value">-</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">Pincode</span>
+                                <span id="details-pincode" class="value">-</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">Current Crop</span>
+                                <span id="details-crop" class="value">-</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">Acreage</span>
+                                <span id="details-acreage" class="value">-</span>
                             </div>
                         </div>
 
@@ -928,7 +956,10 @@
             </div>
         </div>
 
-        <script src="js/whatsapp.js?v=4"></script>
+        <script src="js/whatsapp.js?v=8"></script>
+        <script>
+            if (window.lucide) window.lucide.createIcons();
+        </script>
 </body>
 
 </html>

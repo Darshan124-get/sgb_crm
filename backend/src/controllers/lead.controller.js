@@ -105,10 +105,13 @@ exports.getLeads = async (req, res) => {
                     WHERE TRIM(REPLACE(REPLACE(c.tag_line, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', ''))
                 )`;
             } else {
-                const [[campaign]] = await pool.query('SELECT tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
+                const [[campaign]] = await pool.query('SELECT id, tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
                 if (campaign) {
-                    query += ' AND TRIM(REPLACE(REPLACE(l.first_message, \'\\n\', \'\'), \'\\r\', \'\')) = TRIM(REPLACE(REPLACE(?, \'\\n\', \'\'), \'\\r\', \'\'))';
-                    params.push(campaign.tag_line);
+                    query += ` AND (
+                        TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(?, '\\n', ''), '\\r', ''))
+                        OR l.lead_id IN (SELECT lead_id FROM lead_campaign_clicks WHERE campaign_id = ?)
+                    )`;
+                    params.push(campaign.tag_line, campaign.id);
                 }
             }
         }
@@ -129,17 +132,17 @@ exports.getLeads = async (req, res) => {
             params.push(searchVal, searchVal, searchVal);
         }
 
-        if (is_today === 'true') {
-            query += ' AND DATE(l.created_at) = CURDATE()';
-        } else if (req.query.date) {
+        if (req.query.date) {
             if (req.query.date.includes(' to ')) {
                 const [start, end] = req.query.date.split(' to ');
-                query += ' AND DATE(l.created_at) >= ? AND DATE(l.created_at) <= ?';
+                query += ' AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) >= ? AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) <= ?';
                 params.push(start, end);
             } else {
-                query += ' AND DATE(l.created_at) = ?';
+                query += ' AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) = ?';
                 params.push(req.query.date);
             }
+        } else if (is_today === 'true') {
+            query += ' AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))';
         }
 
         if (req.query.is_open === 'true') {
@@ -220,6 +223,31 @@ exports.getLeads = async (req, res) => {
             finalRows = rows.filter(l => l.bot_priority === reqPriority);
         }
 
+        if (finalRows.length > 0) {
+            try {
+                const leadIds = finalRows.map(l => l.lead_id);
+                const [clickRows] = await pool.query(
+                    `SELECT id, lead_id, campaign_id, campaign_code, source_type, ad_source_id, ctwa_clid, ad_headline, clicked_at
+                     FROM lead_campaign_clicks
+                     WHERE lead_id IN (?)
+                     ORDER BY clicked_at DESC, id DESC`,
+                    [leadIds]
+                );
+                const clicksMap = new Map();
+                clickRows.forEach(c => {
+                    if (!clicksMap.has(c.lead_id)) clicksMap.set(c.lead_id, []);
+                    clicksMap.get(c.lead_id).push(c);
+                });
+                finalRows.forEach(l => {
+                    const list = clicksMap.get(l.lead_id) || [];
+                    l.campaign_clicks = list;
+                    l.campaign_clicks_count = list.length;
+                });
+            } catch (clickErr) {
+                console.warn('lead_campaign_clicks batch fetch skipped:', clickErr.message);
+            }
+        }
+
         let counts = {};
         if (pageNum === 1) {
             try {
@@ -247,7 +275,7 @@ exports.getLeads = async (req, res) => {
                 const [statsRows] = await pool.query(`
                     SELECT 
                         COUNT(*) as all_count,
-                        COUNT(CASE WHEN DATE(created_at) = CURDATE() THEN 1 END) as today_count,
+                        COUNT(CASE WHEN DATE(DATE_ADD(created_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE)) THEN 1 END) as today_count,
                         COUNT(CASE WHEN score = 'hot' AND status = 'interested' THEN 1 END) as hot_count,
                         COUNT(CASE WHEN status = 'followup' THEN 1 END) as followup_count,
                         COUNT(CASE WHEN status IN ('lost', 'not_interested') THEN 1 END) as lost_count,
@@ -278,13 +306,72 @@ exports.getLeads = async (req, res) => {
 
         const effectiveTotal = (reqPriority && reqPriority !== 'all') ? finalRows.length : totalLeads;
 
+        let campaignClickSummary = null;
+        if (req.query.date || is_today === 'true') {
+            try {
+                let clickWhere = '1=1';
+                const clickParams = [];
+                if (req.query.date) {
+                    if (req.query.date.includes(' to ')) {
+                        const [start, end] = req.query.date.split(' to ');
+                        clickWhere += ' AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) >= ? AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) <= ?';
+                        clickParams.push(start, end);
+                    } else {
+                        clickWhere += ' AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) = ?';
+                        clickParams.push(req.query.date);
+                    }
+                } else {
+                    clickWhere += ' AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))';
+                }
+
+                let repeatCondition = '';
+                if (req.query.date) {
+                    if (req.query.date.includes(' to ')) {
+                        const [start, end] = req.query.date.split(' to ');
+                        repeatCondition = '(DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) < ? OR DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) > ?)';
+                        clickParams.unshift(start, end);
+                    } else {
+                        repeatCondition = 'DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) <> ?';
+                        clickParams.unshift(req.query.date);
+                    }
+                } else {
+                    repeatCondition = 'DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) <> DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))';
+                }
+
+                if (isExecutiveView) {
+                    clickWhere += ' AND l.assigned_to = ?';
+                    clickParams.push(userId);
+                } else if (assigned_to) {
+                    clickWhere += ' AND l.assigned_to = ?';
+                    clickParams.push(assigned_to);
+                }
+
+                const [[clickStats]] = await pool.query(
+                    `SELECT
+                        COUNT(*) AS total_campaign_clicks,
+                        COUNT(CASE WHEN ${repeatCondition} THEN 1 END) AS repeat_campaign_clicks
+                     FROM lead_campaign_clicks lcc
+                     JOIN leads l ON lcc.lead_id = l.lead_id
+                     WHERE ${clickWhere}`,
+                    clickParams
+                );
+                campaignClickSummary = {
+                    totalCampaignClicks: clickStats?.total_campaign_clicks || 0,
+                    repeatCampaignClicks: clickStats?.repeat_campaign_clicks || 0
+                };
+            } catch (csErr) {
+                console.warn('campaignClickSummary skipped:', csErr.message);
+            }
+        }
+
         res.json({
             leads: finalRows || [],
             totalLeads: effectiveTotal,
             totalPages: Math.ceil(effectiveTotal / limitNum) || 1,
             currentPage: pageNum,
             limit: limitNum,
-            counts
+            counts,
+            campaignClickSummary
         });
     } catch (err) {
         console.error('getLeads Error:', err);
@@ -1162,7 +1249,7 @@ exports.getStats = async (req, res) => {
         const [statsRows] = await pool.query(`
             SELECT 
                 COUNT(*) as all_count,
-                COUNT(CASE WHEN DATE(created_at) = CURDATE() THEN 1 END) as today_count,
+                COUNT(CASE WHEN DATE(DATE_ADD(created_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE)) THEN 1 END) as today_count,
                 COUNT(CASE WHEN score = 'hot' AND status = 'interested' THEN 1 END) as hot_count,
                 COUNT(CASE WHEN status = 'followup' THEN 1 END) as followup_count,
                 COUNT(CASE WHEN status IN ('lost', 'not_interested') THEN 1 END) as lost_count,

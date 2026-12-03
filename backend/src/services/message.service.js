@@ -1157,8 +1157,89 @@ const updateMessageStatus = async (messageId, status) => {
   }
 };
 
+/**
+ * Records a Meta Click-to-WhatsApp Ad / Campaign click for a lead
+ * Captures msg.referral metadata (ctwa_clid, source_id, headline, source_url)
+ * and/or matches campaigns.tag_line so multi-campaign clicks are preserved.
+ */
+const recordCampaignClick = async (phoneInput, messageText = '', referral = null) => {
+  const phone = normalizePhone(phoneInput);
+  try {
+    const cleanText = String(messageText || '').replace(/[\r\n]+/g, '').trim();
+    const welcomeText = String(referral?.welcome_message?.text || '').replace(/[\r\n]+/g, '').trim();
+
+    let matchedCampaign = null;
+    const textToMatch = cleanText || welcomeText;
+    if (textToMatch) {
+      const [campRows] = await db.execute(
+        `SELECT id, campaign_id FROM campaigns
+         WHERE TRIM(REPLACE(REPLACE(tag_line, '\n', ''), '\r', '')) = ?
+         ORDER BY (status = 'active') DESC, id DESC LIMIT 1`,
+        [textToMatch]
+      );
+      if (campRows.length > 0) matchedCampaign = campRows[0];
+    }
+    if (!matchedCampaign && welcomeText && welcomeText !== cleanText) {
+      const [campRows] = await db.execute(
+        `SELECT id, campaign_id FROM campaigns
+         WHERE TRIM(REPLACE(REPLACE(tag_line, '\n', ''), '\r', '')) = ?
+         ORDER BY (status = 'active') DESC, id DESC LIMIT 1`,
+        [welcomeText]
+      );
+      if (campRows.length > 0) matchedCampaign = campRows[0];
+    }
+
+    const hasReferral = Boolean(referral && (referral.ctwa_clid || referral.source_id || referral.source_type === 'ad'));
+    if (!hasReferral && !matchedCampaign) {
+      return null;
+    }
+
+    const [leadRows] = await db.execute(
+      'SELECT lead_id FROM leads WHERE phone_number = ? LIMIT 1',
+      [phone]
+    );
+    if (leadRows.length === 0) return null;
+    const leadId = leadRows[0].lead_id;
+
+    const ctwaClid = referral?.ctwa_clid ? String(referral.ctwa_clid).slice(0, 255) : null;
+    const adSourceId = referral?.source_id ? String(referral.source_id).slice(0, 100) : null;
+    const sourceType = referral?.source_type ? String(referral.source_type).slice(0, 50) : (matchedCampaign ? 'campaign_tagline' : 'ad');
+    const adHeadline = referral?.headline ? String(referral.headline).slice(0, 255) : null;
+    const adSourceUrl = referral?.source_url ? String(referral.source_url) : null;
+    const campaignId = matchedCampaign ? matchedCampaign.id : null;
+    const campaignCode = matchedCampaign ? matchedCampaign.campaign_id : (adSourceId ? `META_AD_${adSourceId}` : null);
+
+    // Deduplicate: same ctwa_clid OR same campaign within 5 minutes
+    if (ctwaClid) {
+      const [existing] = await db.execute(
+        'SELECT id FROM lead_campaign_clicks WHERE lead_id = ? AND ctwa_clid = ? LIMIT 1',
+        [leadId, ctwaClid]
+      );
+      if (existing.length > 0) return existing[0].id;
+    } else if (campaignId) {
+      const [existing] = await db.execute(
+        'SELECT id FROM lead_campaign_clicks WHERE lead_id = ? AND campaign_id = ? AND clicked_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) LIMIT 1',
+        [leadId, campaignId]
+      );
+      if (existing.length > 0) return existing[0].id;
+    }
+
+    const [ins] = await db.execute(
+      `INSERT INTO lead_campaign_clicks
+       (lead_id, phone_number, campaign_id, campaign_code, source_type, ad_source_id, ctwa_clid, ad_headline, ad_source_url, message_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      mapParams([leadId, phone, campaignId, campaignCode, sourceType, adSourceId, ctwaClid, adHeadline, adSourceUrl, messageText || welcomeText || null])
+    );
+    return ins.insertId;
+  } catch (err) {
+    logger.error('recordCampaignClick error:', err.message);
+    return null;
+  }
+};
+
 module.exports = {
   storeMessageAsLead,
+  recordCampaignClick,
   getSession,
   updateSession,
   getCustomer,

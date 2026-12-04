@@ -66,6 +66,7 @@ exports.getRecords = async (req, res) => {
                 DATE_FORMAT(record_date, '%Y-%m-%d') AS record_date,
                 telecaller_id,
                 telecaller_name,
+                order_source,
                 product_id,
                 product_name,
                 unit_price,
@@ -139,6 +140,7 @@ exports.createRecord = async (req, res) => {
         const {
             record_date,
             telecaller_id,
+            order_source,
             product_id,
             unit_price,
             quantity,
@@ -175,13 +177,14 @@ exports.createRecord = async (req, res) => {
 
         const [result] = await pool.query(
             `INSERT INTO temp_order_report
-                (record_date, telecaller_id, telecaller_name, product_id, product_name,
+                (record_date, telecaller_id, telecaller_name, order_source, product_id, product_name,
                  unit_price, quantity, final_amount, notes, recorded_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 record_date,
                 toInt(telecaller_id),
                 telecaller_name,
+                order_source || null,
                 toInt(product_id),
                 product_name,
                 resolvedUnitPrice,
@@ -215,6 +218,7 @@ exports.updateRecord = async (req, res) => {
         const {
             record_date,
             telecaller_id,
+            order_source,
             product_id,
             unit_price,
             quantity,

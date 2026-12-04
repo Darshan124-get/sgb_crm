@@ -420,39 +420,52 @@ async function loadWeeklySummary() {
         const footQty = document.getElementById('wk_foot_qty');
         const footAmt = document.getElementById('wk_foot_amount');
 
-        if (qtyEl) qtyEl.textContent = data.grandTotals?.total_qty ?? 0;
-        if (amtEl) amtEl.textContent = `₹${formatNum(data.grandTotals?.total_amount ?? 0)}`;
-        if (prodEl) prodEl.textContent = (data.productBreakdown || []).length;
-        if (footQty) footQty.textContent = data.grandTotals?.total_qty ?? 0;
-        if (footAmt) footAmt.textContent = `₹${formatNum(data.grandTotals?.total_amount ?? 0)}`;
+        const gt = data.grandTotal || {};
+        const products = data.byProduct || [];
+        const tcs = data.byTelecaller || [];
 
-        const products = data.productBreakdown || [];
+        if (qtyEl) qtyEl.textContent = gt.qty ?? 0;
+        if (amtEl) amtEl.textContent = `₹${formatNum(gt.amount ?? 0)}`;
+        if (prodEl) prodEl.textContent = products.length;
+        if (footQty) footQty.textContent = gt.qty ?? 0;
+        if (footAmt) footAmt.textContent = `₹${formatNum(gt.amount ?? 0)}`;
+
+        if (data.monthlyTarget !== undefined) {
+            _currentMonthlyTarget = parseFloat(data.monthlyTarget) || 0;
+        }
+        const wkTargetEl = document.getElementById('wk_stat_target');
+        if (wkTargetEl) wkTargetEl.textContent = `₹${formatNum(_currentMonthlyTarget)}`;
+        const wkRemainingVal = data.remainingTarget !== undefined
+            ? parseFloat(data.remainingTarget)
+            : Math.max(0, _currentMonthlyTarget - parseFloat(gt.amount || 0));
+        const wkRemainingEl = document.getElementById('wk_stat_remaining');
+        if (wkRemainingEl) wkRemainingEl.textContent = `₹${formatNum(wkRemainingVal)}`;
+
         if (!products.length) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:2rem;color:#94a3b8;">No sales records found for this date range.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" class="tor-empty"><i class="fas fa-inbox"></i>No sales records found for this date range.</td></tr>';
         } else {
             tbody.innerHTML = products.map((r, i) => `
                 <tr>
-                    <td>${i + 1}</td>
-                    <td><strong>${escHtml(r.product_name)}</strong></td>
-                    <td>${r.total_qty}</td>
-                    <td><strong>₹${formatNum(r.total_amount)}</strong></td>
+                    <td style="color:var(--tor-slate);font-size:0.78rem;">${i + 1}</td>
+                    <td><span class="prod-chip"><i class="fas fa-box"></i>${escHtml(r.product_name)}</span></td>
+                    <td style="font-weight:700;">${r.total_qty}</td>
+                    <td style="font-weight:700;color:var(--tor-emerald);">₹${formatNum(r.total_amount)}</td>
                 </tr>
             `).join('');
         }
 
         const tcSection = document.getElementById('wkTcBreakdownSection');
         const tcBody = document.getElementById('weeklyTcBody');
-        const tcs = data.telecallerBreakdown || [];
         if (tcSection && tcBody) {
             if (tcs.length) {
                 tcSection.style.display = '';
                 tcBody.innerHTML = tcs.map((t, i) => `
                     <tr>
-                        <td>${i + 1}</td>
-                        <td><strong>${escHtml(t.telecaller_name)}</strong></td>
+                        <td style="color:var(--tor-slate);font-size:0.78rem;">${i + 1}</td>
+                        <td><span class="tc-chip"><i class="fas fa-headset"></i>${escHtml(t.telecaller_name)}</span></td>
                         <td>${t.record_count}</td>
-                        <td>${t.total_qty}</td>
-                        <td><strong>₹${formatNum(t.total_amount)}</strong></td>
+                        <td style="font-weight:700;">${t.total_qty}</td>
+                        <td style="font-weight:700;color:var(--tor-emerald);">₹${formatNum(t.total_amount)}</td>
                     </tr>
                 `).join('');
             } else {
@@ -553,7 +566,7 @@ function formatNum(v) {
 function renderRecordsTable(records) {
     const tbody = document.getElementById('recordsTableBody');
     if (!records.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="tor-empty"><i class="fas fa-inbox"></i>No records found for the selected filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="tor-empty"><i class="fas fa-inbox"></i>No records found for the selected filters.</td></tr>`;
         return;
     }
 
@@ -562,12 +575,16 @@ function renderRecordsTable(records) {
         const finalAmount = parseFloat(r.final_amount);
         const isModified  = Math.abs(finalAmount - calcAmount) > 0.01;
         const dateStr     = new Date(r.record_date).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+        const orderFromHtml = r.order_source
+            ? `<span style="display:inline-flex;align-items:center;gap:4px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:700;white-space:nowrap;">${escHtml(r.order_source)}</span>`
+            : `<span style="color:#94a3b8;font-size:0.78rem;">—</span>`;
 
         return `
         <tr>
             <td style="color:var(--tor-slate);font-size:0.78rem;">${i + 1}</td>
             <td style="font-weight:600;white-space:nowrap;">${dateStr}</td>
             <td><span class="tc-chip"><i class="fas fa-headset"></i>${escHtml(r.telecaller_name)}</span></td>
+            <td>${orderFromHtml}</td>
             <td><span class="prod-chip"><i class="fas fa-box"></i>${escHtml(r.product_name)}</span></td>
             <td style="color:var(--tor-slate);">₹${formatNum(r.unit_price)}</td>
             <td style="font-weight:600;">${r.quantity}</td>

@@ -444,6 +444,11 @@
                                                 <div class="info-table-colon">:</div>
                                                 <div class="info-table-value" id="infoRole">Whatsapp Manager</div>
                                             </div>
+                                            <div class="info-table-row" style="background: #f0fdf4; padding: 4px 6px; border-radius: 6px;">
+                                                <div class="info-table-label" style="color: #166534; font-weight: 700;">Zoho Books Account</div>
+                                                <div class="info-table-colon">:</div>
+                                                <div class="info-table-value" id="infoZohoUser" style="color: #15803d; font-weight: 700;">Not Mapped</div>
+                                            </div>
                                             <div class="info-table-row">
                                                 <div class="info-table-label">Date of Joining</div>
                                                 <div class="info-table-colon">:</div>
@@ -700,6 +705,13 @@
                         <label for="adminRole">Role / Access Level <span style="color:#ef4444;">*</span></label>
                         <select id="adminRole" required>
                             <!-- Populated via JS -->
+                        </select>
+                    </div>
+                    <div class="form-group" id="groupAdminZohoMapping">
+                        <label for="adminZohoUser">Zoho Books User Mapping <span style="font-size:0.75rem;color:#0284c7;font-weight:700;">(For Billing & Audit Attribution)</span></label>
+                        <select id="adminZohoUser">
+                            <option value="">-- No Zoho Mapping (Default) --</option>
+                            <!-- Populated dynamically via /api/users/zoho-users -->
                         </select>
                     </div>
                     <div class="form-group" style="display:none;">

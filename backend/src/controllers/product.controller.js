@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const zohoAuth = require('../services/zoho/zohoAuth.service');
+const zohoItemService = require('../services/zoho/zohoItem.service');
 const axios = require('axios');
 
 // Helper to generate SKU
@@ -22,13 +23,27 @@ exports.getZohoItems = async (req, res) => {
             allItems = allItems.concat(zRes.data?.items || []);
             if (!zRes.data?.page_context?.has_more_page) break;
         }
-        const cleanItems = allItems.map(i => ({
-            item_id: i.item_id,
-            name: i.name,
-            sku: i.sku || '',
-            rate: i.rate || 0,
-            status: i.status || 'active'
-        }));
+        const cleanItems = allItems.map(i => {
+            let intraTax = null;
+            let taxPct = 0;
+            if (Array.isArray(i.item_tax_preferences) && i.item_tax_preferences.length > 0) {
+                intraTax = i.item_tax_preferences.find(p => p.tax_specification === 'intra') || i.item_tax_preferences[0];
+                taxPct = intraTax.tax_percentage !== undefined ? intraTax.tax_percentage : 0;
+            } else if (i.tax_percentage !== undefined) {
+                taxPct = parseFloat(i.tax_percentage) || 0;
+            }
+            return {
+                item_id: i.item_id,
+                name: i.name,
+                sku: i.sku || '',
+                rate: i.rate || 0,
+                hsn_or_sac: i.hsn_or_sac || '',
+                gst_rate: taxPct,
+                tax_id: intraTax ? intraTax.tax_id : (i.tax_id || ''),
+                tax_name: intraTax ? intraTax.tax_name : (i.tax_name || ''),
+                status: i.status || 'active'
+            };
+        });
         res.json({ success: true, items: cleanItems });
     } catch (err) {
         console.error('Error fetching Zoho items for dropdown:', err);
@@ -56,7 +71,7 @@ exports.createProduct = async (req, res) => {
     const { 
         name, category_id, description, unit, selling_price, 
         dealer_price, min_stock_alert, status, image_url, 
-        discount_percentage, opening_stock, hsn_code, zoho_item_id 
+        discount_percentage, opening_stock, hsn_code, zoho_item_id, gst_rate 
     } = req.body;
 
     const sku = req.body.sku || generateSKU(name);
@@ -70,13 +85,13 @@ exports.createProduct = async (req, res) => {
             `INSERT INTO products (
                 name, category_id, description, sku, unit, 
                 selling_price, dealer_price, min_stock_alert, 
-                status, image_url, discount_percentage, hsn_code, zoho_item_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                status, image_url, discount_percentage, hsn_code, zoho_item_id, gst_rate
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 name, category_id || null, description, sku, unit, 
                 selling_price || 0, dealer_price || 0, min_stock_alert || 10,
                 status || 'active', image_url || null, discount_percentage || 0, hsn_code || '',
-                zoho_item_id || null
+                zoho_item_id || null, gst_rate !== undefined ? parseFloat(gst_rate) : 5.00
             ]
         );
 
@@ -110,7 +125,7 @@ exports.createProduct = async (req, res) => {
 exports.updateProduct = async (req, res) => {
     const { 
         name, category_id, description, sku, unit, selling_price, 
-        dealer_price, min_stock_alert, status, image_url, discount_percentage, hsn_code, zoho_item_id 
+        dealer_price, min_stock_alert, status, image_url, discount_percentage, hsn_code, zoho_item_id, gst_rate 
     } = req.body;
 
     try {
@@ -118,12 +133,15 @@ exports.updateProduct = async (req, res) => {
             `UPDATE products SET 
                 name = ?, category_id = ?, description = ?, sku = ?, unit = ?, 
                 selling_price = ?, dealer_price = ?, min_stock_alert = ?, 
-                status = ?, image_url = ?, discount_percentage = ?, hsn_code = ?, zoho_item_id = ? 
+                status = ?, image_url = ?, discount_percentage = ?, hsn_code = ?, zoho_item_id = ?,
+                gst_rate = COALESCE(?, gst_rate)
              WHERE product_id = ?`,
             [
                 name, category_id || null, description, sku, unit, 
                 selling_price, dealer_price, min_stock_alert, 
-                status, image_url, discount_percentage, hsn_code, zoho_item_id || null, req.params.id
+                status, image_url, discount_percentage, hsn_code, zoho_item_id || null,
+                gst_rate !== undefined ? parseFloat(gst_rate) : null,
+                req.params.id
             ]
         );
         res.json({ message: 'Product updated successfully' });
@@ -138,5 +156,22 @@ exports.deleteProduct = async (req, res) => {
         res.json({ message: 'Product deleted successfully' });
     } catch (err) {
         res.status(500).json({ message: 'Error deleting product: ' + err.message });
+    }
+};
+
+exports.syncZohoStock = async (req, res) => {
+    try {
+        const result = await zohoItemService.syncLiveStockFromZoho();
+        res.json({
+            success: true,
+            message: `Live stock synchronized successfully from Zoho Books (${result.synced_products} products updated).`,
+            data: result
+        });
+    } catch (err) {
+        console.error('[ZOHO STOCK SYNC ERROR]', err);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to sync live stock from Zoho: ' + err.message
+        });
     }
 };

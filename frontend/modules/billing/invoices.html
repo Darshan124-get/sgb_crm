@@ -393,6 +393,21 @@
                             <span style="font-size: 0.8rem;">Loading invoices...</span>
                         </div>
                     </div>
+
+                    <!-- Zoho Books Sidebar Pagination Footer (1:1 Zoho Books) -->
+                    <div id="sidebarPaginationFooter" style="padding: 0.5rem 0.85rem; border-top: 1px solid #e2e8f0; background: #ffffff; display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; color: #64748b; flex-shrink: 0;">
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            <span>Total Count:</span>
+                            <span id="sidebarTotalCount" style="color: #2563eb; font-weight: 600; cursor: pointer;">0</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span id="sidebarPageRange">1 - 200</span>
+                            <div style="display: flex; gap: 2px;">
+                                <button type="button" id="sidebarPrevBtn" onclick="changeSidebarPage(-1)" style="border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 4px; padding: 2px 6px; cursor: pointer; color: #64748b; font-size: 0.7rem;" title="Previous Page">&lt;</button>
+                                <button type="button" id="sidebarNextBtn" onclick="changeSidebarPage(1)" style="border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 4px; padding: 2px 6px; cursor: pointer; color: #64748b; font-size: 0.7rem;" title="Next Page">&gt;</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- RIGHT MAIN PANEL: Zoho Books Live Interactive Preview -->

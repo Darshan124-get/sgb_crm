@@ -1,4 +1,5 @@
 const zohoAuth = require('../services/zoho/zohoAuth.service');
+const zohoWebhookService = require('../services/zoho/zohoWebhook.service');
 const pool = require('../config/db');
 
 /**
@@ -130,10 +131,15 @@ const handleWebhook = async (req, res) => {
             // Silently continue if table format varies
         }
 
+        // Process webhook event in background (Update payments, order status, invoice balances)
+        zohoWebhookService.processWebhook(payload).catch(processErr => {
+            console.error('[ZOHO WEBHOOK PROCESSING ERROR]', processErr);
+        });
+
         // Return immediate 200 OK so Zoho recognizes webhook delivery
         res.status(200).json({
             status: 'success',
-            message: 'Zoho Books webhook received and logged'
+            message: 'Zoho Books webhook received and processing'
         });
     } catch (err) {
         console.error('[ZOHO WEBHOOK ERROR]', err);

@@ -1,6 +1,8 @@
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const { sendWelcomeEmail, sendOtpEmail } = require('../services/email.service');
+const zohoAuth = require('../services/zoho/zohoAuth.service');
+const axios = require('axios');
 
 // In-Memory OTP Store: key = userId, value = { otp, expiresAt, attempts, lockedUntil, lastSentAt }
 const otpStore = new Map();
@@ -760,6 +762,89 @@ exports.toggleUserStatus = async (req, res) => {
         await db.execute('UPDATE users SET status = ? WHERE user_id = ?', [status, id]);
         res.json({ success: true, message: `User status updated to ${status}` });
     } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+};
+
+/**
+ * Fetch all users from Zoho Books organization for mapping dropdown
+ */
+exports.getZohoUsers = async (req, res) => {
+    try {
+        const orgId = process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) return res.json({ success: true, users: [] });
+
+        const headers = await zohoAuth.getAuthHeaders();
+        const response = await axios.get(
+            `${zohoAuth.apiDomain}/users?organization_id=${orgId}`,
+            { headers }
+        );
+
+        const zohoUsers = (response.data?.users || []).map(u => ({
+            zoho_user_id: u.user_id,
+            name: u.name,
+            email: u.email,
+            role_name: u.role_name,
+            status: u.status
+        }));
+
+        res.json({ success: true, users: zohoUsers });
+    } catch (err) {
+        console.error('getZohoUsers Error:', err.response?.data || err.message);
+        res.status(500).json({ success: false, message: 'Failed to fetch Zoho users: ' + (err.response?.data?.message || err.message) });
+    }
+};
+
+/**
+ * Get all existing CRM -> Zoho user mappings
+ */
+exports.getZohoUserMappings = async (req, res) => {
+    try {
+        const [rows] = await db.query(`
+            SELECT m.*, u.name as crm_user_name, u.email as crm_user_email
+            FROM zoho_user_mapping m
+            JOIN users u ON m.crm_user_id = u.user_id
+        `);
+        res.json({ success: true, mappings: rows });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+};
+
+/**
+ * Save or update CRM User -> Zoho Books User Mapping
+ */
+exports.saveZohoUserMapping = async (req, res) => {
+    const { id } = req.params;
+    const { zoho_user_id, zoho_user_name, zoho_user_email } = req.body;
+
+    if (!zoho_user_id) {
+        // If empty, remove mapping
+        try {
+            await db.query('DELETE FROM zoho_user_mapping WHERE crm_user_id = ?', [id]);
+            return res.json({ success: true, message: 'Zoho mapping removed successfully' });
+        } catch (err) {
+            return res.status(500).json({ success: false, message: err.message });
+        }
+    }
+
+    try {
+        await db.query(`
+            INSERT INTO zoho_user_mapping (crm_user_id, zoho_user_id, zoho_user_name, zoho_user_email)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                zoho_user_id = VALUES(zoho_user_id),
+                zoho_user_name = VALUES(zoho_user_name),
+                zoho_user_email = VALUES(zoho_user_email),
+                updated_at = NOW()
+        `, [id, zoho_user_id, zoho_user_name || '', zoho_user_email || '']);
+
+        res.json({
+            success: true,
+            message: `User successfully mapped to Zoho Books user "${zoho_user_name || zoho_user_id}"`
+        });
+    } catch (err) {
+        console.error('saveZohoUserMapping Error:', err);
         res.status(500).json({ success: false, message: err.message });
     }
 };

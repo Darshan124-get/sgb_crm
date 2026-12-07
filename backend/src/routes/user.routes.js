@@ -27,6 +27,11 @@ router.get('/me', authenticateToken, (req, res, next) => {
     return userController.getUserById(req, res, next);
 });
 
+// Zoho Books User Mapping Routes
+router.get('/zoho-users', authenticateToken, isManagerOrAdmin, userController.getZohoUsers);
+router.get('/zoho-mappings', authenticateToken, isManagerOrAdmin, userController.getZohoUserMappings);
+router.post('/:id/zoho-mapping', authenticateToken, isAdmin, userController.saveZohoUserMapping);
+
 // User management allows managers to manage users (controller isolates them to their dept)
 router.get('/', authenticateToken, isManagerOrAdmin, userController.getAllUsers);
 router.get('/:id', authenticateToken, userController.getUserById);

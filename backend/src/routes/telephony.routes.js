@@ -22,6 +22,7 @@ router.delete('/dids/:id', authenticateToken, isAdmin, TelephonyController.delet
 // Calls & Click to Call (Staff Click-to-call & Monitoring)
 router.post('/click-to-call', authenticateToken, TelephonyController.initiateClickToCall);
 router.get('/recents', authenticateToken, TelephonyController.getRecentCalls);
+router.post('/inbound-record', authenticateToken, TelephonyController.recordInboundCall);
 router.get('/calls/:callId/status', authenticateToken, TelephonyController.getCallStatus);
 router.get('/calls/:callId', authenticateToken, TelephonyController.getCallDetails);
 router.post('/calls/:callId/hangup', authenticateToken, TelephonyController.hangupCall);

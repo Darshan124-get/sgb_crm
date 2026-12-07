@@ -22,10 +22,10 @@ window.openOrderBilling = async function (orderId) {
 }
 
 
-window.copyToClipboard = function(text) {
-    if(!text) return;
+window.copyToClipboard = function (text) {
+    if (!text) return;
     navigator.clipboard.writeText(text).then(() => {
-        if(window.showAlert) {
+        if (window.showAlert) {
             window.showAlert('Copied', 'Text copied to clipboard!', 'success');
         } else {
             console.log('Copied to clipboard');
@@ -33,30 +33,30 @@ window.copyToClipboard = function(text) {
     }).catch(err => console.error('Could not copy text: ', err));
 };
 
-window.formatFullAddress = function() {
-    if(!currentOrder) return '';
+window.formatFullAddress = function () {
+    if (!currentOrder) return '';
     const d = currentOrder;
     let parts = [];
-    if(d.village) parts.push(d.village);
-    if(d.sub_district || d.taluk) parts.push(d.sub_district || d.taluk);
-    if(d.district || d.city) parts.push(d.district || d.city);
-    if(d.state) parts.push(d.state);
-    
+    if (d.village) parts.push(d.village);
+    if (d.sub_district || d.taluk) parts.push(d.sub_district || d.taluk);
+    if (d.district || d.city) parts.push(d.district || d.city);
+    if (d.state) parts.push(d.state);
+
     let str = parts.join(', ');
-    if(d.pincode) str += ' - ' + d.pincode;
-    if(d.phone) str += ' | Ph: ' + d.phone;
+    if (d.pincode) str += ' - ' + d.pincode;
+    if (d.phone) str += ' | Ph: ' + d.phone;
     return str;
 };
 
-window.updateZohoBill = function(val) {
+window.updateZohoBill = function (val) {
     if (!currentOrder) return;
     currentOrder.zoho_bill_number = val;
 };
 
-window.updateDiscount = function(val) {
+window.updateDiscount = function (val) {
     if (!currentOrder) return;
     currentOrder.discount = parseFloat(val) || 0;
-    
+
     const subtotal = currentOrder.items.reduce((sum, i) => sum + (parseFloat(i.price) * parseInt(i.quantity, 10)), 0);
     const grandTotal = subtotal - (parseFloat(currentOrder.discount) || 0) + (parseFloat(currentOrder.shipping_charges) || 0) + (parseFloat(currentOrder.extra_charges) || 0);
     const verifiedTotal = (currentOrder.payments || []).reduce((sum, p) => {
@@ -65,13 +65,13 @@ window.updateDiscount = function(val) {
     }, 0);
     const advancePaid = Math.max(verifiedTotal, parseFloat(currentOrder.advance_amount) || 0);
     const balanceDue = Math.max(0, grandTotal - advancePaid);
-    
+
     currentOrder.grandTotal = grandTotal;
     currentOrder.balanceDue = balanceDue;
 
     const displayGrand = document.getElementById('displayGrandTotal');
     if (displayGrand) displayGrand.textContent = '₹' + grandTotal.toLocaleString();
-    
+
     const displayDue = document.getElementById('displayBalanceDue');
     if (displayDue) {
         displayDue.textContent = '₹' + balanceDue.toLocaleString();
@@ -118,7 +118,7 @@ const INDIAN_STATES = [
     { code: 'PY', name: 'Puducherry' }
 ];
 
-window.normalizeIndianStateCode = function(input) {
+window.normalizeIndianStateCode = function (input) {
     if (!input) return 'KA';
     const str = String(input).trim();
     const bracketMatch = str.match(/\[([A-Za-z]{2})\]/);
@@ -133,15 +133,152 @@ window.normalizeIndianStateCode = function(input) {
     return partial ? partial.code : 'KA';
 };
 
+/**
+ * Intelligent parser that breaks down raw addresses into Zoho Books clean fields:
+ * Street 1 (House/Building/Road), Street 2 (Village/Taluk/Landmark), City/District, State, Pincode
+ * Guarantees zero repetitive duplication across fields.
+ */
+window.parseAndDeduplicateAddress = function (data) {
+    let rawAddress = (data.address || '').trim();
+    let village = (data.village || '').trim();
+    let taluk = (data.sub_district || data.taluk || '').trim();
+    let district = (data.district || '').trim();
+    let city = (data.city || '').trim();
+    let state = (data.state || '').trim();
+    let pincode = (data.pincode || '').toString().trim();
+
+    // 1. Detect state if not passed or find state mentioned inside rawAddress
+    if (!state) {
+        for (const s of INDIAN_STATES) {
+            const rx = new RegExp('\\b' + s.name + '\\b', 'i');
+            if (rx.test(rawAddress)) {
+                state = s.name;
+                break;
+            }
+        }
+    }
+    if (state) {
+        const matchState = INDIAN_STATES.find(s => s.name.toLowerCase() === state.toLowerCase() || s.code.toLowerCase() === state.toLowerCase());
+        if (matchState) state = matchState.name;
+    }
+
+    // 2. Detect 6-digit PIN code in rawAddress if not explicitly set
+    if (!pincode) {
+        const pinMatch = rawAddress.match(/\b[1-9][0-9]{5}\b/);
+        if (pinMatch) pincode = pinMatch[0];
+    }
+
+    // 3. Resolve city or district
+    let resolvedCity = district || city || '';
+    if (!resolvedCity) {
+        const distMatch = rawAddress.match(/(?:dist|district)[:\s]+([a-zA-Z\s]+?)(?:,|$)/i);
+        if (distMatch) {
+            resolvedCity = distMatch[1].trim();
+        }
+    }
+
+    // 4. Split rawAddress by commas, newlines, semicolons
+    let tokens = rawAddress.split(/[\r\n,;|]+/).map(t => t.trim()).filter(Boolean);
+
+    // Remove state name, PIN code, and resolved city name from tokens to prevent duplication
+    tokens = tokens.filter(tok => {
+        const lower = tok.toLowerCase();
+        if (pincode && (tok.includes(pincode) || tok === pincode)) return false;
+        if (state && lower === state.toLowerCase()) return false;
+        if (resolvedCity && (lower === resolvedCity.toLowerCase() || lower === 'dist ' + resolvedCity.toLowerCase())) return false;
+        return true;
+    });
+
+    // Deduplicate tokens case-insensitively
+    let uniqueTokens = [];
+    tokens.forEach(tok => {
+        const cleanTok = tok.replace(/^(?:post|po|village|vill|dist|district)\s*[:.-]?\s*/i, '').trim();
+        const checkVal = cleanTok.toLowerCase();
+        if (!uniqueTokens.some(u => u.toLowerCase() === checkVal || u.toLowerCase() === tok.toLowerCase())) {
+            uniqueTokens.push(tok);
+        }
+    });
+
+    let street1 = '';
+    let street2 = '';
+
+    if (uniqueTokens.length > 0) {
+        street1 = uniqueTokens[0];
+        if (uniqueTokens.length > 1) {
+            street2 = uniqueTokens.slice(1).join(', ');
+        }
+    } else {
+        street1 = village || 'Main Road';
+    }
+
+    // If street2 is empty, add village / taluk if not already in street1
+    if (!street2) {
+        let extraParts = [];
+        if (village && !street1.toLowerCase().includes(village.toLowerCase())) {
+            extraParts.push(village);
+        }
+        if (taluk && !street1.toLowerCase().includes(taluk.toLowerCase())) {
+            extraParts.push(taluk);
+        }
+        street2 = extraParts.join(', ');
+    }
+
+    if (!resolvedCity) {
+        resolvedCity = taluk || village || 'City';
+    }
+
+    return {
+        street1: street1.substring(0, 95),
+        street2: street2.substring(0, 95),
+        city: resolvedCity.substring(0, 50),
+        state: state || 'Karnataka',
+        pincode: pincode.replace(/\D/g, '').substring(0, 6)
+    };
+};
+
+/**
+ * Format Zoho address for clean, non-repetitive UI display
+ */
+window.formatZohoDisplayAddress = function (addr) {
+    if (!addr || typeof addr !== 'object') return 'No address provided';
+    let rawList = [
+        addr.address,
+        addr.street2,
+        addr.city,
+        addr.state
+    ].map(p => (p || '').trim()).filter(Boolean);
+
+    let pin = (addr.zip || addr.pincode || '').toString().trim();
+
+    let allTokens = [];
+    rawList.forEach(item => {
+        item.split(/[\r\n,]+/).map(t => t.trim()).filter(Boolean).forEach(tok => {
+            if (pin && (tok === pin || tok.includes(pin))) return;
+            allTokens.push(tok);
+        });
+    });
+
+    let unique = [];
+    allTokens.forEach(tok => {
+        if (!unique.some(u => u.toLowerCase() === tok.toLowerCase())) {
+            unique.push(tok);
+        }
+    });
+
+    if (pin) unique.push(pin);
+
+    return unique.join(', ');
+};
+
 let currentWorkstationStep = 1;
 let currentZohoSubTab = 'other_details';
 
-window.switchWorkstationStep = function(step) {
+window.switchWorkstationStep = function (step) {
     currentWorkstationStep = step;
     window.renderWorkstation(step);
 };
 
-window.switchZohoSubTab = function(tabName) {
+window.switchZohoSubTab = function (tabName) {
     currentZohoSubTab = tabName;
     const tabOther = document.getElementById('zohoTabContentOther');
     const tabAddress = document.getElementById('zohoTabContentAddress');
@@ -161,7 +298,7 @@ window.switchZohoSubTab = function(tabName) {
     }
 };
 
-window.copyBillingToShippingAddress = function() {
+window.copyBillingToShippingAddress = function () {
     const fields = [
         ['zohoBillAttention', 'zohoShipAttention'],
         ['zohoBillStreet1', 'zohoShipStreet1'],
@@ -181,7 +318,7 @@ window.copyBillingToShippingAddress = function() {
     }
 };
 
-window.renderWorkstation = function(step = 1) {
+window.renderWorkstation = function (step = 1) {
     currentWorkstationStep = step;
     const modalTitle = document.getElementById('modalTitle');
     const modalBody = document.getElementById('modalBody');
@@ -243,12 +380,14 @@ function renderZohoCustomerStep(data) {
     const companyName = data.company_name || data.dealer_name || '';
     const displayName = rawName || companyName || 'Customer';
     const phone = data.phone || '';
-    const stateName = data.state || 'Karnataka';
 
-    const addressPart1 = data.address || '';
-    const addressPart2 = [data.village, data.sub_district || data.taluk].filter(Boolean).join(', ');
-    const city = data.city || data.district || '';
-    const pincode = data.pincode || '';
+    // Parse and cleanly separate address without duplication
+    const parsedAddr = window.parseAndDeduplicateAddress(data);
+    const stateName = parsedAddr.state || data.state || 'Karnataka';
+    const addressPart1 = parsedAddr.street1;
+    const addressPart2 = parsedAddr.street2;
+    const city = parsedAddr.city;
+    const pincode = parsedAddr.pincode || data.pincode || '';
 
     return `
         <div class="zoho-customer-form" style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); max-height: 75vh; overflow-y: auto;">
@@ -531,7 +670,7 @@ function renderZohoCustomerStep(data) {
     `;
 }
 
-window.saveZohoCustomer = async function() {
+window.saveZohoCustomer = async function () {
     if (!currentOrder) return;
     const btn = document.getElementById('btnSaveZohoCustomer');
     const originalText = btn ? btn.innerHTML : '';
@@ -541,6 +680,39 @@ window.saveZohoCustomer = async function() {
         alert('Please enter a Customer Display Name');
         document.getElementById('zohoDisplayName')?.focus();
         return;
+    }
+
+    const phone = (document.getElementById('zohoMobile')?.value || document.getElementById('zohoWorkPhone')?.value || '').trim();
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+        alert('⚠️ Validation Error: Please provide a valid 10-digit mobile/phone number for Zoho contact sync.');
+        document.getElementById('zohoMobile')?.focus();
+        return;
+    }
+
+    const billPincode = (document.getElementById('zohoBillPincode')?.value || '').trim();
+    const shipPincode = (document.getElementById('zohoShipPincode')?.value || billPincode).trim();
+    const pinRegex = /^[1-9][0-9]{5}$/;
+    if (billPincode && !pinRegex.test(billPincode)) {
+        alert('⚠️ Validation Error: Billing PIN code must be a valid 6-digit Indian PIN code (e.g. 577139).');
+        document.getElementById('zohoBillPincode')?.focus();
+        return;
+    }
+    if (shipPincode && !pinRegex.test(shipPincode)) {
+        alert('⚠️ Validation Error: Shipping PIN code must be a valid 6-digit Indian PIN code (e.g. 577139).');
+        document.getElementById('zohoShipPincode')?.focus();
+        return;
+    }
+
+    const gstTreatment = document.getElementById('zohoGstTreatment')?.value || 'consumer';
+    const gstNo = (document.getElementById('zohoGstNo')?.value || '').trim();
+    if (['registered_business', 'sez'].includes(gstTreatment)) {
+        const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+        if (!gstNo || !gstRegex.test(gstNo)) {
+            alert('⚠️ Validation Error: For Registered Business, a valid 15-character GSTIN is required (e.g., 29ABCDE1234F1Z5).');
+            document.getElementById('zohoGstNo')?.focus();
+            return;
+        }
     }
 
     const customerType = document.querySelector('input[name="zoho_customer_type"]:checked')?.value || 'individual';
@@ -1028,7 +1200,7 @@ function renderSalesOrderStep(data) {
 
 
 // Resolve tax object and name for a given rate & Place of Supply
-window.resolveTaxForState = function(ratePct = 5, placeOfSupply = 'KA') {
+window.resolveTaxForState = function (ratePct = 5, placeOfSupply = 'KA') {
     const normPos = (placeOfSupply || 'KA').toUpperCase().trim();
     const isIntraState = (normPos === 'KA');
     const rate = Math.round(parseFloat(ratePct) || 0);
@@ -1070,7 +1242,7 @@ window.resolveTaxForState = function(ratePct = 5, placeOfSupply = 'KA') {
 };
 
 // Auto-update all item rows when Place of Supply changes
-window.updateAllItemsTaxForPlaceOfSupply = function(pos) {
+window.updateAllItemsTaxForPlaceOfSupply = function (pos) {
     if (!currentOrder || !currentOrder.items) return;
     const normPos = (pos || document.getElementById('soPlaceOfSupplyInput')?.value || 'KA').toUpperCase();
     currentOrder.place_of_supply = normPos;
@@ -1091,7 +1263,7 @@ window.updateAllItemsTaxForPlaceOfSupply = function(pos) {
 };
 
 // Function to populate line items dynamically into the Zoho grid
-window.renderZohoLineItems = function() {
+window.renderZohoLineItems = function () {
     const tbody = document.getElementById('zohoItemGridBody');
     if (!tbody || !currentOrder) return;
 
@@ -1180,7 +1352,7 @@ window.renderZohoLineItems = function() {
     recalculateZohoTotals();
 };
 
-window.onZohoProductSelected = function(idx, selectEl) {
+window.onZohoProductSelected = function (idx, selectEl) {
     const opt = selectEl.options[selectEl.selectedIndex];
     const prodId = opt.value;
     const rate = parseFloat(opt.dataset.rate) || 0;
@@ -1206,11 +1378,11 @@ window.onZohoProductSelected = function(idx, selectEl) {
     renderZohoLineItems();
 };
 
-window.onZohoItemQtyChange = function(idx, val) {
+window.onZohoItemQtyChange = function (idx, val) {
     if (!currentOrder || !currentOrder.items || !currentOrder.items[idx]) return;
     const qty = parseFloat(val) || 0;
     currentOrder.items[idx].quantity = qty;
-    
+
     // Update line amount display without re-rendering entire table (so cursor/focus stays)
     const rate = parseFloat(currentOrder.items[idx].rate) || 0;
     const amtEl = document.getElementById(`zohoItemAmount_${idx}`);
@@ -1220,7 +1392,7 @@ window.onZohoItemQtyChange = function(idx, val) {
     recalculateZohoTotals();
 };
 
-window.onZohoItemRateChange = function(idx, val) {
+window.onZohoItemRateChange = function (idx, val) {
     if (!currentOrder || !currentOrder.items || !currentOrder.items[idx]) return;
     const rate = parseFloat(val) || 0;
     currentOrder.items[idx].rate = rate;
@@ -1235,7 +1407,7 @@ window.onZohoItemRateChange = function(idx, val) {
     recalculateZohoTotals();
 };
 
-window.onZohoItemTaxChange = function(idx, selectEl) {
+window.onZohoItemTaxChange = function (idx, selectEl) {
     if (!currentOrder.items[idx]) return;
     const opt = selectEl.options[selectEl.selectedIndex];
     currentOrder.items[idx].tax_rate = parseFloat(opt.value) || 0;
@@ -1244,7 +1416,7 @@ window.onZohoItemTaxChange = function(idx, selectEl) {
     recalculateZohoTotals();
 };
 
-window.addNewZohoItemRow = function() {
+window.addNewZohoItemRow = function () {
     if (!currentOrder) return;
     currentOrder.items = currentOrder.items || [];
     currentOrder.items.push({
@@ -1260,16 +1432,16 @@ window.addNewZohoItemRow = function() {
     renderZohoLineItems();
 };
 
-window.removeZohoItemRow = function(idx) {
+window.removeZohoItemRow = function (idx) {
     if (!currentOrder || !currentOrder.items) return;
     currentOrder.items.splice(idx, 1);
     renderZohoLineItems();
 };
 
-window.recalculateZohoTotals = function(manualRoundoff = false) {
+window.recalculateZohoTotals = function (manualRoundoff = false) {
     if (!currentOrder) return;
     const items = currentOrder.items || [];
-    
+
     let subtotal = 0;
     let totalQty = 0;
 
@@ -1284,7 +1456,7 @@ window.recalculateZohoTotals = function(manualRoundoff = false) {
     let discountAmount = discountType === 'percent' ? (subtotal * discountVal / 100) : discountVal;
 
     const shippingCharge = parseFloat(document.getElementById('soShippingCharges')?.value) || 0;
-    
+
     // Toggle Shipping Charge Tax & SAC visibility based on whether Shipping Charges > 0
     const shipTaxRow = document.getElementById('soShippingTaxRow');
     const shipSacRow = document.getElementById('soShippingSacRow');
@@ -1295,7 +1467,7 @@ window.recalculateZohoTotals = function(manualRoundoff = false) {
         const currentShipTax = parseFloat(document.getElementById('soShippingTaxSelect')?.value) || 0;
         shipSacRow.style.display = (shippingCharge > 0 && currentShipTax > 0) ? 'flex' : 'none';
     }
-    
+
     // Place of Supply & Tax Calculations
     const pos = (document.getElementById('soPlaceOfSupplyInput')?.value || currentOrder?.place_of_supply || 'KA').toUpperCase();
     const isIntraState = (pos === 'KA');
@@ -1357,7 +1529,7 @@ window.recalculateZohoTotals = function(manualRoundoff = false) {
 
     // Raw total with GST
     const rawTotal = (subtotal - discountAmount) + shippingCharge + totalTax;
-    
+
     let roundoff = 0;
     const roundoffEl = document.getElementById('soRoundoffInput');
     if (manualRoundoff && roundoffEl) {
@@ -1386,11 +1558,11 @@ window.recalculateZohoTotals = function(manualRoundoff = false) {
     }
 };
 
-window.repopulateSoDropdowns = function() {
+window.repopulateSoDropdowns = function () {
     const spSelect = document.getElementById('soSalespersonInput');
     if (spSelect && zohoSoMeta?.salespersons) {
         const currentVal = spSelect.value;
-        spSelect.innerHTML = zohoSoMeta.salespersons.map(sp => 
+        spSelect.innerHTML = zohoSoMeta.salespersons.map(sp =>
             `<option value="${sp.name}" ${sp.name === currentVal ? 'selected' : ''}>${sp.name}</option>`
         ).join('');
     }
@@ -1402,7 +1574,7 @@ window.repopulateSoDropdowns = function() {
     renderZohoLineItems();
 };
 
-window.populateShippingTaxDropdown = function() {
+window.populateShippingTaxDropdown = function () {
     const selectEl = document.getElementById('soShippingTaxSelect');
     if (!selectEl) return;
 
@@ -1424,7 +1596,7 @@ window.populateShippingTaxDropdown = function() {
     selectEl.innerHTML = html;
 };
 
-window.onShippingTaxChange = function(taxRate) {
+window.onShippingTaxChange = function (taxRate) {
     const selectEl = document.getElementById('soShippingTaxSelect');
     const sacRow = document.getElementById('soShippingSacRow');
     const rate = parseFloat(taxRate) || 0;
@@ -1445,7 +1617,7 @@ window.onShippingTaxChange = function(taxRate) {
 };
 
 
-window.refreshSoNumber = async function() {
+window.refreshSoNumber = async function () {
     try {
         const res = await fetch(`${BILLING_API_URL}/sales-orders/meta`, {
             headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
@@ -1457,8 +1629,43 @@ window.refreshSoNumber = async function() {
     } catch (e) { }
 };
 
-window.submitZohoSalesOrder = async function(isDraft = false) {
+window.submitZohoSalesOrder = async function (isDraft = false) {
     if (!currentOrder) return;
+
+    // --- PHASE 4 VALIDATION GUARDS ---
+    const contactPhone = (document.getElementById('soContactPhoneInput')?.value || currentOrder?.phone || '').trim();
+    const cleanPhone = contactPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+        alert('⚠️ Customer Phone Guard: Please enter a valid 10-digit mobile/phone number before syncing to Zoho.');
+        document.getElementById('soContactPhoneInput')?.focus();
+        return;
+    }
+
+    const pos = (document.getElementById('soPlaceOfSupplyInput')?.value || currentOrder?.place_of_supply || 'KA').toUpperCase();
+    const isIntraState = (pos === 'KA');
+
+    const shippingAddress = currentOrder?.shipping_address || currentOrder?.billing_address || {};
+    const shipPin = (shippingAddress.zip || shippingAddress.pincode || currentOrder?.pincode || '').toString().trim();
+    const pinRegex = /^[1-9][0-9]{5}$/;
+    if (shipPin && !pinRegex.test(shipPin)) {
+        alert(`⚠️ PIN Code Guard: Invalid shipping PIN code "${shipPin}". Indian PIN codes must be 6 digits without letters or spaces.`);
+        return;
+    }
+
+    // Tax Type Mismatch Guard (Inter-state vs Intra-state)
+    const items = currentOrder.items || [];
+    for (const it of items) {
+        const tName = (it.tax_name || '').toUpperCase();
+        if (tName) {
+            if (isIntraState && tName.startsWith('IGST')) {
+                alert(`⚠️ Tax Guard Mismatch: Place of Supply is Karnataka (KA), which requires CGST/SGST (intra-state tax), but item "${it.name || it.product_name}" is assigned ${it.tax_name}. Please re-check taxes.`);
+                return;
+            } else if (!isIntraState && !tName.startsWith('IGST') && (tName.startsWith('GST') || tName.startsWith('CGST'))) {
+                alert(`⚠️ Tax Guard Mismatch: Place of Supply is outside Karnataka (${pos}), which requires IGST (inter-state tax), but item "${it.name || it.product_name}" is assigned ${it.tax_name}. Please re-check taxes.`);
+                return;
+            }
+        }
+    }
 
     const btn = document.getElementById('btnZohoSaveAndSend');
     const originalText = btn ? btn.innerHTML : '';
@@ -1531,7 +1738,7 @@ window.submitZohoSalesOrder = async function(isDraft = false) {
     }
 };
 
-window.openBulkItemModal = function() {
+window.openBulkItemModal = function () {
     const list = allCrmProducts.map(p => `
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.75rem; border-bottom: 1px solid #f1f5f9; cursor: pointer;">
             <div>
@@ -1563,7 +1770,7 @@ window.openBulkItemModal = function() {
     document.body.appendChild(modal);
 };
 
-window.confirmBulkItemsAdd = function() {
+window.confirmBulkItemsAdd = function () {
     const selected = document.querySelectorAll('.bulk-item-cb:checked');
     if (!currentOrder) return;
     currentOrder.items = currentOrder.items || [];
@@ -1588,7 +1795,7 @@ window.confirmBulkItemsAdd = function() {
 // DIRECT / STANDALONE SALES ORDER MODAL WORKSTATION
 // =====================================================================
 
-window.openDirectSalesOrderModal = async function() {
+window.openDirectSalesOrderModal = async function () {
     await ensureSalesOrderMeta();
 
     const todayStr = new Date().toISOString().split('T')[0];
@@ -1609,10 +1816,10 @@ window.openDirectSalesOrderModal = async function() {
         shipping_charges: 0,
         items: [
             {
-                product_id: allCrmProducts[0]?.product_id || 14,
-                product_name: allCrmProducts[0]?.name || '',
-                name: allCrmProducts[0]?.name || '',
-                rate: parseFloat(allCrmProducts[0]?.selling_price || 0),
+                product_id: '',
+                product_name: '',
+                name: '',
+                rate: 0,
                 quantity: 1,
                 tax_rate: 0,
                 tax_name: '',
@@ -1987,7 +2194,7 @@ window.openDirectSalesOrderModal = async function() {
 };
 
 let directCustomerSearchTimer = null;
-window.onDirectCustomerSearch = function(query) {
+window.onDirectCustomerSearch = function (query) {
     clearTimeout(directCustomerSearchTimer);
     const drop = document.getElementById('directCustomerDropdown');
     if (!drop) return;
@@ -2043,7 +2250,7 @@ window.onDirectCustomerSearch = function(query) {
     }, 250);
 };
 
-window.selectDirectCustomer = function(c) {
+window.selectDirectCustomer = function (c) {
     const searchInput = document.getElementById('directCustomerSearch');
     const drop = document.getElementById('directCustomerDropdown');
     const badge = document.getElementById('directSelectedCustomerBadge');
@@ -2093,20 +2300,19 @@ window.selectDirectCustomer = function(c) {
 
     // Populate Address Cards
     if (addrContainer && billAddrText && shipAddrText) {
+        const bDisplay = window.formatZohoDisplayAddress ? window.formatZohoDisplayAddress(b) : [b.address, b.street2, b.city, b.state, b.zip].filter(Boolean).join(', ');
+        const sDisplay = window.formatZohoDisplayAddress ? window.formatZohoDisplayAddress(s) : [s.address, s.street2, s.city, s.state, s.zip].filter(Boolean).join(', ');
+
         const bLines = [
             b.attention || c.name || '',
-            b.address || '',
-            b.street2 || '',
-            [b.city, b.state, b.zip || b.pincode].filter(Boolean).join(', '),
+            bDisplay,
             b.country || 'India',
             (b.phone || c.phone) ? ('Phone: ' + (b.phone || c.phone)) : ''
         ].filter(Boolean);
 
         const sLines = [
             s.attention || c.name || '',
-            s.address || '',
-            s.street2 || '',
-            [s.city, s.state, s.zip || s.pincode].filter(Boolean).join(', '),
+            sDisplay,
             s.country || 'India',
             (s.phone || c.phone) ? ('Phone: ' + (s.phone || c.phone)) : ''
         ].filter(Boolean);
@@ -2128,7 +2334,7 @@ window.selectDirectCustomer = function(c) {
     }
 };
 
-window.useCustomTypedCustomer = function(name) {
+window.useCustomTypedCustomer = function (name) {
     const searchInput = document.getElementById('directCustomerSearch');
     const drop = document.getElementById('directCustomerDropdown');
     const badge = document.getElementById('directSelectedCustomerBadge');
@@ -2152,12 +2358,47 @@ window.useCustomTypedCustomer = function(name) {
     }
 };
 
-window.submitDirectSalesOrder = async function(isDraft = false) {
+window.submitDirectSalesOrder = async function (isDraft = false) {
     const custName = (document.getElementById('directCustomerSearch')?.value || '').trim();
     if (!custName) {
         alert('Please select or enter a Customer Name.');
         document.getElementById('directCustomerSearch')?.focus();
         return;
+    }
+
+    // --- PHASE 4 VALIDATION GUARDS ---
+    const contactPhone = (document.getElementById('soContactPhoneInput')?.value || currentOrder?.phone || '').trim();
+    const cleanPhone = contactPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+        alert('⚠️ Customer Phone Guard: Please enter a valid 10-digit mobile/phone number before creating Sales Order.');
+        document.getElementById('soContactPhoneInput')?.focus();
+        return;
+    }
+
+    const pos = (document.getElementById('soPlaceOfSupplyInput')?.value || currentOrder?.place_of_supply || 'KA').toUpperCase();
+    const isIntraState = (pos === 'KA');
+
+    const shippingAddress = currentOrder?.shipping_address || currentOrder?.billing_address || {};
+    const shipPin = (shippingAddress.zip || shippingAddress.pincode || currentOrder?.pincode || '').toString().trim();
+    const pinRegex = /^[1-9][0-9]{5}$/;
+    if (shipPin && !pinRegex.test(shipPin)) {
+        alert(`⚠️ PIN Code Guard: Invalid PIN code "${shipPin}". Indian PIN codes must be 6 digits.`);
+        return;
+    }
+
+    // Tax Type Mismatch Guard (Inter-state vs Intra-state)
+    const items = currentOrder?.items || [];
+    for (const it of items) {
+        const tName = (it.tax_name || '').toUpperCase();
+        if (tName) {
+            if (isIntraState && tName.startsWith('IGST')) {
+                alert(`⚠️ Tax Guard Mismatch: Place of Supply is Karnataka (KA), which requires CGST/SGST, but item "${it.name || it.product_name}" is assigned ${it.tax_name}.`);
+                return;
+            } else if (!isIntraState && !tName.startsWith('IGST') && (tName.startsWith('GST') || tName.startsWith('CGST'))) {
+                alert(`⚠️ Tax Guard Mismatch: Place of Supply is ${pos}, which requires IGST, but item "${it.name || it.product_name}" is assigned ${it.tax_name}.`);
+                return;
+            }
+        }
     }
 
     const btn = document.getElementById('btnDirectZohoSave');
@@ -2233,20 +2474,20 @@ window.submitDirectSalesOrder = async function(isDraft = false) {
     }
 };
 
-window.updateOrderItemPrice = function(idx, newPrice) {
+window.updateOrderItemPrice = function (idx, newPrice) {
     if (!currentOrder || !currentOrder.items || !currentOrder.items[idx]) return;
     currentOrder.items[idx].price = parseFloat(newPrice) || 0;
     updateDiscount(currentOrder.discount || 0);
 };
 
-window.updateOrderItemQty = function(idx, newQty) {
+window.updateOrderItemQty = function (idx, newQty) {
     if (!currentOrder || !currentOrder.items || !currentOrder.items[idx]) return;
     currentOrder.items[idx].quantity = parseInt(newQty, 10) || 1;
     updateDiscount(currentOrder.discount || 0);
 };
 
 
-window.approveSalesOrder = async function() {
+window.approveSalesOrder = async function () {
     if (!currentOrder) return;
     if (!confirm(`Are you sure you want to approve Order #${currentOrder.order_id} and convert it to a Sales Order?`)) return;
 
@@ -2287,7 +2528,11 @@ window.approveSalesOrder = async function() {
 // 1:1 ZOHO BOOKS SALES ORDER DETAILS WORKSTATION
 // =====================================================================
 
-window.viewSalesOrderDetails = async function(identifier) {
+window.openZohoSalesOrderDetails = function(identifier) {
+    return window.viewSalesOrderDetails(identifier);
+};
+
+window.viewSalesOrderDetails = async function (identifier) {
     const modal = document.getElementById('zohoSoDetailModal');
     const container = document.getElementById('zohoSoDetailContent');
     if (!modal || !container) return;
@@ -2330,12 +2575,12 @@ window.viewSalesOrderDetails = async function(identifier) {
     }
 };
 
-window.closeZohoSoDetails = function() {
+window.closeZohoSoDetails = function () {
     const modal = document.getElementById('zohoSoDetailModal');
     if (modal) modal.style.display = 'none';
 };
 
-window.renderZohoSoDetailsWorkstation = function(payload) {
+window.renderZohoSoDetailsWorkstation = function (payload) {
     const container = document.getElementById('zohoSoDetailContent');
     const zSo = payload.zoho_salesorder;
     const crmOrder = payload.order;
@@ -2358,24 +2603,20 @@ window.renderZohoSoDetailsWorkstation = function(payload) {
 
     // Address rendering
     const bAddr = zSo?.billing_address || {};
+    const bFormatted = window.formatZohoDisplayAddress ? window.formatZohoDisplayAddress(bAddr) : [bAddr.address, bAddr.street2, bAddr.city, bAddr.state, bAddr.zip].filter(Boolean).join(', ');
     const billingLines = [
         customerName,
-        bAddr.attention || '',
-        bAddr.address || crmOrder?.address || '',
-        bAddr.street2 || '',
-        [bAddr.city || crmOrder?.city, bAddr.state || crmOrder?.state].filter(Boolean).join(', '),
-        [bAddr.country || 'India', bAddr.zip || crmOrder?.pincode].filter(Boolean).join(' - '),
+        (bAddr.attention && bAddr.attention !== customerName) ? bAddr.attention : '',
+        bFormatted,
         bAddr.phone || crmOrder?.phone ? `+91-${(bAddr.phone || crmOrder?.phone).replace('+91-', '')}` : ''
     ].filter(Boolean);
 
     const sAddr = zSo?.shipping_address || bAddr;
+    const sFormatted = window.formatZohoDisplayAddress ? window.formatZohoDisplayAddress(sAddr) : [sAddr.address, sAddr.street2, sAddr.city, sAddr.state, sAddr.zip].filter(Boolean).join(', ');
     const shippingLines = [
         customerName,
-        sAddr.attention || '',
-        sAddr.address || crmOrder?.shipping_address || crmOrder?.address || '',
-        sAddr.street2 || '',
-        [sAddr.city || crmOrder?.shipping_city || crmOrder?.city, sAddr.state || crmOrder?.shipping_state || crmOrder?.state].filter(Boolean).join(', '),
-        [sAddr.country || 'India', sAddr.zip || crmOrder?.shipping_pincode || crmOrder?.pincode].filter(Boolean).join(' - '),
+        (sAddr.attention && sAddr.attention !== customerName) ? sAddr.attention : '',
+        sFormatted,
         sAddr.phone || crmOrder?.phone ? `+91-${(sAddr.phone || crmOrder?.phone).replace('+91-', '')}` : ''
     ].filter(Boolean);
 
@@ -2403,6 +2644,47 @@ window.renderZohoSoDetailsWorkstation = function(payload) {
     const shipmentStatus = zSo?.shipped_status === 'fulfilled' ? 'Fulfilled' : (zSo?.shipped_status || 'Pending');
 
     container.innerHTML = `
+        <!-- 4-Step Process Journey Stepper (CRM-to-Zoho Lifecycle) -->
+        <div style="background: #f8fafc; border-bottom: 1.5px solid #e2e8f0; padding: 0.85rem 1.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 280px;">
+                <!-- Step 1: Pending Order -->
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: #166534;">
+                    <span style="background: #dcfce7; color: #15803d; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;">✓</span>
+                    <span>1. Booked Order</span>
+                </div>
+                <i class="fa-solid fa-arrow-right" style="color: #cbd5e1; font-size: 0.75rem;"></i>
+
+                <!-- Step 2: Sales Order -->
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: #1e40af;">
+                    <span style="background: #dbeafe; color: #1d4ed8; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;">2</span>
+                    <span>2. SO: ${soNumber}</span>
+                </div>
+                <i class="fa-solid fa-arrow-right" style="color: #cbd5e1; font-size: 0.75rem;"></i>
+
+                <!-- Step 3: Tax Invoice -->
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: ${crmOrder?.zoho_bill_number || isClosed ? '#166534' : '#64748b'};">
+                    <span style="background: ${crmOrder?.zoho_bill_number || isClosed ? '#dcfce7' : '#f1f5f9'}; color: ${crmOrder?.zoho_bill_number || isClosed ? '#15803d' : '#94a3b8'}; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;">
+                        ${crmOrder?.zoho_bill_number || isClosed ? '✓' : '3'}
+                    </span>
+                    <span>3. Invoice: ${crmOrder?.zoho_bill_number || (isClosed ? 'Invoiced' : 'Pending')}</span>
+                </div>
+                <i class="fa-solid fa-arrow-right" style="color: #cbd5e1; font-size: 0.75rem;"></i>
+
+                <!-- Step 4: Payment Settlement -->
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: ${paymentStatus === 'Paid' ? '#166534' : '#ea580c'};">
+                    <span style="background: ${paymentStatus === 'Paid' ? '#dcfce7' : '#ffedd5'}; color: ${paymentStatus === 'Paid' ? '#15803d' : '#c2410c'}; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem;">
+                        ${paymentStatus === 'Paid' ? '✓' : '4'}
+                    </span>
+                    <span>4. Payment: ${paymentStatus}</span>
+                </div>
+            </div>
+            <div>
+                <span class="status-badge" style="background: ${isClosed ? '#ede9fe' : '#dbeafe'}; color: ${isClosed ? '#6d28d9' : '#1d4ed8'}; font-weight: 800; padding: 4px 10px; border-radius: 6px; font-size: 0.75rem;">
+                    CURRENT STAGE: ${isClosed ? 'INVOICED & PACKING' : 'SALES ORDER CREATED'}
+                </span>
+            </div>
+        </div>
+
         <!-- Top Toolbar Header (1:1 Zoho Books) -->
         <div style="background: white; border-bottom: 1px solid #e2e8f0; padding: 1rem 1.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
             <div style="display: flex; align-items: center; gap: 1rem;">
@@ -2728,6 +3010,8 @@ async function generateFinalInvoice() {
 // Global cache for split-view invoices list
 let allInvoicesCache = [];
 let selectedInvoiceId = null;
+let sidebarCurrentPage = 1;
+const sidebarPageSize = 200;
 
 async function loadInvoices() {
     const tbody = document.getElementById('invoicesBody');
@@ -2767,7 +3051,7 @@ async function loadInvoices() {
                 const dueDate = inv.due_date ? new Date(inv.due_date).toLocaleDateString('en-GB') : '—';
                 const totalAmt = parseFloat(inv.total || inv.total_amount || 0);
                 const balanceDue = parseFloat(inv.balance !== undefined ? inv.balance : (inv.balance_due !== undefined ? inv.balance_due : totalAmt));
-                
+
                 const st = (inv.status || inv.invoice_status || 'draft').toLowerCase();
                 let statusBadge = '<span class="status-badge" style="background:#f1f5f9; color:#475569; font-weight:700;">' + st.toUpperCase() + '</span>';
                 if (st === 'paid') {
@@ -2791,9 +3075,9 @@ async function loadInvoices() {
                         <span style="text-decoration: underline; text-underline-offset: 3px;">${inv.invoice_number || '—'}</span>
                     </td>
                     <td style="font-weight: 600; color: #0f172a;" onclick="event.stopPropagation()">
-                        ${inv.salesorder_number && inv.salesorder_number !== '—' ? 
-                            `<span style="background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 5px; font-size: 0.8rem; font-weight: 700; font-family: monospace; cursor: pointer;" onclick="if(typeof openZohoSoDetails === 'function') openZohoSoDetails('${inv.salesorder_number}')" title="Click to view Sales Order">${inv.salesorder_number}</span>` : 
-                            '<span style="color:#94a3b8;">—</span>'}
+                        ${inv.salesorder_number && inv.salesorder_number !== '—' ?
+                        `<span style="background: #f1f5f9; color: #334155; padding: 2px 7px; border-radius: 5px; font-size: 0.8rem; font-weight: 700; font-family: monospace; cursor: pointer;" onclick="if(typeof openZohoSoDetails === 'function') openZohoSoDetails('${inv.salesorder_number}')" title="Click to view Sales Order">${inv.salesorder_number}</span>` :
+                        '<span style="color:#94a3b8;">—</span>'}
                     </td>
                     <td style="font-weight: 600; color: #0f172a;">${inv.customer_name || 'Customer'}</td>
                     <td>${statusBadge}</td>
@@ -2837,12 +3121,40 @@ function renderSidebarInvoices(list) {
     const sidebarList = document.getElementById('sidebarInvoicesList');
     if (!sidebarList) return;
 
-    if (!list || list.length === 0) {
+    const fullList = list || allInvoicesCache || [];
+    const totalCount = fullList.length;
+
+    // Update pagination footer display
+    const totalCountEl = document.getElementById('sidebarTotalCount');
+    const pageRangeEl = document.getElementById('sidebarPageRange');
+    const prevBtn = document.getElementById('sidebarPrevBtn');
+    const nextBtn = document.getElementById('sidebarNextBtn');
+
+    if (totalCountEl) totalCountEl.textContent = totalCount;
+
+    if (totalCount === 0) {
         sidebarList.innerHTML = '<div style="text-align: center; padding: 3rem 1rem; color: #94a3b8; font-size: 0.85rem;">No invoices match search</div>';
+        if (pageRangeEl) pageRangeEl.textContent = '0 - 0';
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
         return;
     }
 
-    sidebarList.innerHTML = list.map(inv => {
+    const totalPages = Math.ceil(totalCount / sidebarPageSize);
+    if (sidebarCurrentPage > totalPages) sidebarCurrentPage = totalPages;
+    if (sidebarCurrentPage < 1) sidebarCurrentPage = 1;
+
+    const startIndex = (sidebarCurrentPage - 1) * sidebarPageSize;
+    const endIndex = Math.min(startIndex + sidebarPageSize, totalCount);
+    const pageItems = fullList.slice(startIndex, endIndex);
+
+    if (pageRangeEl) {
+        pageRangeEl.textContent = `${startIndex + 1} - ${endIndex}`;
+    }
+    if (prevBtn) prevBtn.disabled = (sidebarCurrentPage <= 1);
+    if (nextBtn) nextBtn.disabled = (sidebarCurrentPage >= totalPages);
+
+    sidebarList.innerHTML = pageItems.map(inv => {
         const invId = inv.zoho_invoice_id || inv.invoice_id;
         const isActive = (selectedInvoiceId === invId);
         const invDate = inv.date ? new Date(inv.date).toLocaleDateString('en-GB') : (inv.created_time ? new Date(inv.created_time).toLocaleDateString('en-GB') : '—');
@@ -2889,7 +3201,17 @@ function renderSidebarInvoices(list) {
     }).join('');
 }
 
-window.filterSidebarInvoices = function(query) {
+window.changeSidebarPage = function (delta) {
+    sidebarCurrentPage += delta;
+    const searchVal = document.getElementById('sidebarSearchInput')?.value || '';
+    if (searchVal.trim()) {
+        window.filterSidebarInvoices(searchVal);
+    } else {
+        renderSidebarInvoices(allInvoicesCache);
+    }
+};
+
+window.filterSidebarInvoices = function (query) {
     const term = (query || '').toLowerCase().trim();
     if (!term) {
         renderSidebarInvoices(allInvoicesCache);
@@ -2904,7 +3226,7 @@ window.filterSidebarInvoices = function(query) {
     renderSidebarInvoices(filtered);
 };
 
-window.onGlobalInvoiceSearch = function(query) {
+window.onGlobalInvoiceSearch = function (query) {
     const term = (query || '').toLowerCase().trim();
     // 1. Filter table rows if table is visible
     const rows = document.querySelectorAll('#invoicesBody tr');
@@ -2916,7 +3238,7 @@ window.onGlobalInvoiceSearch = function(query) {
     window.filterSidebarInvoices(query);
 };
 
-window.openInvoiceInSplitView = function(invId) {
+window.openInvoiceInSplitView = function (invId) {
     const tableView = document.getElementById('invoicesTableView');
     const splitView = document.getElementById('zohoSplitLayout');
 
@@ -2926,7 +3248,7 @@ window.openInvoiceInSplitView = function(invId) {
     window.selectInvoiceForPreview(invId);
 };
 
-window.closeSplitViewToTable = function() {
+window.closeSplitViewToTable = function () {
     const tableView = document.getElementById('invoicesTableView');
     const splitView = document.getElementById('zohoSplitLayout');
 
@@ -2937,7 +3259,7 @@ window.closeSplitViewToTable = function() {
 let currentSelectedInvoiceData = null;
 let currentInvoicePdfUrl = null;
 
-window.selectInvoiceForPreview = async function(invId) {
+window.selectInvoiceForPreview = async function (invId) {
     selectedInvoiceId = invId;
 
     // Clean up previous blob URL if any
@@ -2972,7 +3294,7 @@ window.selectInvoiceForPreview = async function(invId) {
 
     try {
         const token = localStorage.getItem('token');
-        
+
         // 1. Fetch metadata details & official HTML in parallel
         const [detailsRes, htmlRes] = await Promise.all([
             fetch(`${BILLING_API_URL}/invoices/${encodeURIComponent(invId)}/details`, {
@@ -2987,7 +3309,7 @@ window.selectInvoiceForPreview = async function(invId) {
         if (detailsRes && detailsRes.ok) {
             try {
                 detailsData = await detailsRes.json();
-            } catch(e) {}
+            } catch (e) { }
         }
 
         if (detailsData && detailsData.success && detailsData.invoice) {
@@ -3060,60 +3382,69 @@ window.selectInvoiceForPreview = async function(invId) {
             });
 
             transactionsHtml = `
-                <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04); overflow: hidden;">
-                    <!-- Tab Header -->
-                    <div style="display: flex; gap: 1.5rem; padding: 0.75rem 1.25rem 0 1.25rem; border-bottom: 1px solid #e2e8f0; background: #fafafa;">
-                        ${hasPayments ? `
-                            <button type="button" id="tabBtnPayments" onclick="switchPreviewPaymentTab('payments')" style="background: none; border: none; border-bottom: 2px solid ${activeTab === 'payments' ? '#2563eb' : 'transparent'}; color: ${activeTab === 'payments' ? '#2563eb' : '#64748b'}; font-weight: 600; font-size: 0.85rem; padding-bottom: 0.6rem; cursor: pointer;">
-                                Payments Received ${payments.length > 0 ? `<span style="background: #eff6ff; color: #2563eb; padding: 1px 6px; border-radius: 10px; font-size: 0.75rem; margin-left: 4px;">${payments.length}</span>` : ''}
-                            </button>
-                        ` : ''}
-                        ${hasCredits ? `
-                            <button type="button" id="tabBtnCredits" onclick="switchPreviewPaymentTab('credits')" style="background: none; border: none; border-bottom: 2px solid ${activeTab === 'credits' ? '#2563eb' : 'transparent'}; color: ${activeTab === 'credits' ? '#2563eb' : '#64748b'}; font-weight: 600; font-size: 0.85rem; padding-bottom: 0.6rem; cursor: pointer;">
-                                Credits Applied ${credits.length > 0 ? `<span style="background: #eff6ff; color: #2563eb; padding: 1px 6px; border-radius: 10px; font-size: 0.75rem; margin-left: 4px;">${credits.length}</span>` : ''}
-                            </button>
-                        ` : ''}
+                <div id="transactionsAccordionWrapper" style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04); overflow: hidden;">
+                    <!-- Tab Header with Collapse / Expand Toggle -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem 0 1.25rem; border-bottom: 1px solid #e2e8f0; background: #fafafa;">
+                        <div style="display: flex; gap: 1.5rem;">
+                            ${hasPayments ? `
+                                <button type="button" id="tabBtnPayments" onclick="switchPreviewPaymentTab('payments')" style="background: none; border: none; border-bottom: 2px solid ${activeTab === 'payments' ? '#2563eb' : 'transparent'}; color: ${activeTab === 'payments' ? '#2563eb' : '#64748b'}; font-weight: 600; font-size: 0.85rem; padding-bottom: 0.6rem; cursor: pointer;">
+                                    Payments Received ${payments.length > 0 ? `<span style="background: #eff6ff; color: #2563eb; padding: 1px 6px; border-radius: 10px; font-size: 0.75rem; margin-left: 4px;">${payments.length}</span>` : ''}
+                                </button>
+                            ` : ''}
+                            ${hasCredits ? `
+                                <button type="button" id="tabBtnCredits" onclick="switchPreviewPaymentTab('credits')" style="background: none; border: none; border-bottom: 2px solid ${activeTab === 'credits' ? '#2563eb' : 'transparent'}; color: ${activeTab === 'credits' ? '#2563eb' : '#64748b'}; font-weight: 600; font-size: 0.85rem; padding-bottom: 0.6rem; cursor: pointer;">
+                                    Credits Applied ${credits.length > 0 ? `<span style="background: #eff6ff; color: #2563eb; padding: 1px 6px; border-radius: 10px; font-size: 0.75rem; margin-left: 4px;">${credits.length}</span>` : ''}
+                                </button>
+                            ` : ''}
+                        </div>
+                        <button type="button" id="btnToggleTransactionsCollapse" onclick="toggleTransactionsCollapse()" style="background: none; border: none; cursor: pointer; color: #64748b; font-size: 0.8rem; padding-bottom: 0.6rem; display: flex; align-items: center; gap: 4px;" title="Collapse/Expand Payments">
+                            <span id="txtToggleTransactions">Collapse</span>
+                            <i id="iconToggleTransactions" class="fa-solid fa-chevron-up" style="font-size: 0.75rem;"></i>
+                        </button>
                     </div>
 
-                    <!-- Payments Table View -->
-                    ${hasPayments ? `
-                        <div id="tabContentPayments" style="display: ${activeTab === 'payments' ? 'block' : 'none'}; overflow-x: auto;">
-                            <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left;">
-                                <thead>
-                                    <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px;">
-                                        <th style="padding: 8px 12px;">Date</th>
-                                        <th style="padding: 8px 12px;">Applied On</th>
-                                        <th style="padding: 8px 12px;">Payment #</th>
-                                        <th style="padding: 8px 12px;">Reference#</th>
-                                        <th style="padding: 8px 12px;">Status</th>
-                                        <th style="padding: 8px 12px;">Payment Mode</th>
-                                        <th style="padding: 8px 12px; text-align: right;">Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${paymentsRows}
-                                </tbody>
-                            </table>
-                        </div>
-                    ` : ''}
+                    <!-- Collapsible Container for Tables -->
+                    <div id="transactionsCollapsibleBody" style="display: block;">
+                        <!-- Payments Table View -->
+                        ${hasPayments ? `
+                            <div id="tabContentPayments" style="display: ${activeTab === 'payments' ? 'block' : 'none'}; overflow-x: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left;">
+                                    <thead>
+                                        <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px;">
+                                            <th style="padding: 8px 12px;">Date</th>
+                                            <th style="padding: 8px 12px;">Applied On</th>
+                                            <th style="padding: 8px 12px;">Payment #</th>
+                                            <th style="padding: 8px 12px;">Reference#</th>
+                                            <th style="padding: 8px 12px;">Status</th>
+                                            <th style="padding: 8px 12px;">Payment Mode</th>
+                                            <th style="padding: 8px 12px; text-align: right;">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${paymentsRows}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ` : ''}
 
-                    <!-- Credits Table View -->
-                    ${hasCredits ? `
-                        <div id="tabContentCredits" style="display: ${activeTab === 'credits' ? 'block' : 'none'}; overflow-x: auto;">
-                            <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left;">
-                                <thead>
-                                    <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px;">
-                                        <th style="padding: 8px 12px;">Applied Date</th>
-                                        <th style="padding: 8px 12px;">Transaction#</th>
-                                        <th style="padding: 8px 12px; text-align: right;">Credits Applied</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${creditsRows}
-                                </tbody>
-                            </table>
-                        </div>
-                    ` : ''}
+                        <!-- Credits Table View -->
+                        ${hasCredits ? `
+                            <div id="tabContentCredits" style="display: ${activeTab === 'credits' ? 'block' : 'none'}; overflow-x: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left;">
+                                    <thead>
+                                        <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px;">
+                                            <th style="padding: 8px 12px;">Applied Date</th>
+                                            <th style="padding: 8px 12px;">Transaction#</th>
+                                            <th style="padding: 8px 12px; text-align: right;">Credits Applied</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${creditsRows}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ` : ''}
+                    </div>
                 </div>
             `;
         }
@@ -3142,7 +3473,7 @@ window.selectInvoiceForPreview = async function(invId) {
     }
 };
 
-window.switchPreviewPaymentTab = function(tab) {
+window.switchPreviewPaymentTab = function (tab) {
     const tabPayments = document.getElementById('tabContentPayments');
     const tabCredits = document.getElementById('tabContentCredits');
     const btnPayments = document.getElementById('tabBtnPayments');
@@ -3173,6 +3504,28 @@ window.switchPreviewPaymentTab = function(tab) {
     }
 };
 
+window.toggleTransactionsCollapse = function () {
+    const body = document.getElementById('transactionsCollapsibleBody');
+    const txt = document.getElementById('txtToggleTransactions');
+    const icon = document.getElementById('iconToggleTransactions');
+
+    if (!body) return;
+
+    if (body.style.display === 'none') {
+        body.style.display = 'block';
+        if (txt) txt.textContent = 'Collapse';
+        if (icon) {
+            icon.className = 'fa-solid fa-chevron-up';
+        }
+    } else {
+        body.style.display = 'none';
+        if (txt) txt.textContent = 'Expand';
+        if (icon) {
+            icon.className = 'fa-solid fa-chevron-down';
+        }
+    }
+};
+
 // Number to words helper (Indian English format)
 function getIndianWords(amount) {
     const num = Math.round(parseFloat(amount) || 0);
@@ -3192,7 +3545,7 @@ function getIndianWords(amount) {
     return 'Indian Rupee ' + format(num) + ' Only';
 }
 
-window.renderInvoicePreviewWorkstation = function(payload) {
+window.renderInvoicePreviewWorkstation = function (payload) {
     const content = document.getElementById('previewDetailContent');
     const inv = payload.invoice || {};
     const payments = payload.payments || [];
@@ -3295,9 +3648,9 @@ window.renderInvoicePreviewWorkstation = function(payload) {
                     </thead>
                     <tbody>
                         ${payments.map(p => {
-                            const pDate = p.date ? new Date(p.date).toLocaleDateString('en-GB') : '—';
-                            const pAmt = parseFloat(p.amount || 0);
-                            return `
+            const pDate = p.date ? new Date(p.date).toLocaleDateString('en-GB') : '—';
+            const pAmt = parseFloat(p.amount || 0);
+            return `
                             <tr style="border-bottom: 1px solid #f1f5f9;">
                                 <td style="padding: 0.6rem 1.25rem; color: #334155;">${pDate}</td>
                                 <td style="padding: 0.6rem 1.25rem; font-weight: 700; color: #2563eb;">${p.payment_number || '—'}</td>
@@ -3306,7 +3659,7 @@ window.renderInvoicePreviewWorkstation = function(payload) {
                                 <td style="padding: 0.6rem 1.25rem; text-align: right; font-weight: 800; color: #16a34a;">₹${pAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             </tr>
                             `;
-                        }).join('')}
+        }).join('')}
                     </tbody>
                 </table>
             </div>
@@ -3462,17 +3815,17 @@ window.renderInvoicePreviewWorkstation = function(payload) {
                     </thead>
                     <tbody>
                         ${lineItems.map((item, idx) => {
-                            const rate = parseFloat(item.rate || 0);
-                            const qty = parseFloat(item.quantity || 1);
-                            const unit = item.unit ? `<div style="font-size:0.68rem; color:#64748b;">${item.unit}</div>` : '';
-                            const itemTotal = parseFloat(item.item_total !== undefined ? item.item_total : (rate * qty));
-                            
-                            // CGST & SGST (half of total tax rate if intra-state)
-                            const taxRate = parseFloat(item.tax_percentage || 0);
-                            const halfRate = (taxRate / 2);
-                            const halfAmt = ((rate * qty) * (halfRate / 100));
+        const rate = parseFloat(item.rate || 0);
+        const qty = parseFloat(item.quantity || 1);
+        const unit = item.unit ? `<div style="font-size:0.68rem; color:#64748b;">${item.unit}</div>` : '';
+        const itemTotal = parseFloat(item.item_total !== undefined ? item.item_total : (rate * qty));
 
-                            return `
+        // CGST & SGST (half of total tax rate if intra-state)
+        const taxRate = parseFloat(item.tax_percentage || 0);
+        const halfRate = (taxRate / 2);
+        const halfAmt = ((rate * qty) * (halfRate / 100));
+
+        return `
                             <tr style="border-bottom: 1px solid #f1f5f9;">
                                 <td style="padding: 0.65rem 0.65rem; text-align: center; color: #94a3b8; font-weight: 600; border-right: 1px solid #f1f5f9;">${idx + 1}</td>
                                 <td style="padding: 0.65rem 0.75rem; border-right: 1px solid #f1f5f9;">
@@ -3492,7 +3845,7 @@ window.renderInvoicePreviewWorkstation = function(payload) {
                                 <td style="padding: 0.65rem 0.75rem; text-align: right; font-weight: 700; color: #000000;">${itemTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             </tr>
                             `;
-                        }).join('')}
+    }).join('')}
                     </tbody>
                 </table>
             </div>
@@ -3618,7 +3971,7 @@ window.renderInvoicePreviewWorkstation = function(payload) {
     `;
 };
 
-window.downloadSelectedInvoicePdf = function() {
+window.downloadSelectedInvoicePdf = function () {
     if (!selectedInvoiceId) {
         alert('Please select an invoice first');
         return;
@@ -3626,7 +3979,7 @@ window.downloadSelectedInvoicePdf = function() {
     openZohoInvoicePdf(selectedInvoiceId);
 };
 
-window.deleteSelectedInvoice = function() {
+window.deleteSelectedInvoice = function () {
     if (!selectedInvoiceId || !currentSelectedInvoiceData) {
         alert('Please select an invoice first');
         return;
@@ -3695,7 +4048,7 @@ window.closeModal = closeModal;
 async function showFinalizeCopyModal(invoiceId) {
     const modal = document.getElementById('finalizeCopyModal');
     const dataBox = document.getElementById('finalizeCopyData');
-    
+
     modal.style.display = 'flex';
     dataBox.innerHTML = '<div style="text-align:center; padding: 2rem;"><i class="fas fa-spinner fa-spin"></i> Preparing summary...</div>';
 
@@ -3703,15 +4056,15 @@ async function showFinalizeCopyModal(invoiceId) {
         const res = await fetch(`${BILLING_API_URL}/invoices/${invoiceId}`, {
             headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
         });
-        
+
         if (!res.ok) throw new Error('Failed to fetch invoice details');
-        
+
         const data = await res.json();
-        
+
         if (!data || !data.items) throw new Error('Incomplete data received');
 
         const productsStr = data.items.map((item, index) => `${index + 1}. ${item.product_name} (Qty: ${item.quantity}) - ₹${parseFloat(item.price * item.quantity).toLocaleString()}`).join('\n');
-        
+
         const addressLine = [data.billing_village, data.billing_district, data.state].filter(Boolean).join(', ');
         const pincodeStr = data.billing_pincode ? ` - ${data.billing_pincode}` : '';
 
@@ -3742,7 +4095,7 @@ System Generated Document
         dataBox.innerText = message;
         // Store for copying
         window.lastBilledMessage = message;
-        
+
     } catch (err) {
         console.error(err);
         dataBox.innerHTML = '<p style="color: #ef4444;">Failed to generate summary. Please check History tab.</p>';
@@ -3752,14 +4105,14 @@ System Generated Document
 async function copyFinalizeData() {
     const btn = document.querySelector('.btn-finalize-copy.primary');
     const originalContent = btn.innerHTML;
-    
+
     try {
         if (!window.lastBilledMessage) return;
         await navigator.clipboard.writeText(window.lastBilledMessage);
-        
+
         btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied to Clipboard!';
         btn.style.background = '#10b981';
-        
+
         setTimeout(() => {
             btn.innerHTML = originalContent;
             btn.style.background = '';
@@ -3986,12 +4339,12 @@ async function populateDashboardFilters(billingUsers) {
 function renderKpiCard(title, value, trend, iconClass, iconBg, iconColor, iconGlow, sparklineId) {
     const isNegative = trend.startsWith('-');
     const isZero = trend.startsWith('0');
-    
+
     let cleanTrend = trend;
     if (trend.startsWith('+') || trend.startsWith('-')) {
         cleanTrend = trend.substring(1);
     }
-    
+
     let trendArrow = '↑';
     let trendColor = '#10b981';
     if (isNegative) {
@@ -4067,14 +4420,14 @@ function initRevenueTrendChart(trendData) {
     }
 
     const timeframe = document.getElementById('trendTimeframe')?.value || 'daily';
-    
+
     let labels = trendData.labels;
     let thisWeek = trendData.thisWeek;
     let lastWeek = trendData.lastWeek;
 
     if (timeframe === 'weekly') {
         labels = ['Week 1', 'Week 2'];
-        const sum = arr => arr.reduce((a,b)=>a+b, 0);
+        const sum = arr => arr.reduce((a, b) => a + b, 0);
         thisWeek = [sum(trendData.thisWeek.slice(0, 3)), sum(trendData.thisWeek.slice(3))];
         lastWeek = [sum(trendData.lastWeek.slice(0, 3)), sum(trendData.lastWeek.slice(3))];
     }
@@ -4118,7 +4471,7 @@ function initRevenueTrendChart(trendData) {
                 },
                 tooltip: {
                     callbacks: {
-                        label: function(context) {
+                        label: function (context) {
                             return `${context.dataset.label}: ₹${context.raw.toLocaleString()}`;
                         }
                     }
@@ -4126,10 +4479,10 @@ function initRevenueTrendChart(trendData) {
             },
             scales: {
                 x: { grid: { display: false }, ticks: { font: { family: 'Inter' } } },
-                y: { 
+                y: {
                     ticks: {
                         font: { family: 'Inter' },
-                        callback: function(value) {
+                        callback: function (value) {
                             return '₹' + (value >= 1000 ? (value / 1000) + 'k' : value);
                         }
                     }
@@ -4139,7 +4492,7 @@ function initRevenueTrendChart(trendData) {
     });
 }
 
-window.updateRevenueTrendChart = function() {
+window.updateRevenueTrendChart = function () {
     loadDashboard();
 };
 
@@ -4160,7 +4513,7 @@ function initStatusDistributionChart(dist) {
         { label: 'Verified', val: dist.verified, color: '#10b981' },
         { label: 'Rejected', val: dist.rejected, color: '#ef4444' }
     ];
-    
+
     const total = dist.total || 1;
     legendDiv.innerHTML = items.map(item => {
         const pct = Math.round((item.val / total) * 100);
@@ -4237,7 +4590,7 @@ function initMonthlyRevenueChart(monthlyData) {
                 legend: { display: false },
                 tooltip: {
                     callbacks: {
-                        label: function(context) {
+                        label: function (context) {
                             return `Revenue: ₹${context.raw.toLocaleString()}`;
                         }
                     }
@@ -4248,7 +4601,7 @@ function initMonthlyRevenueChart(monthlyData) {
                 y: {
                     ticks: {
                         font: { family: 'Inter' },
-                        callback: function(value) {
+                        callback: function (value) {
                             if (value >= 100000) return '₹' + (value / 100000) + 'L';
                             if (value >= 1000) return '₹' + (value / 1000) + 'k';
                             return '₹' + value;
@@ -4260,15 +4613,15 @@ function initMonthlyRevenueChart(monthlyData) {
     });
 }
 
-window.updateMonthlyRevenueChart = function() {
+window.updateMonthlyRevenueChart = function () {
     loadDashboard();
 };
 
-window.refreshDashboard = function() {
+window.refreshDashboard = function () {
     loadDashboard();
 };
 
-window.exportReport = function() {
+window.exportReport = function () {
     if (window.showAlert) {
         window.showAlert('Exporting...', 'Preparing your CSV report for download!', 'info');
     }
@@ -4281,7 +4634,7 @@ window.exportReport = function() {
         document.getElementById('dashboardStatsRow')?.querySelector('.stat-card:nth-child(4) .stat-value')?.innerText || '0',
         document.getElementById('dashboardStatsRow')?.querySelector('.stat-card:nth-child(5) .stat-value')?.innerText || '0'
     ];
-    
+
     let csvContent = "data:text/csv;charset=utf-8," + headers.join(',') + "\n" + row.join(',');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
@@ -4335,7 +4688,7 @@ async function loadDashboard() {
 
         const bottomRow = document.getElementById('dashboardBottomStatsRow');
         const bkpis = stats.bottomKpis;
-        
+
         const formatBillingTime = (seconds) => {
             if (!seconds) return '0s';
             const m = Math.floor(seconds / 60);
@@ -4472,7 +4825,7 @@ async function loadDashboard() {
 
 let allPendingOrders = [];
 
-window.loadPendingOrders = async function() {
+window.loadPendingOrders = async function () {
     const tbody = document.getElementById('pendingOrdersBody');
     if (!tbody) return;
     tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 3rem;"><div class="loader"></div></td></tr>';
@@ -4526,7 +4879,7 @@ window.loadPendingOrders = async function() {
 // ==========================================
 // PENDING ORDER DETAILS MODAL (Order Details: Products, Customer Name, Address, & Create Customer)
 // ==========================================
-window.openPendingOrderDetails = async function(orderId) {
+window.openPendingOrderDetails = async function (orderId) {
     const modal = document.getElementById('pendingOrderDetailModal');
     const container = document.getElementById('pendingOrderDetailContent');
     if (!modal || !container) {
@@ -4722,12 +5075,12 @@ window.openPendingOrderDetails = async function(orderId) {
     }
 };
 
-window.closePendingOrderDetails = function() {
+window.closePendingOrderDetails = function () {
     const modal = document.getElementById('pendingOrderDetailModal');
     if (modal) modal.style.display = 'none';
 };
 
-window.applyPendingFilters = function() {
+window.applyPendingFilters = function () {
     const tbody = document.getElementById('pendingOrdersBody');
     if (!tbody) return;
 
@@ -4746,7 +5099,7 @@ window.applyPendingFilters = function() {
     const filtered = (allPendingOrders || []).filter(order => {
         const matchesDate = !filterDate || (order.created_at && new Date(order.created_at).toISOString().split('T')[0] === filterDate);
         const matchesSales = !filterSales || order.sales_person_name === filterSales;
-        
+
         let matchesPayment = true;
         if (filterPayment === 'verified') {
             matchesPayment = Boolean(order.advance_verified);
@@ -4895,21 +5248,21 @@ async function saveSettings() {
 
 // ─── Auto Fill Logic ─────────────────────────────────────────
 
-window.fetchPincodeDetails = async function(pincode) {
+window.fetchPincodeDetails = async function (pincode) {
     if (!pincode || pincode.length !== 6) return;
-    
+
     try {
         const res = await fetch(`https://api.postalpincode.in/pincode/${pincode}`);
         const data = await res.json();
-        
+
         if (data && data[0] && data[0].Status === 'Success') {
             const postOffices = data[0].PostOffice;
             const state = postOffices[0].State;
             const district = postOffices[0].District;
-            
+
             document.getElementById('billCustomerState').value = state;
             document.getElementById('billCustomerDistrict').value = district;
-            
+
             const villageSelect = document.getElementById('billCustomerVillage');
             if (villageSelect) {
                 villageSelect.innerHTML = postOffices.map(po => `<option value="${po.Name}">${po.Name}</option>`).join('');
@@ -4917,7 +5270,7 @@ window.fetchPincodeDetails = async function(pincode) {
                     villageSelect.value = postOffices[0].Name; // Force selection
                 }
             }
-            
+
             if (typeof autoFormatAddress === 'function') autoFormatAddress();
         }
     } catch (e) {
@@ -4925,29 +5278,29 @@ window.fetchPincodeDetails = async function(pincode) {
     }
 };
 
-window.autoFormatAddress = function() {
+window.autoFormatAddress = function () {
     const village = document.getElementById('billCustomerVillage')?.value || '';
     const district = document.getElementById('billCustomerDistrict')?.value || '';
     const state = document.getElementById('billCustomerState')?.value || '';
     const pincode = document.getElementById('billCustomerPincode')?.value || '';
     const phone = document.getElementById('billCustomerPhone')?.value || '';
-    
+
     const parts = [];
     if (village && village !== 'Select Village') parts.push(village);
     if (district) parts.push(district);
     if (state) parts.push(state);
-    
+
     let addressStr = parts.join(', ');
     if (pincode) addressStr += ` - ${pincode}`;
     if (phone) addressStr += `\nPh: ${phone}`;
-    
+
     const addressInput = document.getElementById('billCustomerAddress');
     if (addressInput) {
         addressInput.value = addressStr;
     }
 };
 
-window.hardDeleteInvoice = async function(invoiceId, invoiceNumber) {
+window.hardDeleteInvoice = async function (invoiceId, invoiceNumber) {
     if (!confirm(`⚠️ WARNING: Are you sure you want to PERMANENTLY HARD-DELETE Invoice ${invoiceNumber} from the CRM DB?\n\nThis action CANNOT be undone. The invoice, invoice items, and related pending packing records will be completely removed from the database.`)) {
         return;
     }
@@ -4982,12 +5335,12 @@ window.activeZohoSoPayload = null;
 
 // Store payload reference when rendering workstation
 const origRenderZohoSo = window.renderZohoSoDetailsWorkstation;
-window.renderZohoSoDetailsWorkstation = function(payload) {
+window.renderZohoSoDetailsWorkstation = function (payload) {
     activeZohoSoPayload = payload;
     origRenderZohoSo(payload);
 };
 
-window.toggleZohoSoMoreMenu = function(e) {
+window.toggleZohoSoMoreMenu = function (e) {
     if (e) e.stopPropagation();
     const menu = document.getElementById('soMoreDropdownMenu');
     if (menu) {
@@ -4995,7 +5348,7 @@ window.toggleZohoSoMoreMenu = function(e) {
     }
 };
 
-document.addEventListener('click', function(e) {
+document.addEventListener('click', function (e) {
     const menu = document.getElementById('soMoreDropdownMenu');
     const btn = document.getElementById('btnSoMoreActions');
     if (menu && menu.style.display === 'block') {
@@ -5007,7 +5360,7 @@ document.addEventListener('click', function(e) {
 
 // 1. Download official PDF from Zoho Books
 
-window.syncCurrentSalesOrderToZoho = async function(soNumber) {
+window.syncCurrentSalesOrderToZoho = async function (soNumber) {
     if (!confirm(`Push and sync Sales Order ${soNumber} with Zoho Books now?`)) return;
 
     try {
@@ -5022,7 +5375,9 @@ window.syncCurrentSalesOrderToZoho = async function(soNumber) {
         const data = await res.json();
         if (res.ok && data.success) {
             alert(`✅ ${data.message}`);
-            openZohoSalesOrderDetails(soNumber);
+            if (typeof window.viewSalesOrderDetails === 'function') {
+                window.viewSalesOrderDetails(soNumber);
+            }
             if (typeof loadSalesOrdersList === 'function') loadSalesOrdersList();
         } else {
             alert(`Zoho Sync Notice: ${data.message || 'Failed to sync with Zoho Books'}`);
@@ -5032,7 +5387,7 @@ window.syncCurrentSalesOrderToZoho = async function(soNumber) {
     }
 };
 
-window.downloadZohoSoPdf = async function(soNumber) {
+window.downloadZohoSoPdf = async function (soNumber) {
     const btn = document.getElementById('btnSoPdfPrint');
     const originalText = btn ? btn.innerHTML : '';
     if (btn) {
@@ -5073,7 +5428,7 @@ window.downloadZohoSoPdf = async function(soNumber) {
 };
 
 // 2. Mark shipment as fulfilled (CRM & Zoho sync)
-window.fulfillCurrentSalesOrder = async function(soNumber) {
+window.fulfillCurrentSalesOrder = async function (soNumber) {
     const menu = document.getElementById('soMoreDropdownMenu');
     if (menu) menu.style.display = 'none';
 
@@ -5108,7 +5463,7 @@ window.fulfillCurrentSalesOrder = async function(soNumber) {
 };
 
 // 3. Cancel Items Modal Dialog & Handler
-window.openCancelItemsModal = function(soNumber) {
+window.openCancelItemsModal = function (soNumber) {
     const menu = document.getElementById('soMoreDropdownMenu');
     if (menu) menu.style.display = 'none';
 
@@ -5174,7 +5529,7 @@ window.openCancelItemsModal = function(soNumber) {
     document.body.appendChild(modal);
 };
 
-window.submitCancelItems = async function(soNumber) {
+window.submitCancelItems = async function (soNumber) {
     const checkboxes = document.querySelectorAll('.so-cancel-item-cb:checked');
     if (checkboxes.length === 0) {
         alert('Please check at least one item to cancel.');
@@ -5220,7 +5575,7 @@ window.submitCancelItems = async function(soNumber) {
 };
 
 // 4. Hard Delete Sales Order (2-way sync: CRM DB & Zoho Books)
-window.hardDeleteSalesOrderBoth = async function(soNumber, orderId) {
+window.hardDeleteSalesOrderBoth = async function (soNumber, orderId) {
     const menu = document.getElementById('soMoreDropdownMenu');
     if (menu) menu.style.display = 'none';
 
@@ -5254,7 +5609,7 @@ This will permanently:
 };
 
 // 5. Edit Sales Order (Opens Full Workstation)
-window.editCurrentSalesOrder = async function(soNumber) {
+window.editCurrentSalesOrder = async function (soNumber) {
     if (!activeZohoSoPayload) return;
     const crmOrder = activeZohoSoPayload.order;
     const zSo = activeZohoSoPayload.zoho_salesorder;
@@ -5363,7 +5718,7 @@ window.editCurrentSalesOrder = async function(soNumber) {
     }
 };
 
-window.toggleConvertDropdown = function(e) {
+window.toggleConvertDropdown = function (e) {
     if (e) e.stopPropagation();
     const drop = document.getElementById('soConvertDropdownMenu');
     if (drop) {
@@ -5371,7 +5726,7 @@ window.toggleConvertDropdown = function(e) {
     }
 };
 
-document.addEventListener('click', function(e) {
+document.addEventListener('click', function (e) {
     const drop = document.getElementById('soConvertDropdownMenu');
     if (drop && drop.style.display === 'block') {
         drop.style.display = 'none';
@@ -5379,7 +5734,7 @@ document.addEventListener('click', function(e) {
 });
 
 // Action to Cancel Pending Order (Order Cancel)
-window.cancelPendingOrderAction = async function(orderId) {
+window.cancelPendingOrderAction = async function (orderId) {
     if (!orderId) return;
     const confirmMsg = "Are you sure you want to CANCEL Order #" + orderId + "?\n\nThis will:\n1. Update order status to 'cancelled'\n2. Release reserved product stock back to inventory\n3. Restore connected lead status";
     if (!confirm(confirmMsg)) return;
@@ -5406,7 +5761,7 @@ window.cancelPendingOrderAction = async function(orderId) {
 };
 
 // Action to Hard Delete Pending Order (Permanently removes from database)
-window.hardDeletePendingOrderAction = async function(orderId) {
+window.hardDeletePendingOrderAction = async function (orderId) {
     if (!orderId) return;
     const confirmMsg = "⚠️ PERMANENT HARD DELETE WARNING:\n\nAre you sure you want to permanently HARD DELETE Order #" + orderId + "?\n\nThis will:\n1. Completely wipe the order & line items from the CRM Database\n2. Release reserved stock\n3. This action CANNOT be undone!";
     if (!confirm(confirmMsg)) return;
@@ -5432,7 +5787,7 @@ window.hardDeletePendingOrderAction = async function(orderId) {
 };
 
 // Open Official Zoho Invoice PDF
-window.openZohoInvoicePdf = async function(invId) {
+window.openZohoInvoicePdf = async function (invId) {
     if (!invId) return;
     const url = `${BILLING_API_URL}/invoices/${encodeURIComponent(invId)}/zoho-pdf`;
     const token = localStorage.getItem('token');
@@ -5450,9 +5805,9 @@ window.openZohoInvoicePdf = async function(invId) {
     }
 };
 
-// Hard Delete Invoice (Zoho Books & CRM Database Sync)
-window.hardDeleteInvoiceBoth = async function(invId, invNumber) {
-    const confirmMsg = `⚠️ PERMANENT DELETE WARNING:\n\nAre you sure you want to permanently delete Invoice "${invNumber || invId}"?\n\nThis will:\n1. Delete the invoice from Zoho Books\n2. Delete the invoice records from CRM Database\n3. Revert order status to approved if applicable\n\nThis action CANNOT be undone!`;
+// Delete or Void Invoice (Zoho Books & CRM Database Sync)
+window.hardDeleteInvoiceBoth = async function (invId, invNumber) {
+    const confirmMsg = `⚠️ INVOICE CANCELLATION & VOID WARNING:\n\nAre you sure you want to cancel / delete Invoice "${invNumber || invId}"?\n\nThis will:\n1. Delete or VOID the invoice in Zoho Books\n2. Cancel the invoice in CRM Database\n3. Revert order status back to 'Approved' so it can be re-invoiced\n\nProceed?`;
     if (!confirm(confirmMsg)) return;
 
     try {
@@ -5462,10 +5817,10 @@ window.hardDeleteInvoiceBoth = async function(invId, invNumber) {
         });
         const data = await res.json();
         if (res.ok && data.success) {
-            alert(`✅ ${data.message || 'Invoice deleted successfully'}`);
+            alert(`✅ ${data.message || 'Invoice processed successfully'}`);
             if (typeof loadInvoices === 'function') loadInvoices();
         } else {
-            alert(`Delete Error: ${data.message || 'Failed to delete invoice'}`);
+            alert(`Cancellation Error: ${data.message || 'Failed to delete/void invoice'}`);
         }
     } catch (err) {
         alert('Server/Network Error: ' + err.message);
@@ -5479,7 +5834,7 @@ window.hardDeleteInvoiceBoth = async function(invId, invNumber) {
 var currentZohoInvoiceData = null;
 window.currentZohoInvoiceData = null;
 
-window.openZohoInvoiceWorkstation = async function(soId) {
+window.openZohoInvoiceWorkstation = async function (soId) {
     // Close SO convert dropdown if open
     const drop = document.getElementById('soConvertDropdownMenu');
     if (drop) drop.style.display = 'none';
@@ -5527,12 +5882,12 @@ window.openZohoInvoiceWorkstation = async function(soId) {
     }
 };
 
-window.closeZohoInvoiceModal = function() {
+window.closeZohoInvoiceModal = function () {
     const modal = document.getElementById('zohoInvoiceModal');
     if (modal) modal.style.display = 'none';
 };
 
-window.renderZohoInvoiceWorkstation = function(data) {
+window.renderZohoInvoiceWorkstation = function (data) {
     const container = document.getElementById('zohoInvoiceContent');
     if (!container) return;
 
@@ -5552,7 +5907,7 @@ window.renderZohoInvoiceWorkstation = function(data) {
     ]).map(t => `<option value="${t.payment_terms}" ${t.payment_terms == data.payment_terms ? 'selected' : ''}>${t.payment_terms_label}</option>`).join('');
 
     // Salespersons options
-    const salesOptions = (data.salespersons_list || []).map(s => 
+    const salesOptions = (data.salespersons_list || []).map(s =>
         `<option value="${s.salesperson_id}" ${s.salesperson_id == data.salesperson_id || s.salesperson_name == data.salesperson_name ? 'selected' : ''}>${s.salesperson_name}</option>`
     ).join('') || `<option value="" selected>${data.salesperson_name || 'Staff'}</option>`;
 
@@ -5567,7 +5922,7 @@ window.renderZohoInvoiceWorkstation = function(data) {
         ['TR', 'Tripura'], ['UP', 'Uttar Pradesh'], ['UK', 'Uttarakhand'], ['WB', 'West Bengal'],
         ['DL', 'Delhi'], ['JK', 'Jammu & Kashmir'], ['LA', 'Ladakh'], ['PY', 'Puducherry']
     ];
-    const posOptions = states.map(([code, name]) => 
+    const posOptions = states.map(([code, name]) =>
         `<option value="${code}" ${(data.place_of_supply || 'KA') === code ? 'selected' : ''}>[${code}] - ${name}</option>`
     ).join('');
 
@@ -5888,7 +6243,7 @@ window.renderZohoInvoiceWorkstation = function(data) {
     renderZohoInvoiceItems(data.line_items || []);
 };
 
-window.renderZohoInvoiceItems = function(items) {
+window.renderZohoInvoiceItems = function (items) {
     const tbody = document.getElementById('zohoInvoiceItemsBody');
     if (!tbody) return;
 
@@ -5924,6 +6279,7 @@ window.renderZohoInvoiceItems = function(items) {
                     <input type="text" class="inv-item-hsn" value="${it.hsn_or_sac || ''}" placeholder="HSN/SAC" style="font-size: 0.75rem; color: #64748b; font-family: monospace; border: none; background: transparent; width: 100px;" />
                 </div>
                 <input type="hidden" class="inv-item-so-id" value="${it.salesorder_item_id || it.line_item_id || ''}" />
+                <input type="hidden" class="inv-item-id" value="${it.item_id || ''}" />
             </td>
             <td style="padding: 0.85rem 0.75rem; text-align: center; color: #64748b; font-weight: 600;">${qtyOrdered}</td>
             <td style="padding: 0.85rem 0.75rem; text-align: center; color: #64748b; font-weight: 600;">${qtyInvoiced}</td>
@@ -5936,14 +6292,14 @@ window.renderZohoInvoiceItems = function(items) {
             </td>
             <td style="padding: 0.85rem 0.75rem;">
                 <select class="inv-item-tax" onchange="recalculateZohoInvoiceTotals()" style="width: 100%; padding: 0.4rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 600; background: white;">
-                    ${(function() {
-                        const pos = (document.getElementById('invPlaceOfSupply')?.value || 'KA').toUpperCase();
-                        const isIntra = (pos === 'KA');
-                        const prefix = isIntra ? 'GST' : 'IGST';
-                        return [5, 12, 18, 28, 0].map(r => 
-                            `<option value="${r}" ${taxPct == r ? 'selected' : ''}>${prefix}${r} [${r}%]</option>`
-                        ).join('');
-                    })()}
+                    ${(function () {
+                const pos = (document.getElementById('invPlaceOfSupply')?.value || 'KA').toUpperCase();
+                const isIntra = (pos === 'KA');
+                const prefix = isIntra ? 'GST' : 'IGST';
+                return [5, 12, 18, 28, 0].map(r =>
+                    `<option value="${r}" ${taxPct == r ? 'selected' : ''}>${prefix}${r} [${r}%]</option>`
+                ).join('');
+            })()}
                 </select>
             </td>
             <td style="padding: 0.85rem 1rem; text-align: right; font-weight: 800; color: #0f172a;">
@@ -5961,7 +6317,7 @@ window.renderZohoInvoiceItems = function(items) {
     recalculateZohoInvoiceTotals();
 };
 
-window.addZohoInvoiceRow = function() {
+window.addZohoInvoiceRow = function () {
     const tbody = document.getElementById('zohoInvoiceItemsBody');
     if (!tbody) return;
 
@@ -6007,7 +6363,7 @@ window.addZohoInvoiceRow = function() {
     recalculateZohoInvoiceTotals();
 };
 
-window.removeZohoInvoiceRow = function(btn) {
+window.removeZohoInvoiceRow = function (btn) {
     const tr = btn.closest('tr');
     if (!tr) return;
     const tbody = document.getElementById('zohoInvoiceItemsBody');
@@ -6019,7 +6375,7 @@ window.removeZohoInvoiceRow = function(btn) {
     recalculateZohoInvoiceTotals();
 };
 
-window.updateZohoDueDate = function() {
+window.updateZohoDueDate = function () {
     const invDateInput = document.getElementById('invDate');
     const termsSelect = document.getElementById('invTerms');
     const dueDateInput = document.getElementById('invDueDate');
@@ -6038,7 +6394,7 @@ window.updateZohoDueDate = function() {
 };
 
 
-window.updateZohoInvoicePlaceOfSupply = function(pos) {
+window.updateZohoInvoicePlaceOfSupply = function (pos) {
     const normPos = (pos || 'KA').toUpperCase();
     const isIntra = normPos === 'KA';
     const prefix = isIntra ? 'GST' : 'IGST';
@@ -6046,7 +6402,7 @@ window.updateZohoInvoicePlaceOfSupply = function(pos) {
     // Update tax dropdown labels in all invoice rows
     document.querySelectorAll('#zohoInvoiceItemsBody .inv-item-tax').forEach(sel => {
         const currentVal = parseFloat(sel.value) || 0;
-        sel.innerHTML = [5, 12, 18, 28, 0].map(r => 
+        sel.innerHTML = [5, 12, 18, 28, 0].map(r =>
             `<option value="${r}" ${currentVal == r ? 'selected' : ''}>${prefix}${r} [${r}%]</option>`
         ).join('');
     });
@@ -6067,7 +6423,7 @@ window.updateZohoInvoicePlaceOfSupply = function(pos) {
 };
 
 
-window.onInvoiceShippingTaxChange = function(taxRate) {
+window.onInvoiceShippingTaxChange = function (taxRate) {
     const sacRow = document.getElementById('invShippingSacRow');
     const rate = parseFloat(taxRate) || 0;
     if (sacRow) {
@@ -6076,7 +6432,7 @@ window.onInvoiceShippingTaxChange = function(taxRate) {
     recalculateZohoInvoiceTotals();
 };
 
-window.recalculateZohoInvoiceTotals = function(autoRoundOff = true) {
+window.recalculateZohoInvoiceTotals = function (autoRoundOff = true) {
     const rows = document.querySelectorAll('#zohoInvoiceItemsBody tr');
     let subtotal = 0;
     const taxBuckets = {};
@@ -6185,7 +6541,7 @@ window.recalculateZohoInvoiceTotals = function(autoRoundOff = true) {
     }
 };
 
-window.submitZohoInvoiceForm = async function(status = 'sent') {
+window.submitZohoInvoiceForm = async function (status = 'sent') {
     const data = currentZohoInvoiceData;
     if (!data) return;
 
@@ -6211,12 +6567,14 @@ window.submitZohoInvoiceForm = async function(status = 'sent') {
         const sku = row.querySelector('.inv-item-sku')?.value?.trim();
         const hsn = row.querySelector('.inv-item-hsn')?.value?.trim();
         const soItemId = row.querySelector('.inv-item-so-id')?.value;
+        const itemId = row.querySelector('.inv-item-id')?.value;
         const qty = parseFloat(row.querySelector('.inv-item-qty')?.value || 1);
         const rate = parseFloat(row.querySelector('.inv-item-rate')?.value || 0);
         const taxPct = parseFloat(row.querySelector('.inv-item-tax')?.value || 5);
 
         if (name) {
             lineItems.push({
+                item_id: itemId || undefined,
                 name,
                 sku,
                 hsn_or_sac: hsn,

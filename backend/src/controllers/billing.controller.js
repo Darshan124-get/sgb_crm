@@ -1,4 +1,5 @@
 const zohoInvoiceService = require('../services/zoho/zohoInvoice.service');
+const zohoPaymentService = require('../services/zoho/zohoPayment.service');
 const pool = require('../config/db');
 
 // Helper to log actions
@@ -1405,6 +1406,14 @@ const verifyPayment = async (req, res) => {
         }
 
         await connection.commit();
+
+        // 4. Background Sync to Zoho Books (/customerpayments)
+        if (status === 'verified') {
+            zohoPaymentService.syncVerifiedPaymentToZoho(id).catch(err => {
+                console.error('[ZOHO ASYNC PAYMENT ERROR]', err.message);
+            });
+        }
+
         res.json({ message: 'Payment status updated' });
     } catch (err) {
         try { if (connection) await connection.rollback(); } catch (re) { }

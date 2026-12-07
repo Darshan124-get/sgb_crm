@@ -561,7 +561,7 @@ exports.getDealerOrders = async (req, res) => {
                 o.district,
                 o.pincode,
                 o.village,
-                o.sub_district,
+                o.taluk as sub_district,
                 o.order_status,
                 o.delivery_type,
                 o.dispatch_through,

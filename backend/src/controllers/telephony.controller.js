@@ -263,7 +263,55 @@ class TelephonyController {
                 counts: result.counts
             });
         } catch (err) {
-            return res.status(500).json({ success: false, error: err.message });
+            return res.status(500).json({ error: err.message });
+        }
+    }
+
+    static async recordInboundCall(req, res) {
+        try {
+            const { phone, status = 'missed', duration_seconds = 0, talk_time_seconds = 0 } = req.body;
+            const rawPhone = String(phone || '').trim();
+            if (!rawPhone) {
+                return res.status(400).json({ error: 'Phone number is required' });
+            }
+
+            const digits = rawPhone.replace(/\D/g, '');
+            const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+            const crmUserId = req.user ? (req.user.id || req.user.user_id || null) : null;
+
+            let leadId = null;
+            if (last10.length >= 10) {
+                const [leadRows] = await pool.query(
+                    `SELECT lead_id FROM leads WHERE RIGHT(REPLACE(REPLACE(phone_number, '+', ''), ' ', ''), 10) = ? LIMIT 1`,
+                    [last10]
+                );
+                if (leadRows.length > 0) {
+                    leadId = leadRows[0].lead_id;
+                }
+            }
+
+            const [intRows] = await pool.query(`SELECT id FROM telephony_integrations ORDER BY id ASC LIMIT 1`);
+            const integrationId = intRows.length > 0 ? intRows[0].id : 1;
+
+            const techStatus = status === 'connected' ? 'connected' : 'missed';
+            const dur = Math.max(0, parseInt(duration_seconds, 10) || 0);
+            const talk = Math.max(0, parseInt(talk_time_seconds, 10) || 0);
+
+            const [result] = await pool.query(
+                `INSERT INTO telephony_calls
+                 (integration_id, lead_id, crm_user_id, customer_phone, direction, call_type, calling_channel, provider, technical_status, started_at, ended_at, duration_seconds, talk_time_seconds)
+                 VALUES (?, ?, ?, ?, 'inbound', 'inbound', 'mobile_app', 'device_sim', ?, NOW(), NOW(), ?, ?)`,
+                [integrationId, leadId, crmUserId, rawPhone, techStatus, dur, talk]
+            );
+
+            return res.json({
+                success: true,
+                id: result.insertId,
+                lead_id: leadId,
+                is_existing_lead: leadId !== null,
+            });
+        } catch (err) {
+            return res.status(500).json({ error: err.message });
         }
     }
 

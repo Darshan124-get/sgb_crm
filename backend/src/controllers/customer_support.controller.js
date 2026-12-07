@@ -294,7 +294,7 @@ exports.getCaseDetails = async (req, res) => {
             SELECT c.*, 
                    u.name as assigned_name, u.email as assigned_email, u.phone as assigned_phone,
                    o.total_amount, o.order_status, o.created_at as order_created_at,
-                   o.address, o.city, o.state, o.district, o.pincode, o.village, o.sub_district,
+                   o.address, o.city, o.state, o.district, o.pincode, o.village, o.taluk as sub_district,
                    o.delivery_type, o.dispatch_through, o.purchase_source,
                    l.current_crop, l.acreage, l.language as lead_language
             FROM customer_support_cases c
@@ -1134,7 +1134,7 @@ exports.lookupCustomer = async (req, res) => {
         // 1. Search in orders (including village/sub_district/district where available)
         const [rawOrders] = await db.query(`
             SELECT o.order_id, o.customer_name, o.phone, o.total_amount, o.order_status, o.created_at,
-                   o.address, o.village, o.sub_district, o.district, o.city, o.state, o.pincode,
+                   o.address, o.village, o.taluk as sub_district, o.district, o.city, o.state, o.pincode,
                    o.purchase_source, o.order_source, o.dealer_id,
                    (SELECT GROUP_CONCAT(CONCAT(p.name, ' (x', oi.quantity, ')') SEPARATOR ', ')
                     FROM order_items oi

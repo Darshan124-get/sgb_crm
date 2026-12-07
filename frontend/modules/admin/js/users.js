@@ -88,6 +88,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     let allUsers = [];
     let pbacUsersList = [];
     let allRoles = [];
+    let allZohoUsersList = [];
+    let allZohoMappingsMap = {};
+
+    async function ensureZohoUsersList() {
+        try {
+            const [uRes, mRes] = await Promise.all([
+                fetch(`${window.API_URL}/users/zoho-users`, {
+                    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                }),
+                fetch(`${window.API_URL}/users/zoho-mappings`, {
+                    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                })
+            ]);
+            const uData = await uRes.json();
+            const mData = await mRes.json();
+
+            if (uData.success) allZohoUsersList = uData.users || [];
+            if (mData.success && Array.isArray(mData.mappings)) {
+                allZohoMappingsMap = {};
+                mData.mappings.forEach(m => {
+                    allZohoMappingsMap[m.crm_user_id] = m;
+                });
+            }
+
+            const zohoSelect = document.getElementById('adminZohoUser');
+            if (zohoSelect) {
+                zohoSelect.innerHTML = '<option value="">-- No Zoho Mapping (Default) --</option>' + 
+                    allZohoUsersList.map(zu => `
+                        <option value="${zu.zoho_user_id}" data-name="${zu.name}" data-email="${zu.email || ''}">
+                            ${zu.name} (${zu.email || zu.role_name || 'Zoho User'})
+                        </option>
+                    `).join('');
+            }
+        } catch (e) {
+            console.warn('Could not load Zoho users for mapping:', e.message);
+        }
+    }
 
     // Modal Listeners
     document.getElementById('btnCreateDepartment').addEventListener('click', () => openDeptModal());
@@ -518,6 +555,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function openAdminModal(admin = null) {
         if (allRoles.length === 0) await fetchRoles();
         populateAdminDepartments();
+        await ensureZohoUsersList();
         
         // Hide department by default
         if (departmentGroup) departmentGroup.style.display = 'none';
@@ -531,8 +569,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (eyeBtn) eyeBtn.className = 'far fa-eye';
         }
 
+        const zohoSelect = document.getElementById('adminZohoUser');
+
         if (admin) {
-            document.getElementById('adminModalTitle').textContent = 'Edit Admin';
+            document.getElementById('adminModalTitle').textContent = 'Edit Admin / Staff';
             document.getElementById('adminId').value = admin.user_id;
             document.getElementById('adminName').value = admin.name;
             document.getElementById('adminEmail').value = admin.email;
@@ -541,6 +581,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (empIdInput) empIdInput.value = admin.employee_id || getNextEmployeeId();
             const addrInput = document.getElementById('adminAddress');
             if (addrInput) addrInput.value = admin.address || 'SGB Industries Office, Koppa Rural, KOPPA 577126';
+
+            if (zohoSelect) {
+                const existingMapping = allZohoMappingsMap[admin.user_id];
+                zohoSelect.value = existingMapping ? existingMapping.zoho_user_id : '';
+            }
 
             if (adminPwdInput) {
                 adminPwdInput.type = 'password';
@@ -562,6 +607,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (empIdInput) empIdInput.value = getNextEmployeeId();
             const addrInput = document.getElementById('adminAddress');
             if (addrInput) addrInput.value = 'SGB Industries Office, Koppa Rural, KOPPA 577126';
+            if (zohoSelect) zohoSelect.value = '';
 
             if (adminPwdInput) {
                 adminPwdInput.type = 'password';
@@ -617,6 +663,29 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await res.json();
             if (data.success || res.ok) {
+                const targetUserId = id || data.user_id;
+                const zohoSelect = document.getElementById('adminZohoUser');
+                if (targetUserId && zohoSelect) {
+                    const selOpt = zohoSelect.options[zohoSelect.selectedIndex];
+                    const selectedZohoId = zohoSelect.value;
+                    try {
+                        await fetch(`${window.API_URL}/users/${targetUserId}/zoho-mapping`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                            },
+                            body: JSON.stringify({
+                                zoho_user_id: selectedZohoId,
+                                zoho_user_name: selOpt ? selOpt.dataset.name : '',
+                                zoho_user_email: selOpt ? selOpt.dataset.email : ''
+                            })
+                        });
+                    } catch (mapErr) {
+                        console.warn('Failed to save zoho mapping:', mapErr.message);
+                    }
+                }
+
                 window.showAlert('Success', data.message || `User successfully ${id ? 'updated' : 'created'}`, 'success');
                 closeAdminModal();
                 fetchAdmins();
@@ -1565,6 +1634,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('infoEmpId').textContent = user.employee_id || '-';
             document.getElementById('infoDept').textContent = user.department_name || 'Sales';
             document.getElementById('infoRole').textContent = formattedRole;
+
+            const zohoMapEl = document.getElementById('infoZohoUser');
+            if (zohoMapEl) {
+                const mapInfo = allZohoMappingsMap[user.user_id];
+                if (mapInfo && mapInfo.zoho_user_name) {
+                    zohoMapEl.innerHTML = `<strong>${mapInfo.zoho_user_name}</strong> (${mapInfo.zoho_user_email || 'Linked'})`;
+                } else {
+                    zohoMapEl.innerHTML = `<span style="color:#94a3b8;font-weight:normal;">Not Mapped</span>`;
+                }
+            }
+
             document.getElementById('infoJoining').textContent = joinDate;
             document.getElementById('infoStatus').innerHTML = `<span class="status-badge ${isOnline ? 'active' : 'inactive'}">${isOnline ? 'Active' : 'Inactive'}</span>`;
             document.getElementById('infoAddress').textContent = user.address || 'SGB Industries Office, Koppa Rural, KOPPA 577126';

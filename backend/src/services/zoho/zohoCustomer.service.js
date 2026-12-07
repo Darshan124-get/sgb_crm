@@ -22,6 +22,14 @@ function resolveStateCode(stateName) {
     return STATE_CODE_MAP[clean] || (stateName.length === 2 ? stateName.toUpperCase() : 'KA');
 }
 
+/**
+ * Sanitize address fields to satisfy Zoho Books limit (< 100 characters per line)
+ */
+function sanitizeAddressLine(str, maxLen = 95) {
+    if (!str) return '';
+    return String(str).trim().substring(0, maxLen);
+}
+
 class ZohoCustomerService {
     /**
      * Create or Sync a Customer Contact in Zoho Books
@@ -48,9 +56,20 @@ class ZohoCustomerService {
             lastName = parts.slice(1).join(' ') || '';
         }
 
-        const phone = (customerData.phone || customerData.mobile || '').trim();
+        const rawPhone = (customerData.phone || customerData.mobile || customerData.work_phone || '').trim();
+        const cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
+        const phone = cleanPhone.length === 10 ? cleanPhone : rawPhone;
+
         const stateName = customerData.billing_state || customerData.state || 'Karnataka';
         const placeOfSupply = customerData.place_of_supply ? resolveStateCode(customerData.place_of_supply) : resolveStateCode(stateName);
+
+        // Sanitize and normalize PIN codes
+        const cleanPin = (p) => {
+            const s = (p || '').toString().replace(/\D/g, '');
+            return s.length === 6 ? s : '';
+        };
+        const billingZip = cleanPin(customerData.billing_pincode || customerData.pincode);
+        const shippingZip = cleanPin(customerData.shipping_pincode || customerData.billing_pincode || customerData.pincode);
 
         // 3. Construct Zoho Books Contact Payload
         const contactPayload = {
@@ -76,22 +95,22 @@ class ZohoCustomerService {
             is_taxable: customerData.tax_preference !== 'tax_exempt',
             currency_code: 'INR',
             billing_address: {
-                attention: customerData.billing_attention || contactName,
-                address: customerData.billing_address || customerData.address || '',
-                street2: customerData.billing_street2 || customerData.village || '',
-                city: customerData.billing_city || customerData.city || customerData.district || '',
+                attention: sanitizeAddressLine(customerData.billing_attention || contactName),
+                address: sanitizeAddressLine(customerData.billing_address || customerData.address || ''),
+                street2: sanitizeAddressLine(customerData.billing_street2 || customerData.village || ''),
+                city: sanitizeAddressLine(customerData.billing_city || customerData.city || customerData.district || '', 50),
                 state: stateName,
-                zip: customerData.billing_pincode || customerData.pincode || '',
+                zip: billingZip,
                 country: 'India',
                 phone: customerData.billing_phone || phone
             },
             shipping_address: {
-                attention: customerData.shipping_attention || customerData.billing_attention || contactName,
-                address: customerData.shipping_address || customerData.billing_address || customerData.address || '',
-                street2: customerData.shipping_street2 || customerData.billing_street2 || customerData.village || '',
-                city: customerData.shipping_city || customerData.billing_city || customerData.city || '',
+                attention: sanitizeAddressLine(customerData.shipping_attention || customerData.billing_attention || contactName),
+                address: sanitizeAddressLine(customerData.shipping_address || customerData.billing_address || customerData.address || ''),
+                street2: sanitizeAddressLine(customerData.shipping_street2 || customerData.billing_street2 || customerData.village || ''),
+                city: sanitizeAddressLine(customerData.shipping_city || customerData.billing_city || customerData.city || '', 50),
                 state: customerData.shipping_state || stateName,
-                zip: customerData.shipping_pincode || customerData.billing_pincode || customerData.pincode || '',
+                zip: shippingZip,
                 country: 'India',
                 phone: customerData.shipping_phone || phone
             },
@@ -305,7 +324,7 @@ class ZohoCustomerService {
     }
 
     /**
-     * Fetch customer activity timeline / comments
+     * Fetch customer activity timeline / comments with CRM operator attribution
      */
     async getCustomerTimeline(contactId) {
         const orgId = process.env.ZOHO_ORGANIZATION_ID;
@@ -313,10 +332,80 @@ class ZohoCustomerService {
 
         const headers = await zohoAuth.getAuthHeaders();
         const response = await axios.get(`${zohoAuth.apiDomain}/contacts/${contactId}/comments?organization_id=${orgId}`, { headers });
-        if (response.data && response.data.code === 0) {
-            return response.data.contact_comments || [];
-        } else {
-            return [];
+        const comments = (response.data && response.data.code === 0) ? (response.data.contact_comments || []) : [];
+
+        if (comments.length === 0) return [];
+
+        try {
+            // Find CRM order(s) associated with this contact to cross-reference the real billing operators
+            const [orders] = await pool.query(`
+                SELECT o.order_id, o.billing_done_by, o.created_by, o.sales_order_number, o.zoho_bill_number,
+                       u_bill.name as billing_user_name,
+                       u_create.name as created_user_name
+                FROM orders o
+                LEFT JOIN users u_bill ON o.billing_done_by = u_bill.user_id
+                LEFT JOIN users u_create ON o.created_by = u_create.user_id
+                WHERE o.zoho_contact_id = ?
+            `, [contactId]);
+
+            // Also check invoice_logs for audit actions
+            const orderIds = orders.map(o => o.order_id).filter(Boolean);
+            let logs = [];
+            if (orderIds.length > 0) {
+                const [logRows] = await pool.query(`
+                    SELECT l.*, u.name as operator_name 
+                    FROM invoice_logs l 
+                    LEFT JOIN users u ON l.changed_by = u.user_id
+                    WHERE l.order_id IN (?)
+                    ORDER BY l.log_id DESC
+                `, [orderIds]);
+                logs = logRows;
+            }
+
+            // Map and augment each comment with true operator attribution
+            return comments.map(c => {
+                const text = (c.description || c.comments_html_format || '').toLowerCase();
+                let realOperator = null;
+
+                // Match against sales order actions
+                if (c.transaction_type === 'salesorder' || text.includes('sales order') || text.includes('so-')) {
+                    const matchedLog = logs.find(l => l.action && l.action.includes('SALES_ORDER'));
+                    if (matchedLog && matchedLog.operator_name) {
+                        realOperator = matchedLog.operator_name;
+                    } else if (orders.length > 0 && orders[0].billing_user_name) {
+                        realOperator = orders[0].billing_user_name;
+                    }
+                }
+
+                // Match against invoice actions
+                if (c.transaction_type === 'invoice' || text.includes('invoice')) {
+                    const matchedLog = logs.find(l => l.action && l.action.includes('INVOICE'));
+                    if (matchedLog && matchedLog.operator_name) {
+                        realOperator = matchedLog.operator_name;
+                    } else if (orders.length > 0 && orders[0].billing_user_name) {
+                        realOperator = orders[0].billing_user_name;
+                    }
+                }
+
+                // Match contact creation
+                if (text.includes('contact created') || text.includes('contact person')) {
+                    if (orders.length > 0 && orders[0].created_user_name) {
+                        realOperator = orders[0].created_user_name;
+                    }
+                }
+
+                if (realOperator) {
+                    return {
+                        ...c,
+                        commented_by: `${realOperator} (CRM)`
+                    };
+                }
+
+                return c;
+            });
+        } catch (enrichErr) {
+            console.warn('[ZOHO TIMELINE ENRICH WARNING]:', enrichErr.message);
+            return comments;
         }
     }
 
@@ -367,22 +456,22 @@ class ZohoCustomerService {
             is_taxable: customerData.tax_preference !== 'tax_exempt',
             currency_code: 'INR',
             billing_address: {
-                attention: customerData.billing_attention || contactName,
-                address: customerData.billing_address || customerData.address || '',
-                street2: customerData.billing_street2 || customerData.village || '',
-                city: customerData.billing_city || customerData.city || customerData.district || '',
+                attention: sanitizeAddressLine(customerData.billing_attention || contactName),
+                address: sanitizeAddressLine(customerData.billing_address || customerData.address || ''),
+                street2: sanitizeAddressLine(customerData.billing_street2 || customerData.village || ''),
+                city: sanitizeAddressLine(customerData.billing_city || customerData.city || customerData.district || '', 50),
                 state: stateName,
-                zip: customerData.billing_pincode || customerData.pincode || '',
+                zip: billingZip,
                 country: 'India',
                 phone: customerData.billing_phone || phone
             },
             shipping_address: {
-                attention: customerData.shipping_attention || customerData.billing_attention || contactName,
-                address: customerData.shipping_address || customerData.billing_address || customerData.address || '',
-                street2: customerData.shipping_street2 || customerData.billing_street2 || customerData.village || '',
-                city: customerData.shipping_city || customerData.billing_city || customerData.city || '',
+                attention: sanitizeAddressLine(customerData.shipping_attention || customerData.billing_attention || contactName),
+                address: sanitizeAddressLine(customerData.shipping_address || customerData.billing_address || customerData.address || ''),
+                street2: sanitizeAddressLine(customerData.shipping_street2 || customerData.billing_street2 || customerData.village || ''),
+                city: sanitizeAddressLine(customerData.shipping_city || customerData.billing_city || customerData.city || '', 50),
                 state: customerData.shipping_state || stateName,
-                zip: customerData.shipping_pincode || customerData.billing_pincode || customerData.pincode || '',
+                zip: shippingZip,
                 country: 'India',
                 phone: customerData.shipping_phone || phone
             },
@@ -504,7 +593,7 @@ class ZohoCustomerService {
                 street2: customerData.billing_street2 || customerData.village || '',
                 city: customerData.billing_city || customerData.city || customerData.district || '',
                 state: stateName,
-                zip: customerData.billing_pincode || customerData.pincode || '',
+                zip: billingZip,
                 country: 'India',
                 phone: customerData.billing_phone || phone
             },
@@ -514,7 +603,7 @@ class ZohoCustomerService {
                 street2: customerData.shipping_street2 || customerData.billing_street2 || customerData.village || '',
                 city: customerData.shipping_city || customerData.billing_city || customerData.city || '',
                 state: customerData.shipping_state || stateName,
-                zip: customerData.shipping_pincode || customerData.billing_pincode || customerData.pincode || '',
+                zip: shippingZip,
                 country: 'India',
                 phone: customerData.shipping_phone || phone
             }

@@ -383,7 +383,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </label>
                     <select id="addZohoItemSelect" name="zoho_item_id" class="form-control-premium" onchange="window.onZohoItemSelectChange(this, 'add')" style="background:white; border-color:#86efac; font-weight:600;">
                         <option value="">-- Select Zoho Books Item to Map --</option>
-                        ${(state.zohoItems || []).map(z => `<option value="${z.item_id}" data-name="${z.name.replace(/"/g, '&quot;')}" data-sku="${(z.sku || '').replace(/"/g, '&quot;')}" data-rate="${z.rate || 0}">${z.name} ${z.sku ? '[' + z.sku + ']' : ''}</option>`).join('')}
+                        ${(state.zohoItems || []).map(z => `<option value="${z.item_id}" data-name="${(z.name || '').replace(/"/g, '&quot;')}" data-sku="${(z.sku || '').replace(/"/g, '&quot;')}" data-hsn="${(z.hsn_or_sac || '').replace(/"/g, '&quot;')}" data-gst="${z.gst_rate !== undefined ? z.gst_rate : 5}" data-rate="${z.rate || 0}">${z.name} ${z.sku ? '[' + z.sku + ']' : ''} ${z.gst_rate !== undefined ? '(GST ' + z.gst_rate + '%)' : ''}</option>`).join('')}
                     </select>
                 </div>
 
@@ -405,7 +405,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div>
                     <label class="premium-label">HSN/SAC Code</label>
-                    <input type="text" name="hsn_code" class="form-control-premium" placeholder="e.g. 8424">
+                    <input type="text" id="addProductHsnInput" name="hsn_code" class="form-control-premium" placeholder="e.g. 8424">
+                </div>
+                <div>
+                    <label class="premium-label">GST Tax Rate (%)</label>
+                    <select id="addProductGstInput" name="gst_rate" class="form-control-premium" style="font-weight:600;">
+                        <option value="5" selected>5% (Standard Agri / Machinery)</option>
+                        <option value="12">12%</option>
+                        <option value="18">18% (Standard Goods / Spares)</option>
+                        <option value="28">28%</option>
+                        <option value="0">0% (Nil Rated / Exempt)</option>
+                    </select>
                 </div>
 
                 <div style="grid-column:1 / -1;">
@@ -639,7 +649,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <option value="">-- Select Zoho Books Item to Map --</option>
                         ${(state.zohoItems || []).map(z => {
                             const isSel = (p.zoho_item_id && p.zoho_item_id === z.item_id);
-                            return `<option value="${z.item_id}" data-name="${z.name.replace(/"/g, '&quot;')}" data-sku="${(z.sku || '').replace(/"/g, '&quot;')}" data-rate="${z.rate || 0}" ${isSel ? 'selected' : ''}>${z.name} ${z.sku ? '[' + z.sku + ']' : ''}</option>`;
+                            return `<option value="${z.item_id}" data-name="${(z.name || '').replace(/"/g, '&quot;')}" data-sku="${(z.sku || '').replace(/"/g, '&quot;')}" data-hsn="${(z.hsn_or_sac || '').replace(/"/g, '&quot;')}" data-gst="${z.gst_rate !== undefined ? z.gst_rate : 5}" data-rate="${z.rate || 0}" ${isSel ? 'selected' : ''}>${z.name} ${z.sku ? '[' + z.sku + ']' : ''} ${z.gst_rate !== undefined ? '(GST ' + z.gst_rate + '%)' : ''}</option>`;
                         }).join('')}
                     </select>
                 </div>
@@ -662,7 +672,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div>
                     <label class="premium-label">HSN/SAC Code</label>
-                    <input type="text" name="hsn_code" class="form-control-premium" value="${p.hsn_code || ''}">
+                    <input type="text" id="editProductHsnInput" name="hsn_code" class="form-control-premium" value="${p.hsn_code || ''}">
+                </div>
+                <div>
+                    <label class="premium-label">GST Tax Rate (%)</label>
+                    <select id="editProductGstInput" name="gst_rate" class="form-control-premium" style="font-weight:600;">
+                        <option value="5" ${parseFloat(p.gst_rate || 5) === 5 ? 'selected' : ''}>5% (Standard Agri / Machinery)</option>
+                        <option value="12" ${parseFloat(p.gst_rate) === 12 ? 'selected' : ''}>12%</option>
+                        <option value="18" ${parseFloat(p.gst_rate) === 18 ? 'selected' : ''}>18% (Standard Goods / Spares)</option>
+                        <option value="28" ${parseFloat(p.gst_rate) === 28 ? 'selected' : ''}>28%</option>
+                        <option value="0" ${parseFloat(p.gst_rate) === 0 ? 'selected' : ''}>0% (Nil Rated / Exempt)</option>
+                    </select>
                 </div>
 
                 <div style="grid-column:1 / -1;">
@@ -1192,15 +1212,61 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!opt || !opt.value) return;
         const zSku = opt.dataset.sku;
         const zName = opt.dataset.name;
+        const zHsn = opt.dataset.hsn;
+        const zGst = opt.dataset.gst;
         const zRate = parseFloat(opt.dataset.rate) || 0;
 
         const nameInput = document.getElementById(mode === 'add' ? 'addProductNameInput' : 'editProductNameInput');
         const skuInput = document.getElementById(mode === 'add' ? 'addProductSkuInput' : 'editProductSkuInput');
+        const hsnInput = document.getElementById(mode === 'add' ? 'addProductHsnInput' : 'editProductHsnInput');
+        const gstInput = document.getElementById(mode === 'add' ? 'addProductGstInput' : 'editProductGstInput');
 
         if (skuInput && zSku) {
             skuInput.value = zSku;
         }
+        if (hsnInput && zHsn) {
+            hsnInput.value = zHsn;
+        }
+        if (gstInput && zGst !== undefined && zGst !== '') {
+            gstInput.value = String(parseFloat(zGst));
+        }
         if (nameInput && mode === 'add' && !nameInput.value.trim()) {
             nameInput.value = zName;
+        }
+    };
+
+    window.syncLiveZohoStock = async function() {
+        const btn = document.getElementById('btnSyncZohoStock');
+        const origText = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Syncing Zoho Stock...';
+        }
+
+        try {
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${window.API_URL}/products/sync-zoho-stock`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                if (window.showAlert) {
+                    window.showAlert('Stock Synchronized!', data.message, 'success');
+                } else {
+                    alert('✅ ' + data.message);
+                }
+                const refreshBtn = document.getElementById('refreshDataBtn');
+                if (refreshBtn) refreshBtn.click();
+            } else {
+                alert('Stock Sync Error: ' + (data.message || 'Failed to sync stock from Zoho'));
+            }
+        } catch (err) {
+            alert('Error syncing stock: ' + err.message);
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origText;
+            }
         }
     };

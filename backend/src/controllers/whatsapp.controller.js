@@ -50,10 +50,13 @@ const receiveMessage = async (req, res) => {
       for (const change of (entry.changes || [])) {
         const value = change.value;
 
-        // Handle message statuses (sent, delivered, read)
+        // Handle message statuses (sent, delivered, read, failed)
         if (value.statuses) {
           for (const statusObj of value.statuses) {
-            const { id, status } = statusObj;
+            const { id, status, errors } = statusObj;
+            if (status === 'failed' || errors) {
+              logger.error(`[WhatsApp Status Webhook] Message ${id} FAILED: ${JSON.stringify(statusObj)}`);
+            }
             try {
               await messageService.updateMessageStatus(id, status);
               logger.info(`Message ${id} status updated to ${status}`);

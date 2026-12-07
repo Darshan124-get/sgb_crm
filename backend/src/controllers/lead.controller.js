@@ -692,8 +692,8 @@ exports.createLead = async (req, res) => {
         const finalAddress = address ? validationUtils.sanitizeAlphanumeric(address) : (combinedAddress || null);
 
         const [result] = await connection.query(
-            `INSERT INTO leads (phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode, source, status, assigned_to, assigned_by, delivery_type, village, sub_district, taluk) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO leads (phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode, source, status, assigned_to, assigned_by, delivery_type, village, taluk) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cleanPhone,
                 finalCustomerName,
@@ -712,7 +712,6 @@ exports.createLead = async (req, res) => {
                 assignedBy,
                 delivery_type || null,
                 cleanVillage || null,
-                cleanTaluk || null,
                 cleanTaluk || null
             ]
         );
@@ -837,7 +836,7 @@ exports.updateLead = async (req, res) => {
                 address = ?, city = ?, state = ?, district = ?, pincode = ?, status = ?, assigned_to = ?, assigned_by = ?,
                 score = ?, next_followup_date = ?, lost_reason = ?, lost_notes = ?,
                 current_crop = ?, acreage = ?, delivery_type = ?, call_count = ?,
-                village = ?, sub_district = ?, taluk = ?
+                village = ?, taluk = ?
             WHERE lead_id = ?`,
             [
                 cleanPhone,
@@ -863,7 +862,6 @@ exports.updateLead = async (req, res) => {
                 delivery_type || currentLead.delivery_type || null,
                 call_count !== undefined ? call_count : currentLead.call_count,
                 finalVillage || null,
-                finalSubDistrict || null,
                 finalSubDistrict || null,
                 req.params.id
             ]

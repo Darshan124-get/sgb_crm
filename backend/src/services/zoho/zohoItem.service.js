@@ -104,6 +104,52 @@ class ZohoItemService {
             updated: updatedCount
         };
     }
+
+    /**
+     * Pull live stock levels from Zoho Books for all mapped products and update CRM inventory
+     */
+    async syncLiveStockFromZoho() {
+        console.log('[ZOHO ITEMS] Pulling live stock from Zoho Books...');
+        const zohoItems = await this.fetchZohoItems();
+        const zohoStockMap = {};
+
+        zohoItems.forEach(item => {
+            if (item.item_id) {
+                // actual_available_stock or available_stock or stock_on_hand
+                const stock = item.actual_available_stock !== undefined ? parseFloat(item.actual_available_stock) :
+                              (item.available_stock !== undefined ? parseFloat(item.available_stock) : parseFloat(item.stock_on_hand || 0));
+                zohoStockMap[item.item_id] = {
+                    stock_on_hand: parseFloat(item.stock_on_hand || 0),
+                    available_stock: isNaN(stock) ? 0 : stock
+                };
+            }
+        });
+
+        const [products] = await pool.query('SELECT product_id, name, zoho_item_id FROM products WHERE zoho_item_id IS NOT NULL');
+        let updatedCount = 0;
+
+        for (const p of products) {
+            const zohoStock = zohoStockMap[p.zoho_item_id];
+            if (zohoStock !== undefined) {
+                // Update or Insert into CRM inventory table
+                await pool.query(`
+                    INSERT INTO inventory (product_id, current_stock, reserved_stock, last_updated)
+                    VALUES (?, ?, 0, NOW())
+                    ON DUPLICATE KEY UPDATE 
+                        current_stock = ?,
+                        last_updated = NOW()
+                `, [p.product_id, zohoStock.available_stock, zohoStock.available_stock]);
+                updatedCount++;
+            }
+        }
+
+        console.log(`[ZOHO ITEMS] Live stock sync finished. Updated ${updatedCount} products.`);
+        return {
+            success: true,
+            total_zoho_items: zohoItems.length,
+            synced_products: updatedCount
+        };
+    }
 }
 
 module.exports = new ZohoItemService();

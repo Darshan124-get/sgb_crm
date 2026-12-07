@@ -2,6 +2,85 @@ const axios = require('axios');
 const zohoAuth = require('./zohoAuth.service');
 const pool = require('../../config/db');
 
+const INDIAN_STATES = [
+    { code: 'AP', name: 'Andhra Pradesh' }, { code: 'AR', name: 'Arunachal Pradesh' }, { code: 'AS', name: 'Assam' },
+    { code: 'BR', name: 'Bihar' }, { code: 'CT', name: 'Chhattisgarh' }, { code: 'GA', name: 'Goa' },
+    { code: 'GJ', name: 'Gujarat' }, { code: 'HR', name: 'Haryana' }, { code: 'HP', name: 'Himachal Pradesh' },
+    { code: 'JH', name: 'Jharkhand' }, { code: 'KA', name: 'Karnataka' }, { code: 'KL', name: 'Kerala' },
+    { code: 'MP', name: 'Madhya Pradesh' }, { code: 'MH', name: 'Maharashtra' }, { code: 'MN', name: 'Manipur' },
+    { code: 'ML', name: 'Meghalaya' }, { code: 'MZ', name: 'Mizoram' }, { code: 'NL', name: 'Nagaland' },
+    { code: 'OR', name: 'Odisha' }, { code: 'PB', name: 'Punjab' }, { code: 'RJ', name: 'Rajasthan' },
+    { code: 'SK', name: 'Sikkim' }, { code: 'TN', name: 'Tamil Nadu' }, { code: 'TG', name: 'Telangana' },
+    { code: 'TR', name: 'Tripura' }, { code: 'UP', name: 'Uttar Pradesh' }, { code: 'UT', name: 'Uttarakhand' },
+    { code: 'WB', name: 'West Bengal' }, { code: 'DL', name: 'Delhi' }
+];
+
+/**
+ * Sanitize and enforce Zoho Books character limits and field separation:
+ * Cleanly separates Street 1 (House/Road/Village), Street 2 (Taluk/Landmark), City, State, PIN
+ * Strictly eliminates repetitive duplications across address lines.
+ */
+function sanitizeZohoAddress(addr) {
+    if (!addr || typeof addr !== 'object') return {};
+
+    let rawAddr = String(addr.address || '').trim();
+    let street2 = String(addr.street2 || '').trim();
+    let city = String(addr.city || '').trim();
+    let state = String(addr.state || '').trim();
+    let pin = String(addr.zip || addr.pincode || '').replace(/\D/g, '').substring(0, 6);
+    let attention = String(addr.attention || '').trim().substring(0, 95);
+    let phone = String(addr.phone || '').trim().substring(0, 20);
+
+    if (state) {
+        const matchState = INDIAN_STATES.find(s => s.name.toLowerCase() === state.toLowerCase() || s.code.toLowerCase() === state.toLowerCase());
+        if (matchState) state = matchState.name;
+    }
+
+    // Collect all tokens from rawAddr and street2
+    let combined = [rawAddr, street2].filter(Boolean).join(', ');
+    let tokens = combined.split(/[\r\n,;|]+/).map(t => t.trim()).filter(Boolean);
+
+    // Filter out state and PIN code so they do not duplicate in street lines
+    tokens = tokens.filter(tok => {
+        const lower = tok.toLowerCase();
+        if (pin && (tok === pin || tok.includes(pin))) return false;
+        if (state && lower === state.toLowerCase()) return false;
+        return true;
+    });
+
+    // Deduplicate tokens
+    let uniqueTokens = [];
+    tokens.forEach(tok => {
+        const clean = tok.replace(/^(?:post|po|village|vill|dist|district)\s*[:.-]?\s*/i, '').trim();
+        if (!uniqueTokens.some(u => u.toLowerCase() === clean.toLowerCase() || u.toLowerCase() === tok.toLowerCase())) {
+            uniqueTokens.push(tok);
+        }
+    });
+
+    let cleanCity = city;
+    if (cleanCity && cleanCity.toLowerCase() === uniqueTokens[0]?.toLowerCase() && uniqueTokens.length > 1) {
+        cleanCity = uniqueTokens[uniqueTokens.length - 1];
+        uniqueTokens = uniqueTokens.slice(0, uniqueTokens.length - 1);
+    } else if (cleanCity) {
+        const filtered = uniqueTokens.filter(tok => tok.toLowerCase() !== cleanCity.toLowerCase() && tok.toLowerCase() !== ('dist ' + cleanCity.toLowerCase()));
+        if (filtered.length > 0) uniqueTokens = filtered;
+    }
+
+    let line1 = uniqueTokens[0] || rawAddr || 'Main Road';
+    let line2 = uniqueTokens.slice(1).join(', ');
+
+    return {
+        attention,
+        address: line1.substring(0, 95),
+        street2: line2.substring(0, 95),
+        city: (cleanCity || 'City').substring(0, 50),
+        state: state || 'Karnataka',
+        zip: pin,
+        country: String(addr.country || 'India').substring(0, 40),
+        phone
+    };
+}
+
 class ZohoSalesOrderService {
     /**
      * Get next suggested Sales Order number from Zoho Books or DB
@@ -220,6 +299,28 @@ class ZohoSalesOrderService {
                 ];
             }
 
+            // Cleanly format and sanitize billing and shipping addresses to prevent duplicate address strings in Zoho Books
+            if (soData.billing_address && Object.keys(soData.billing_address).length > 0) {
+                zohoPayload.billing_address = sanitizeZohoAddress(soData.billing_address);
+            } else if (order.address) {
+                zohoPayload.billing_address = sanitizeZohoAddress({
+                    attention: order.customer_name || 'Customer',
+                    address: order.address,
+                    street2: order.village || '',
+                    city: order.district || order.city || '',
+                    state: order.state || 'Karnataka',
+                    zip: order.pincode || '',
+                    country: 'India',
+                    phone: order.phone || ''
+                });
+            }
+
+            if (soData.shipping_address && Object.keys(soData.shipping_address).length > 0) {
+                zohoPayload.shipping_address = sanitizeZohoAddress(soData.shipping_address);
+            } else if (zohoPayload.billing_address) {
+                zohoPayload.shipping_address = zohoPayload.billing_address;
+            }
+
             console.log(`[ZOHO SO] Posting Sales Order ${salesOrderNumber} for Order #${orderId}...`);
 
             let zohoSalesOrder = null;
@@ -306,7 +407,7 @@ class ZohoSalesOrderService {
             const verifiedAdvance = parseFloat(order.advance_amount || 0);
             const balanceAmount = Math.max(0, totalAmount - verifiedAdvance);
 
-            const newStatus = zohoSalesOrder ? 'approved' : (soData.is_draft_only ? 'draft' : 'approved');
+            const newStatus = zohoSalesOrder ? 'so_created' : (soData.is_draft_only ? 'draft' : 'so_created');
 
             const connection = await pool.getConnection();
         try {
@@ -354,6 +455,22 @@ class ZohoSalesOrderService {
                         INSERT INTO order_items (order_id, product_id, quantity, price, total_price)
                         VALUES (?, ?, ?, ?, ?)
                     `, [orderId, prodId, qty, price, tot]);
+                }
+            }
+
+            // If Sales Order was created in Zoho, append an attribution comment identifying the actual CRM billing operator
+            if (zohoSalesOrder && customerId) {
+                try {
+                    const [uRows] = await pool.query('SELECT name, email FROM users WHERE user_id = ?', [userId]);
+                    const operatorName = uRows[0]?.name || 'Staff';
+                    const headers = await zohoAuth.getAuthHeaders();
+                    await axios.post(
+                        `${zohoAuth.apiDomain}/contacts/${customerId}/comments?organization_id=${orgId}`,
+                        { description: `Sales Order ${finalSalesOrderNumber} generated by billing operator: ${operatorName}` },
+                        { headers }
+                    );
+                } catch (cErr) {
+                    console.warn('[ZOHO SO COMMENT WARNING]:', cErr.message);
                 }
             }
 
@@ -504,10 +621,10 @@ class ZohoSalesOrderService {
                 }
 
                 if (billingAddress && Object.keys(billingAddress).length > 0) {
-                    zohoPayload.billing_address = billingAddress;
+                    zohoPayload.billing_address = sanitizeZohoAddress(billingAddress);
                 }
                 if (shippingAddress && Object.keys(shippingAddress).length > 0) {
-                    zohoPayload.shipping_address = shippingAddress;
+                    zohoPayload.shipping_address = sanitizeZohoAddress(shippingAddress);
                 }
 
                 if (shipmentDate) zohoPayload.shipment_date = shipmentDate;
@@ -1290,6 +1407,20 @@ class ZohoSalesOrderService {
 
         if (order.phone) {
             zohoPayload.custom_fields = [{ label: 'Contact', value: order.phone }];
+        }
+
+        // Attach sanitized billing/shipping address if available on local order
+        if (order.address) {
+            zohoPayload.billing_address = sanitizeZohoAddress({
+                attention: order.customer_name || 'Customer',
+                address: order.address,
+                city: order.city || '',
+                state: order.state || pos,
+                zip: order.pincode || '',
+                country: 'India',
+                phone: order.phone || ''
+            });
+            zohoPayload.shipping_address = zohoPayload.billing_address;
         }
 
         console.log(`[ZOHO RETRY SYNC] Pushing Sales Order ${order.sales_order_number} to Zoho Books...`);

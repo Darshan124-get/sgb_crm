@@ -202,25 +202,9 @@ window.parseAndDeduplicateAddress = function (data) {
     let street1 = '';
     let street2 = '';
 
-    if (uniqueTokens.length > 0) {
-        street1 = uniqueTokens[0];
-        if (uniqueTokens.length > 1) {
-            street2 = uniqueTokens.slice(1).join(', ');
-        }
-    } else {
-        street1 = village || 'Main Road';
-    }
-
-    // If street2 is empty, add village / taluk if not already in street1
-    if (!street2) {
-        let extraParts = [];
-        if (village && !street1.toLowerCase().includes(village.toLowerCase())) {
-            extraParts.push(village);
-        }
-        if (taluk && !street1.toLowerCase().includes(taluk.toLowerCase())) {
-            extraParts.push(taluk);
-        }
-        street2 = extraParts.join(', ');
+    street1 = uniqueTokens.length > 0 ? uniqueTokens[0] : (village || 'Main Road');
+    if (taluk && taluk.trim()) {
+        street2 = taluk.trim();
     }
 
     if (!resolvedCity) {
@@ -1012,9 +996,6 @@ function renderSalesOrderStep(data) {
                         <option value="Post" ${deliveryMethod.toLowerCase().includes('post') ? 'selected' : ''}>Post</option>
                         <option value="VRL" ${deliveryMethod.toLowerCase().includes('vrl') ? 'selected' : ''}>VRL</option>
                         <option value="Offline" ${deliveryMethod.toLowerCase().includes('offline') ? 'selected' : ''}>Offline</option>
-                        <option value="ST Courier">ST Courier</option>
-                        <option value="DTDC">DTDC</option>
-                        <option value="Direct Handover">Direct Handover</option>
                     </select>
                 </div>
 
@@ -1996,9 +1977,6 @@ window.openDirectSalesOrderModal = async function () {
                         <option value="Post" selected>Post</option>
                         <option value="VRL">VRL</option>
                         <option value="Offline">Offline</option>
-                        <option value="ST Courier">ST Courier</option>
-                        <option value="DTDC">DTDC</option>
-                        <option value="Direct Handover">Direct Handover</option>
                     </select>
                 </div>
 
@@ -4909,10 +4887,13 @@ window.openPendingOrderDetails = async function (orderId) {
         const advVal = parseFloat(o.advance_amount || o.advance_paid || 0);
         const balVal = Math.max(0, totalVal - advVal);
 
-        // Address resolution
+        // Address resolution (deduplicate village if already in o.address)
+        const addrLower = (o.address || '').toLowerCase();
+        const villagePart = (o.village && !addrLower.includes(o.village.toLowerCase())) ? o.village : '';
+        const talukPart = o.sub_district || o.taluk || '';
         const addressLines = [
             o.address,
-            [o.village, o.sub_district || o.taluk].filter(Boolean).join(', '),
+            [villagePart, talukPart].filter(Boolean).join(', '),
             [o.city || o.district, o.state].filter(Boolean).join(', '),
             o.pincode ? ('PIN: ' + o.pincode) : ''
         ].filter(Boolean);
@@ -5057,8 +5038,8 @@ window.openPendingOrderDetails = async function (orderId) {
                     Close
                 </button>
                 <div style="display: flex; gap: 0.75rem; align-items: center;">
-                    <button type="button" class="btn-billing primary" onclick="closePendingOrderDetails(); openOrderBilling(${o.order_id});" style="padding: 0.65rem 1.75rem; font-weight: 800; font-size: 0.9rem; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);">
-                        <i class="fa-solid fa-user-plus"></i> Create Customer in Zoho & Process ➔
+                    <button type="button" class="btn-billing primary" onclick="closePendingOrderDetails(); openOrderBilling(${o.order_id});" style="padding: 0.65rem 1.75rem; font-weight: 800; font-size: 0.9rem; ${(o.zoho_contact_id || o.zoho_customer_id) ? 'background: linear-gradient(135deg, #10b981, #059669); border-color: #059669; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);' : 'box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);'}">
+                        ${(o.zoho_contact_id || o.zoho_customer_id) ? '<i class="fa-solid fa-file-invoice"></i> Create Sales Order ➔' : '<i class="fa-solid fa-user-plus"></i> Create Customer in Zoho & Process ➔'}
                     </button>
                 </div>
             </div>
@@ -5157,9 +5138,9 @@ window.applyPendingFilters = function () {
             <td style="font-weight: 800; color: var(--billing-primary);">₹${parseFloat(order.total_amount || 0).toLocaleString()}</td>
             <td><span class="status-badge status-${order.order_status || 'draft'}">${(order.order_status || 'draft').toUpperCase()}</span></td>
             <td>
-                <div style="display: flex; gap: 0.35rem; align-items: center;">
-                    <button class="btn-billing primary" style="width: auto; padding: 0.4rem 0.75rem; font-size: 0.78rem; font-weight: 700; white-space: nowrap;" onclick="openOrderBilling(${order.order_id})">
-                        <i class="fa-solid fa-user-plus"></i> Create Customer
+                <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <button class="btn-billing primary" style="min-width: 130px; justify-content: center; padding: 0.42rem 0.75rem; font-size: 0.78rem; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem; ${(order.zoho_contact_id || order.zoho_customer_id) ? 'background: linear-gradient(135deg, #10b981, #059669); border-color: #059669; color: #ffffff;' : ''}" onclick="openOrderBilling(${order.order_id})">
+                        ${(order.zoho_contact_id || order.zoho_customer_id) ? '<i class="fa-solid fa-file-invoice"></i> Create SO' : '<i class="fa-solid fa-user-plus"></i> Create Customer'}
                     </button>
                     <button class="btn-billing" style="width: auto; padding: 0.4rem 0.55rem; background: #fff7ed; border: 1px solid #fed7aa; color: #c2410c; border-radius: 6px; cursor: pointer;" title="Cancel Order" onclick="cancelPendingOrderAction(${order.order_id})">
                         <i class="fa-solid fa-ban"></i>

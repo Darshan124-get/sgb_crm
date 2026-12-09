@@ -16,14 +16,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Sync frontend to Hostinger VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: 22
-          source: "frontend/*"
-          target: "/var/www/sgb-crm/frontend"
-          strip_components: 1
-          overwrite: true
+      - name: Deploy frontend to Hostinger VPS
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
+          tar -czf - -C frontend . | ssh -i ~/.ssh/id_vps -o StrictHostKeyChecking=no "$VPS_USER@$VPS_HOST" "mkdir -p /var/www/sgb-crm/frontend && tar -xzf - -C /var/www/sgb-crm/frontend && chmod -R a+rX /var/www/sgb-crm/frontend"

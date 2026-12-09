@@ -85,6 +85,10 @@
                 <button class="acefone-tab-btn active" data-tab="overview">
                     <i class="fas fa-th-large"></i> Overview
                 </button>
+                <button class="acefone-tab-btn" data-tab="live-status">
+                    <i class="fas fa-headset"></i> Live Agent Status
+                    <span style="display:inline-block;width:7px;height:7px;background:#10b981;border-radius:50%;margin-left:5px;box-shadow:0 0 0 2px rgba(16,185,129,0.3);animation:pulse-dot 1.8s infinite;"></span>
+                </button>
                 <button class="acefone-tab-btn" data-tab="api">
                     <i class="fas fa-plug"></i> API Integration
                 </button>
@@ -554,7 +558,190 @@
                 </div>
             </div>
 
-            <!-- Tab Content Panel: API Integration -->
+            <!-- Tab Content Panel: Live Agent Status (Telecaller Real-Time Monitoring & Delay Tracking) -->
+            <div class="acefone-tab-panel" id="tab-panel-live-status" style="display: none;">
+                <!-- 1. Header Toolbar: Realtime status info & Auto-refresh controls -->
+                <div style="background: #ffffff; border-radius: 12px; padding: 1rem 1.25rem; border: 1px solid var(--acefone-card-border); box-shadow: 0 1px 3px rgba(0,0,0,0.04); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
+                    <div style="display: flex; align-items: center; gap: 0.85rem;">
+                        <div style="width: 40px; height: 40px; border-radius: 10px; background: #ecfdf5; color: #10b981; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; box-shadow: 0 2px 6px rgba(16,185,129,0.2);">
+                            <i class="fas fa-headset"></i>
+                        </div>
+                        <div>
+                            <h2 style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                                Live Telecaller Monitoring
+                                <span style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 700; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.2rem 0.6rem; border-radius: 999px;">
+                                    <span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: pulse-dot 1.8s infinite;"></span>
+                                    LIVE MONITOR
+                                </span>
+                            </h2>
+                            <p style="font-size: 0.8rem; color: #64748b; margin: 0.15rem 0 0 0; font-weight: 500;">
+                                Track in-call status, inter-call delay times, wasted gaps between calls, and dialer productivity in real time.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Date Selector & Auto-refresh controls -->
+                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <!-- Date Selector -->
+                        <div style="display: flex; align-items: center; gap: 0.35rem; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.35rem 0.6rem; border-radius: 8px;">
+                            <i class="fas fa-calendar-day" style="color: #64748b; font-size: 0.85rem; margin-right: 2px;"></i>
+                            <button type="button" id="btnDateToday" onclick="window.setLiveAgentDate('today')" style="padding: 0.28rem 0.65rem; border-radius: 6px; border: 1px solid #10b981; background: #10b981; color: #ffffff; font-weight: 700; font-size: 0.76rem; cursor: pointer;">Today</button>
+                            <button type="button" id="btnDateYesterday" onclick="window.setLiveAgentDate('yesterday')" style="padding: 0.28rem 0.65rem; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; font-weight: 600; font-size: 0.76rem; cursor: pointer;">Yesterday</button>
+                            <input type="date" id="liveAgentDateInput" onchange="window.onLiveAgentDateChange(this.value)" style="padding: 0.25rem 0.45rem; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.76rem; color: #1e293b; background: #ffffff; font-weight: 600; outline: none; cursor: pointer;">
+                        </div>
+
+                        <!-- Auto-refresh controls -->
+                        <div id="liveAutoRefreshContainer" style="display: flex; align-items: center; gap: 0.5rem; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: #475569;">
+                            <i class="fas fa-clock" style="color: #64748b;"></i>
+                            <span id="liveStatusRefreshTimer">Refreshes in 10s</span>
+                            <button id="btnToggleLiveAutoRefresh" onclick="window.toggleLiveStatusAutoRefresh()" title="Pause / Resume Auto-Refresh" style="background: none; border: none; cursor: pointer; color: #2563eb; font-weight: 700; font-size: 0.8rem; margin-left: 0.35rem; display: flex; align-items: center; gap: 0.25rem;">
+                                <i class="fas fa-pause"></i> Pause
+                            </button>
+                        </div>
+                        <button class="btn-solid-green" onclick="window.manualRefreshLiveStatus()" style="display: flex; align-items: center; gap: 0.4rem; padding: 0.5rem 1rem; font-size: 0.82rem;">
+                            <i class="fas fa-sync-alt" id="liveRefreshIcon"></i> Refresh Now
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. KPI Summary Cards Grid (6 cards) -->
+                <div class="acefone-kpi-grid" style="margin-bottom: 1.25rem;">
+                    <!-- KPI 1: In Active Call -->
+                    <div class="acefone-kpi-card" style="border-left: 4px solid #10b981;">
+                        <div class="acefone-kpi-icon" style="background: #ecfdf5; color: #10b981;">
+                            <i class="fas fa-phone-volume"></i>
+                        </div>
+                        <div class="acefone-kpi-details">
+                            <span class="acefone-kpi-title">Currently In Call</span>
+                            <span class="acefone-kpi-value" id="kpiInCallCount" style="color: #10b981;">0</span>
+                            <span class="acefone-kpi-sub"><span style="color: #10b981; font-weight: 700;">Speaking now</span></span>
+                        </div>
+                    </div>
+
+                    <!-- KPI 2: Idle (< 5m) -->
+                    <div class="acefone-kpi-card" style="border-left: 4px solid #3b82f6;">
+                        <div class="acefone-kpi-icon" style="background: #eff6ff; color: #3b82f6;">
+                            <i class="fas fa-user-check"></i>
+                        </div>
+                        <div class="acefone-kpi-details">
+                            <span class="acefone-kpi-title">Idle / Ready (&lt; 5m)</span>
+                            <span class="acefone-kpi-value" id="kpiIdleCount" style="color: #2563eb;">0</span>
+                            <span class="acefone-kpi-sub">Wrap-up / Dialing</span>
+                        </div>
+                    </div>
+
+                    <!-- KPI 3: Delayed (5 - 15m) -->
+                    <div class="acefone-kpi-card" style="border-left: 4px solid #f59e0b;">
+                        <div class="acefone-kpi-icon" style="background: #fffbeb; color: #f59e0b;">
+                            <i class="fas fa-hourglass-half"></i>
+                        </div>
+                        <div class="acefone-kpi-details">
+                            <span class="acefone-kpi-title">Delayed (5 - 15m)</span>
+                            <span class="acefone-kpi-value" id="kpiDelayedCount" style="color: #d97706;">0</span>
+                            <span class="acefone-kpi-sub" style="color: #b45309;">Taking longer gap</span>
+                        </div>
+                    </div>
+
+                    <!-- KPI 4: High Delay (> 15m) -->
+                    <div class="acefone-kpi-card" style="border-left: 4px solid #ef4444;">
+                        <div class="acefone-kpi-icon" style="background: #fef2f2; color: #ef4444;">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <div class="acefone-kpi-details">
+                            <span class="acefone-kpi-title">High Delay (&gt; 15m)</span>
+                            <span class="acefone-kpi-value" id="kpiHighDelayCount" style="color: #ef4444;">0</span>
+                            <span class="acefone-kpi-sub" style="color: #dc2626; font-weight: 700;">⚠️ Wasting time</span>
+                        </div>
+                    </div>
+
+                    <!-- KPI 5: Team Avg Gap -->
+                    <div class="acefone-kpi-card" style="border-left: 4px solid #8b5cf6;">
+                        <div class="acefone-kpi-icon" style="background: #f5f3ff; color: #8b5cf6;">
+                            <i class="fas fa-tachometer-alt"></i>
+                        </div>
+                        <div class="acefone-kpi-details">
+                            <span class="acefone-kpi-title">Team Avg. Gap</span>
+                            <span class="acefone-kpi-value" id="kpiTeamAvgGap" style="color: #7c3aed; font-size: 1.2rem;">--</span>
+                            <span class="acefone-kpi-sub">Avg delay between calls</span>
+                        </div>
+                    </div>
+
+                    <!-- KPI 6: Offline Today -->
+                    <div class="acefone-kpi-card" style="border-left: 4px solid #94a3b8;">
+                        <div class="acefone-kpi-icon" style="background: #f1f5f9; color: #64748b;">
+                            <i class="fas fa-user-slash"></i>
+                        </div>
+                        <div class="acefone-kpi-details">
+                            <span class="acefone-kpi-title">Offline / Inactive</span>
+                            <span class="acefone-kpi-value" id="kpiOfflineCount" style="color: #64748b;">0</span>
+                            <span class="acefone-kpi-sub">0 calls today</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Telecaller Status Table Card -->
+                <div class="acefone-card">
+                    <div class="acefone-card-header" style="flex-wrap: wrap; gap: 0.75rem;">
+                        <div style="display: flex; align-items: center; gap: 0.65rem;">
+                            <h3 class="acefone-card-title">
+                                <i class="fas fa-table" style="color: #10b981;"></i> Telecaller Live Status &amp; Time Between Calls
+                            </h3>
+                            <span id="liveAgentCountBadge" style="background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 6px;">0 Telecallers</span>
+                        </div>
+
+                        <!-- Filter & Search Toolbar -->
+                        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                            <!-- Search -->
+                            <div style="position: relative;">
+                                <i class="fas fa-search" style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.8rem;"></i>
+                                <input type="text" id="liveAgentSearch" placeholder="Search telecaller or phone..." style="padding: 0.4rem 0.75rem 0.4rem 2rem; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.8rem; width: 220px; outline: none;" oninput="window.filterLiveAgentsTable()">
+                            </div>
+
+                            <!-- Filter by Status Dropdown -->
+                            <select id="liveStatusFilter" onchange="window.filterLiveAgentsTable()" style="padding: 0.4rem 0.75rem; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.8rem; background: #ffffff; color: #334155; font-weight: 600; outline: none;">
+                                <option value="ALL">All Statuses</option>
+                                <option value="IN_CALL">🟢 In Call</option>
+                                <option value="IDLE">🟡 Idle (&lt; 5m)</option>
+                                <option value="DELAYED">🟠 Delayed (5-15m)</option>
+                                <option value="HIGH_DELAY">🔴 High Delay (&gt; 15m)</option>
+                                <option value="OFFLINE">⚪ Offline</option>
+                            </select>
+
+                            <!-- Date mode badge & Last updated info -->
+                            <span id="liveAgentDateBadge" style="font-size: 0.75rem; font-weight: 700; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 0.25rem 0.55rem; border-radius: 6px;">Live: Today</span>
+                            <span id="liveStatusLastUpdated" style="font-size: 0.75rem; color: #94a3b8; font-weight: 500;"></span>
+                        </div>
+                    </div>
+
+                    <div class="acefone-card-body" style="padding: 0;">
+                        <div class="acefone-table-wrapper">
+                            <table class="acefone-table" id="liveAgentTable">
+                                <thead>
+                                    <tr>
+                                        <th style="min-width: 170px;">Telecaller</th>
+                                        <th style="min-width: 150px;">Live Status</th>
+                                        <th style="min-width: 140px;">Current Delay<br><span style="font-size: 0.65rem; font-weight: normal; text-transform: none; color: #94a3b8;">(Time Since Last Call)</span></th>
+                                        <th style="min-width: 140px;">Avg. Gap Today<br><span style="font-size: 0.65rem; font-weight: normal; text-transform: none; color: #94a3b8;">(Dialing Speed)</span></th>
+                                        <th style="min-width: 150px;">Longest Break<br><span style="font-size: 0.65rem; font-weight: normal; text-transform: none; color: #94a3b8;">(Max Delay Today)</span></th>
+                                        <th style="min-width: 140px;">Calls Today<br><span style="font-size: 0.65rem; font-weight: normal; text-transform: none; color: #94a3b8;">(Dials: Conn / Miss)</span></th>
+                                        <th style="min-width: 130px;">Unique Customers<br><span style="font-size: 0.65rem; font-weight: normal; text-transform: none; color: #94a3b8;">(Distinct Leads)</span></th>
+                                        <th style="min-width: 110px;">Talk Time</th>
+                                        <th style="min-width: 180px;">Last Call Info</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="liveAgentTableBody">
+                                    <tr>
+                                        <td colspan="9" style="text-align: center; padding: 2.5rem; color: #94a3b8;">
+                                            <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; color: #10b981; margin-bottom: 0.5rem; display: block;"></i>
+                                            Loading live telecaller status...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div class="acefone-tab-panel" id="tab-panel-api" style="display: none;">
                 <!-- 1. Top Dynamic Connection Banner -->
                 <div class="api-banner-success" id="apiBannerContainer">

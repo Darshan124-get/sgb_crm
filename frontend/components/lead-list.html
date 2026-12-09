@@ -452,6 +452,16 @@
                 <option value="low">LOW (0-1 Bot Steps)</option>
             </select>
         </div>
+        <div class="filter-group">
+            <span class="filter-label"><i class="fa-solid fa-clock"></i> TIME SLOT</span>
+            <select id="leadTimeSlotFilter" class="date-input">
+                <option value="all">All Time Slots</option>
+                <option value="09:30 - 12:00 PM">09:30 - 12:00 PM (Morning)</option>
+                <option value="12:00 - 03:00 PM">12:00 - 03:00 PM (Afternoon)</option>
+                <option value="03:00 - 06:00 PM">03:00 - 06:00 PM (Evening)</option>
+                <option value="unspecified">Anytime / Not Set</option>
+            </select>
+        </div>
         <div class="filter-group" id="staffFilterGroup">
             <span class="filter-label"><i class="fa-solid fa-user-tie"></i> STAFF</span>
             <select id="leadStaffFilter" class="date-input">
@@ -463,12 +473,14 @@
             <span class="filter-label"><i class="fa-solid fa-bullhorn"></i> CAMPAIGN</span>
             <select id="leadCampaignFilter" class="date-input">
                 <option value="all">All Campaigns</option>
+                <option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>
             </select>
         </div>
         <div class="filter-group">
             <label for="leadDateFilter" class="filter-label" style="cursor: pointer;"><i class="fa-solid fa-calendar-days"></i> DATE</label>
             <input type="text" id="leadDateFilter" class="date-input" placeholder="Select date range..." readonly style="min-width: 200px; cursor: pointer; background: #fff;">
             <button id="btnFilterAll" class="btn-filter-secondary">ALL</button>
+            <span id="dateFilterTotalBadge" style="display: none; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;"></span>
         </div>
         <button id="btnExportExcel" class="btn-filter-secondary" style="background: #10b981; color: white; border-color: #10b981; display: flex; align-items: center; gap: 0.5rem;" onclick="exportLeadsToExcel()">
             <i class="fas fa-file-excel"></i> Export Excel
@@ -504,7 +516,8 @@
         <table class="lead-table" id="leadsTable">
             <colgroup>
                 <col style="width: 38px;">
-                <col style="width: 17%;">
+                <col style="width: 52px;">
+                <col style="width: 16%;">
                 <col style="width: 82px;">
                 <col style="width: 65px;">
                 <col style="width: 72px;">
@@ -520,6 +533,7 @@
                 <tr>
                     <th style="width: 38px; text-align: center; padding: 0.5rem 0.25rem;"><input type="checkbox" id="selectAllLeads"
                             class="form-checkbox"></th>
+                    <th style="text-align: center;">SL No</th>
                     <th>Farmer Name</th>
                     <th style="text-align: center;">Status</th>
                     <th style="text-align: center;">Score</th>
@@ -535,7 +549,7 @@
             </thead>
             <tbody id="leadsTableBody">
                 <tr id="leadsLoadingRow">
-                    <td colspan="12" class="loading-state">
+                    <td colspan="13" class="loading-state">
                         <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem;"></i>
                         <p>Loading leads...</p>
                     </td>

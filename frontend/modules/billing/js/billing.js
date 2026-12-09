@@ -5133,10 +5133,19 @@ window.applyPendingFilters = function () {
         return;
     }
 
-    tbody.innerHTML = filtered.map(order => `
+    tbody.innerHTML = filtered.map(order => {
+        const isDealer = order.order_source === 'dealer' || Boolean(order.dealer_id);
+        return `
         <tr style="transition: background 0.15s ease;">
             <td style="font-weight: 700; color: #2563eb; cursor: pointer;" onclick="openPendingOrderDetails(${order.order_id})" title="Click to view full order details"><span style="text-decoration: underline; text-underline-offset: 3px;">${window.formatOrderId ? window.formatOrderId(order.order_id, order.created_at) : '#SGB-' + order.order_id}</span></td>
-            <td style="font-weight: 600; cursor: pointer; color: #0f172a;" onclick="openPendingOrderDetails(${order.order_id})" title="Click to view full order details"><span style="border-bottom: 1px dashed #94a3b8;">${order.customer_name || 'N/A'}</span></td>
+            <td style="font-weight: 600; cursor: pointer; color: #0f172a;" onclick="openPendingOrderDetails(${order.order_id})" title="Click to view full order details">
+                <span style="border-bottom: 1px dashed #94a3b8;">${order.customer_name || 'N/A'}</span>
+                <div style="margin-top: 2px;">
+                    ${isDealer ? 
+                        `<span style="display:inline-flex; align-items:center; gap:3px; font-size:0.65rem; font-weight:700; padding:1px 5px; border-radius:4px; background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe;"><i class="fa-solid fa-store" style="font-size:0.6rem;"></i> B2B Dealer</span>` : 
+                        `<span style="display:inline-flex; align-items:center; gap:3px; font-size:0.65rem; font-weight:700; padding:1px 5px; border-radius:4px; background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0;"><i class="fa-solid fa-user" style="font-size:0.6rem;"></i> B2C Lead</span>`}
+                </div>
+            </td>
             <td>${order.phone || 'N/A'}</td>
             <td>${order.sales_person_name || 'Staff'}</td>
             <td style="font-weight: 700; color: #10b981;">₹${parseFloat(order.advance_paid || 0).toLocaleString()}</td>
@@ -5162,7 +5171,8 @@ window.applyPendingFilters = function () {
             </td>
 
         </tr>
-    `).join('');
+    `;
+    }).join('');
 
     // Populate Sales Filter if empty
     const salesSelect = document.getElementById('pendingFilterSales') || document.getElementById('filterSales');

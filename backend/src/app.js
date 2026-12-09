@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const pool = require('./config/db');
 
 const authRoutes = require('./routes/auth.routes');
 const leadRoutes = require('./routes/lead.routes');

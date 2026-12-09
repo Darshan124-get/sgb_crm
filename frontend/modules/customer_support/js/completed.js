@@ -106,9 +106,14 @@ async function loadCompletedCases() {
                     </div>
                 </td>
                 <td style="text-align: right;">
-                    <a href="customer_details.html?case_id=${c.case_id}" class="btn btn-outline btn-sm">
-                        <i class="fas fa-eye"></i> Full History
-                    </a>
+                    <div style="display: inline-flex; gap: 0.4rem; justify-content: flex-end;">
+                        <button class="btn btn-outline btn-sm" onclick="window.openEditCustomerModal(${c.case_id})" title="Edit Customer Details & Notes" style="color: #2563eb; border-color: #bfdbfe;">
+                            <i class="fas fa-edit"></i> Edit
+                        </button>
+                        <a href="customer_details.html?case_id=${c.case_id}" class="btn btn-outline btn-sm">
+                            <i class="fas fa-eye"></i> Full History
+                        </a>
+                    </div>
                 </td>
             </tr>
         `).join('');

@@ -2,7 +2,7 @@ const pool = require('../config/db');
 const validationUtils = require('../utils/validation.utils');
 
 exports.getLeads = async (req, res) => {
-    const { status, language, assigned_to, is_today, is_unassigned, source, search, page, limit, module: moduleName, dealer_only } = req.query;
+    const { status, language, assigned_to, is_today, is_unassigned, source, search, page, limit, module: moduleName, dealer_only, time_slot } = req.query;
     const userRole = (req.user && req.user.role) ? req.user.role.toLowerCase() : 'executive';
     const userId = req.user ? req.user.id : null;
     const isExecutiveView = (userRole.includes('executive') || userRole === 'viewer' || userRole === 'sales') && !userRole.includes('whatsapp');
@@ -99,10 +99,29 @@ exports.getLeads = async (req, res) => {
         }
 
         if (req.query.campaign_id && req.query.campaign_id !== 'all') {
-            const [[campaign]] = await pool.query('SELECT tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
-            if (campaign) {
-                query += ' AND TRIM(REPLACE(REPLACE(l.first_message, \'\\n\', \'\'), \'\\r\', \'\')) = TRIM(REPLACE(REPLACE(?, \'\\n\', \'\'), \'\\r\', \'\'))';
-                params.push(campaign.tag_line);
+            if (req.query.campaign_id === 'direct_whatsapp') {
+                query += ` AND l.source = 'whatsapp' AND NOT EXISTS (
+                    SELECT 1 FROM campaigns c
+                    WHERE TRIM(REPLACE(REPLACE(c.tag_line, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', ''))
+                )`;
+            } else {
+                const [[campaign]] = await pool.query('SELECT id, tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
+                if (campaign) {
+                    query += ` AND (
+                        TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(?, '\\n', ''), '\\r', ''))
+                        OR l.lead_id IN (SELECT lead_id FROM lead_campaign_clicks WHERE campaign_id = ?)
+                    )`;
+                    params.push(campaign.tag_line, campaign.id);
+                }
+            }
+        }
+
+        if (time_slot && time_slot !== 'all') {
+            if (time_slot === 'unspecified' || time_slot === 'none' || time_slot === 'anytime') {
+                query += ' AND (l.preferred_time_slot IS NULL OR l.preferred_time_slot = "")';
+            } else {
+                query += ' AND l.preferred_time_slot = ?';
+                params.push(time_slot);
             }
         }
 
@@ -113,17 +132,17 @@ exports.getLeads = async (req, res) => {
             params.push(searchVal, searchVal, searchVal);
         }
 
-        if (is_today === 'true') {
-            query += ' AND DATE(l.created_at) = CURDATE()';
-        } else if (req.query.date) {
+        if (req.query.date) {
             if (req.query.date.includes(' to ')) {
                 const [start, end] = req.query.date.split(' to ');
-                query += ' AND DATE(l.created_at) >= ? AND DATE(l.created_at) <= ?';
+                query += ' AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) >= ? AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) <= ?';
                 params.push(start, end);
             } else {
-                query += ' AND DATE(l.created_at) = ?';
+                query += ' AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) = ?';
                 params.push(req.query.date);
             }
+        } else if (is_today === 'true') {
+            query += ' AND DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))';
         }
 
         if (req.query.is_open === 'true') {
@@ -204,6 +223,31 @@ exports.getLeads = async (req, res) => {
             finalRows = rows.filter(l => l.bot_priority === reqPriority);
         }
 
+        if (finalRows.length > 0) {
+            try {
+                const leadIds = finalRows.map(l => l.lead_id);
+                const [clickRows] = await pool.query(
+                    `SELECT id, lead_id, campaign_id, campaign_code, source_type, ad_source_id, ctwa_clid, ad_headline, clicked_at
+                     FROM lead_campaign_clicks
+                     WHERE lead_id IN (?)
+                     ORDER BY clicked_at DESC, id DESC`,
+                    [leadIds]
+                );
+                const clicksMap = new Map();
+                clickRows.forEach(c => {
+                    if (!clicksMap.has(c.lead_id)) clicksMap.set(c.lead_id, []);
+                    clicksMap.get(c.lead_id).push(c);
+                });
+                finalRows.forEach(l => {
+                    const list = clicksMap.get(l.lead_id) || [];
+                    l.campaign_clicks = list;
+                    l.campaign_clicks_count = list.length;
+                });
+            } catch (clickErr) {
+                console.warn('lead_campaign_clicks batch fetch skipped:', clickErr.message);
+            }
+        }
+
         let counts = {};
         if (pageNum === 1) {
             try {
@@ -231,7 +275,7 @@ exports.getLeads = async (req, res) => {
                 const [statsRows] = await pool.query(`
                     SELECT 
                         COUNT(*) as all_count,
-                        COUNT(CASE WHEN DATE(created_at) = CURDATE() THEN 1 END) as today_count,
+                        COUNT(CASE WHEN DATE(DATE_ADD(created_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE)) THEN 1 END) as today_count,
                         COUNT(CASE WHEN score = 'hot' AND status = 'interested' THEN 1 END) as hot_count,
                         COUNT(CASE WHEN status = 'followup' THEN 1 END) as followup_count,
                         COUNT(CASE WHEN status IN ('lost', 'not_interested') THEN 1 END) as lost_count,
@@ -262,13 +306,72 @@ exports.getLeads = async (req, res) => {
 
         const effectiveTotal = (reqPriority && reqPriority !== 'all') ? finalRows.length : totalLeads;
 
+        let campaignClickSummary = null;
+        if (req.query.date || is_today === 'true') {
+            try {
+                let clickWhere = '1=1';
+                const clickParams = [];
+                if (req.query.date) {
+                    if (req.query.date.includes(' to ')) {
+                        const [start, end] = req.query.date.split(' to ');
+                        clickWhere += ' AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) >= ? AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) <= ?';
+                        clickParams.push(start, end);
+                    } else {
+                        clickWhere += ' AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) = ?';
+                        clickParams.push(req.query.date);
+                    }
+                } else {
+                    clickWhere += ' AND DATE(DATE_ADD(lcc.clicked_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))';
+                }
+
+                let repeatCondition = '';
+                if (req.query.date) {
+                    if (req.query.date.includes(' to ')) {
+                        const [start, end] = req.query.date.split(' to ');
+                        repeatCondition = '(DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) < ? OR DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) > ?)';
+                        clickParams.unshift(start, end);
+                    } else {
+                        repeatCondition = 'DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) <> ?';
+                        clickParams.unshift(req.query.date);
+                    }
+                } else {
+                    repeatCondition = 'DATE(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) <> DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))';
+                }
+
+                if (isExecutiveView) {
+                    clickWhere += ' AND l.assigned_to = ?';
+                    clickParams.push(userId);
+                } else if (assigned_to) {
+                    clickWhere += ' AND l.assigned_to = ?';
+                    clickParams.push(assigned_to);
+                }
+
+                const [[clickStats]] = await pool.query(
+                    `SELECT
+                        COUNT(*) AS total_campaign_clicks,
+                        COUNT(CASE WHEN ${repeatCondition} THEN 1 END) AS repeat_campaign_clicks
+                     FROM lead_campaign_clicks lcc
+                     JOIN leads l ON lcc.lead_id = l.lead_id
+                     WHERE ${clickWhere}`,
+                    clickParams
+                );
+                campaignClickSummary = {
+                    totalCampaignClicks: clickStats?.total_campaign_clicks || 0,
+                    repeatCampaignClicks: clickStats?.repeat_campaign_clicks || 0
+                };
+            } catch (csErr) {
+                console.warn('campaignClickSummary skipped:', csErr.message);
+            }
+        }
+
         res.json({
             leads: finalRows || [],
             totalLeads: effectiveTotal,
             totalPages: Math.ceil(effectiveTotal / limitNum) || 1,
             currentPage: pageNum,
             limit: limitNum,
-            counts
+            counts,
+            campaignClickSummary
         });
     } catch (err) {
         console.error('getLeads Error:', err);
@@ -603,7 +706,7 @@ exports.createLead = async (req, res) => {
         phone_number, customer_name, firm_name, first_message, language, 
         address, city, state, district, pincode, source, delivery_type, 
         village, sub_district, taluk, is_dealer, module: reqModule, 
-        status: reqStatus, email, notes 
+        status: reqStatus, email, notes, preferred_time_slot 
     } = req.body;
     const connection = await pool.getConnection();
 
@@ -692,8 +795,8 @@ exports.createLead = async (req, res) => {
         const finalAddress = address ? validationUtils.sanitizeAlphanumeric(address) : (combinedAddress || null);
 
         const [result] = await connection.query(
-            `INSERT INTO leads (phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode, source, status, assigned_to, assigned_by, delivery_type, village, taluk) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO leads (phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode, source, status, assigned_to, assigned_by, delivery_type, village, taluk, preferred_time_slot) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cleanPhone,
                 finalCustomerName,
@@ -712,7 +815,8 @@ exports.createLead = async (req, res) => {
                 assignedBy,
                 delivery_type || null,
                 cleanVillage || null,
-                cleanTaluk || null
+                cleanTaluk || null,
+                preferred_time_slot || null
             ]
         );
 
@@ -780,7 +884,7 @@ exports.updateLead = async (req, res) => {
         phone_number, customer_name, firm_name, email, first_message, language, address, city, state, district, pincode,
         status, assigned_to, score, next_followup_date, lost_reason, lost_notes,
         current_crop, acreage, delivery_type, call_count, notes, remarks,
-        village, sub_district, taluk
+        village, sub_district, taluk, preferred_time_slot
     } = req.body;
 
     let connection;
@@ -830,13 +934,15 @@ exports.updateLead = async (req, res) => {
             }
         }
 
+        const finalTimeSlot = preferred_time_slot !== undefined ? (preferred_time_slot || null) : currentLead.preferred_time_slot;
+
         await connection.query(
             `UPDATE leads SET 
                 phone_number = ?, customer_name = ?, firm_name = ?, email = ?, first_message = ?, language = ?, 
                 address = ?, city = ?, state = ?, district = ?, pincode = ?, status = ?, assigned_to = ?, assigned_by = ?,
                 score = ?, next_followup_date = ?, lost_reason = ?, lost_notes = ?,
                 current_crop = ?, acreage = ?, delivery_type = ?, call_count = ?,
-                village = ?, taluk = ?
+                village = ?, taluk = ?, preferred_time_slot = ?
             WHERE lead_id = ?`,
             [
                 cleanPhone,
@@ -863,6 +969,7 @@ exports.updateLead = async (req, res) => {
                 call_count !== undefined ? call_count : currentLead.call_count,
                 finalVillage || null,
                 finalSubDistrict || null,
+                finalTimeSlot || null,
                 req.params.id
             ]
         );
@@ -942,6 +1049,11 @@ exports.assignLead = async (req, res) => {
         } catch (notifErr) {
             console.error('FCM Notification error (assignLead):', notifErr.message);
         }
+
+        // Auto-send telecaller's custom WhatsApp welcome message (non-blocking)
+        sendLeadAssignMessage([req.params.id], assigned_to).catch(err =>
+            console.error('Auto assign message error (assignLead):', err.message)
+        );
 
         res.json({ message: 'Lead assigned successfully' });
     } catch (err) {
@@ -1135,7 +1247,7 @@ exports.getStats = async (req, res) => {
         const [statsRows] = await pool.query(`
             SELECT 
                 COUNT(*) as all_count,
-                COUNT(CASE WHEN DATE(created_at) = CURDATE() THEN 1 END) as today_count,
+                COUNT(CASE WHEN DATE(DATE_ADD(created_at, INTERVAL 330 MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE)) THEN 1 END) as today_count,
                 COUNT(CASE WHEN score = 'hot' AND status = 'interested' THEN 1 END) as hot_count,
                 COUNT(CASE WHEN status = 'followup' THEN 1 END) as followup_count,
                 COUNT(CASE WHEN status IN ('lost', 'not_interested') THEN 1 END) as lost_count,
@@ -1205,6 +1317,11 @@ exports.bulkAssign = async (req, res) => {
         } catch (notifErr) {
             console.error('FCM Notification error (bulkAssign):', notifErr.message);
         }
+
+        // Auto-send telecaller's custom WhatsApp welcome message (non-blocking)
+        sendLeadAssignMessage(leadIds, staffId).catch(err =>
+            console.error('Auto assign message error (bulkAssign):', err.message)
+        );
 
         res.json({ message: 'Bulk assignment complete', count: result.affectedRows });
     } catch (err) {
@@ -1384,5 +1501,107 @@ exports.addLeadNote = async (req, res) => {
     } catch (err) {
         console.error('addLeadNote Error:', err);
         res.status(500).json({ message: 'Error adding note: ' + err.message });
+    }
+};
+
+/**
+ * Helper: Send telecaller's custom WhatsApp message to newly assigned leads (within 24h window)
+ */
+async function sendLeadAssignMessage(leadIds, assignedToUserId) {
+    if (!assignedToUserId || !Array.isArray(leadIds) || leadIds.length === 0) return;
+    try {
+        const [userRows] = await pool.query(
+            'SELECT user_id, name, phone, lead_assign_message, lead_assign_message_enabled FROM users WHERE user_id = ?',
+            [assignedToUserId]
+        );
+        const staff = userRows[0];
+        if (!staff || !staff.lead_assign_message_enabled || !staff.lead_assign_message || !staff.lead_assign_message.trim()) {
+            return;
+        }
+
+        const [leads] = await pool.query(
+            'SELECT lead_id, customer_name, phone_number FROM leads WHERE lead_id IN (?)',
+            [leadIds]
+        );
+        if (!leads.length) return;
+
+        const whatsappService = require('../services/whatsapp.service');
+        const messageService = require('../services/message.service');
+        const { normalizePhone } = require('../utils/phoneUtils');
+
+        for (const lead of leads) {
+            if (!lead.phone_number) continue;
+            const cleanPhone = normalizePhone(lead.phone_number);
+            if (!cleanPhone) continue;
+
+            const finalMessage = staff.lead_assign_message
+                .replace(/\{telecaller_name\}/gi, staff.name || '')
+                .replace(/\{telecaller_phone\}/gi, staff.phone || '')
+                .replace(/\{customer_name\}/gi, lead.customer_name || 'Customer')
+                .trim();
+
+            if (!finalMessage) continue;
+
+            try {
+                const waResult = await whatsappService.sendMessage(cleanPhone, finalMessage);
+                const msgId = waResult?.messages?.[0]?.id || `assign_${Date.now()}_${lead.lead_id}`;
+                await messageService.saveOutgoingMessage({
+                    chatId: msgId,
+                    phone: cleanPhone,
+                    messageType: 'text',
+                    body: finalMessage,
+                    status: 'sent',
+                    senderId: staff.user_id,
+                    senderName: staff.name || 'System'
+                });
+            } catch (sendErr) {
+                console.error(`[AssignMessage] Failed for lead ${lead.lead_id} (${cleanPhone}):`, sendErr.message);
+            }
+        }
+    } catch (err) {
+        console.error('[AssignMessage] Error:', err.message);
+    }
+}
+
+/**
+ * GET /api/leads/assign-messages
+ * Fetch all telecallers/sales staff with their custom lead-assignment WhatsApp message
+ */
+exports.getAssignMessages = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT u.user_id, u.name, u.phone, COALESCE(r.name, 'staff') AS role,
+                   u.lead_assign_message, u.lead_assign_message_enabled
+            FROM users u
+            LEFT JOIN roles r ON u.role_id = r.role_id
+            WHERE r.name LIKE '%telecaller%'
+              AND u.status = 'active'
+            ORDER BY u.name ASC
+        `);
+        res.json({ success: true, staff: rows });
+    } catch (err) {
+        console.error('getAssignMessages Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch telecaller assign messages' });
+    }
+};
+
+/**
+ * PUT /api/leads/assign-messages/:userId
+ * Update a telecaller's custom lead-assignment WhatsApp message & enabled toggle
+ */
+exports.saveAssignMessage = async (req, res) => {
+    try {
+        const { userId } = req.params;
+        const { lead_assign_message, lead_assign_message_enabled } = req.body;
+
+        await pool.query(
+            'UPDATE users SET lead_assign_message = ?, lead_assign_message_enabled = ? WHERE user_id = ?',
+            [lead_assign_message || null, lead_assign_message_enabled ? 1 : 0, userId]
+        );
+
+        res.json({ success: true, message: 'Telecaller assign message saved successfully' });
+    } catch (err) {
+        console.error('saveAssignMessage Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to save telecaller assign message' });
     }
 };

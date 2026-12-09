@@ -9,6 +9,7 @@ router.put('/customers/:phone/read', authenticateToken, whatsappController.markR
 router.put('/customers/:phone/unread', authenticateToken, whatsappController.markUnread);
 router.get('/history/:phone', authenticateToken, whatsappController.getHistory);
 router.post('/send', authenticateToken, whatsappController.sendReply);
+router.post('/react', authenticateToken, whatsappController.sendReaction);
 router.get('/media/:chatId', authenticateToken, whatsappController.getMedia);
 router.get('/message/:chatId', authenticateToken, whatsappController.getMedia); // just correcting an earlier comment if any, but wait, there was getMedia
 router.get('/meta-media/:mediaId', whatsappController.getMetaMedia);

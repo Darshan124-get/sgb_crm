@@ -5,6 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lead Management | Admin | SGB Agro CRM</title>
+    <link rel="icon" type="image/png" href="../../assets/logo.png">
+    <link rel="apple-touch-icon" href="../../assets/logo.png">
+    <meta property="og:image" content="../../assets/logo.png">
     <link rel="stylesheet" href="../../css/styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -29,9 +32,14 @@
                         <p style="color:#64748b;font-size:0.875rem;">All team leads — assign, filter, track and manage.
                         </p>
                     </div>
-                    <button class="btn-add-lead" onclick="openAddLeadModal()">
-                        <i class="fas fa-plus"></i> Add Lead
-                    </button>
+                    <div style="display:flex;align-items:center;gap:0.75rem;">
+                        <button type="button" onclick="openAssignMessagesModal()" style="display:inline-flex;align-items:center;gap:0.45rem;padding:0.6rem 1rem;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#1e293b;font-weight:600;font-size:0.875rem;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,0.04);transition:all 0.2s;" onmouseover="this.style.borderColor='#10b981';this.style.color='#059669'" onmouseout="this.style.borderColor='#cbd5e1';this.style.color='#1e293b'">
+                            <i class="fab fa-whatsapp" style="color:#10b981;font-size:1rem;"></i> Assign Messages
+                        </button>
+                        <button class="btn-add-lead" onclick="openAddLeadModal()">
+                            <i class="fas fa-plus"></i> Add Lead
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Lead Nav Tabs -->
@@ -43,6 +51,37 @@
             </div>
         </main>
     </div>
+    <!-- Telecaller Assign Messages Modal -->
+    <div id="assignMessagesModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;align-items:center;justify-content:center;padding:1rem;">
+        <div style="background:#ffffff;border-radius:14px;width:100%;max-width:860px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.2);overflow:hidden;">
+            <div style="padding:1rem 1.5rem;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;">
+                <div style="display:flex;align-items:center;gap:0.65rem;">
+                    <div style="width:36px;height:36px;border-radius:9px;background:#ecfdf5;color:#10b981;display:flex;align-items:center;justify-content:center;font-size:1.1rem;">
+                        <i class="fab fa-whatsapp"></i>
+                    </div>
+                    <div>
+                        <h3 style="margin:0;font-size:1.05rem;font-weight:800;color:#0f172a;">Telecaller Assign Messages</h3>
+                        <p style="margin:0;font-size:0.78rem;color:#64748b;">Auto-sent on WhatsApp when a lead is assigned (within 24h window)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAssignMessagesModal()" style="background:none;border:none;font-size:1.35rem;color:#64748b;cursor:pointer;padding:0.25rem 0.5rem;">&times;</button>
+            </div>
+            <div style="display:grid;grid-template-columns:280px 1fr;flex:1;min-height:420px;overflow:hidden;">
+                <!-- Left: Telecaller List -->
+                <div id="assignMsgStaffList" style="border-right:1px solid #e2e8f0;overflow-y:auto;background:#f8fafc;padding:0.5rem;">
+                    <div style="padding:1.5rem;text-align:center;color:#94a3b8;font-size:0.85rem;">Loading telecallers...</div>
+                </div>
+                <!-- Right: Editor -->
+                <div id="assignMsgEditorPane" style="padding:1.25rem 1.5rem;overflow-y:auto;display:flex;flex-direction:column;gap:1rem;">
+                    <div style="text-align:center;color:#94a3b8;margin-top:4rem;">
+                        <i class="fas fa-user-edit" style="font-size:2rem;margin-bottom:0.5rem;display:block;color:#cbd5e1;"></i>
+                        Select a telecaller from the left to edit their message format.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="../../js/config.js"></script>
     <script src="../../js/components.js"></script>

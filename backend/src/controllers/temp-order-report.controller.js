@@ -66,6 +66,7 @@ exports.getRecords = async (req, res) => {
                 DATE_FORMAT(record_date, '%Y-%m-%d') AS record_date,
                 telecaller_id,
                 telecaller_name,
+                order_source,
                 product_id,
                 product_name,
                 unit_price,
@@ -139,6 +140,7 @@ exports.createRecord = async (req, res) => {
         const {
             record_date,
             telecaller_id,
+            order_source,
             product_id,
             unit_price,
             quantity,
@@ -175,13 +177,14 @@ exports.createRecord = async (req, res) => {
 
         const [result] = await pool.query(
             `INSERT INTO temp_order_report
-                (record_date, telecaller_id, telecaller_name, product_id, product_name,
+                (record_date, telecaller_id, telecaller_name, order_source, product_id, product_name,
                  unit_price, quantity, final_amount, notes, recorded_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 record_date,
                 toInt(telecaller_id),
                 telecaller_name,
+                order_source || null,
                 toInt(product_id),
                 product_name,
                 resolvedUnitPrice,
@@ -215,6 +218,7 @@ exports.updateRecord = async (req, res) => {
         const {
             record_date,
             telecaller_id,
+            order_source,
             product_id,
             unit_price,
             quantity,
@@ -323,15 +327,23 @@ exports.deleteRecord = async (req, res) => {
 // ─────────────────────────────────────────────────────────────
 exports.getSummary = async (req, res) => {
     try {
-        const { telecaller_id, month, year } = req.query;
+        const { telecaller_id, month, year, from_date, to_date } = req.query;
 
         // Default to current month/year if not provided
         const now = new Date();
         const resolvedMonth = month ? toInt(month) : now.getMonth() + 1;
         const resolvedYear  = year  ? toInt(year)  : now.getFullYear();
 
-        let whereClause = 'WHERE MONTH(record_date) = ? AND YEAR(record_date) = ?';
-        const params = [resolvedMonth, resolvedYear];
+        let whereClause = '';
+        let params = [];
+
+        if (from_date && to_date) {
+            whereClause = 'WHERE record_date >= ? AND record_date <= ?';
+            params = [from_date, to_date];
+        } else {
+            whereClause = 'WHERE MONTH(record_date) = ? AND YEAR(record_date) = ?';
+            params = [resolvedMonth, resolvedYear];
+        }
 
         if (telecaller_id) {
             whereClause += ' AND telecaller_id = ?';
@@ -410,7 +422,7 @@ exports.getSummary = async (req, res) => {
 // Saves multiple product lines for one telecaller in a single request.
 // ─────────────────────────────────────────────────────────────
 exports.createBatch = async (req, res) => {
-    const { record_date, telecaller_id, items } = req.body;
+    const { record_date, telecaller_id, order_source, items } = req.body;
 
     if (!record_date)   return res.status(400).json({ success: false, error: 'record_date is required' });
     if (!telecaller_id) return res.status(400).json({ success: false, error: 'telecaller_id is required' });
@@ -435,15 +447,31 @@ exports.createBatch = async (req, res) => {
             const { product_id, unit_price, quantity, final_amount, notes } = item;
             if (!product_id) continue;
 
-            // Resolve product
-            const [pRows] = await connection.query(
-                'SELECT name, selling_price FROM products WHERE product_id = ?',
-                [toInt(product_id)]
-            );
-            if (!pRows.length) continue;
+            let resolvedProductId = toInt(product_id);
+            let product_name = '';
+            let defaultPrice = 0;
 
-            const product_name      = pRows[0].name;
-            const resolvedUnitPrice = toFloat(unit_price) || toFloat(pRows[0].selling_price);
+            if (String(product_id).startsWith('set_')) {
+                const setId = toInt(String(product_id).replace('set_', ''));
+                const [sRows] = await connection.query(
+                    'SELECT name, total_price FROM product_sets WHERE set_id = ?',
+                    [setId]
+                );
+                if (!sRows.length) continue;
+                resolvedProductId = 0;
+                product_name = `${sRows[0].name} (Full Set)`;
+                defaultPrice = toFloat(sRows[0].total_price);
+            } else {
+                const [pRows] = await connection.query(
+                    'SELECT name, selling_price FROM products WHERE product_id = ?',
+                    [resolvedProductId]
+                );
+                if (!pRows.length) continue;
+                product_name = pRows[0].name;
+                defaultPrice = toFloat(pRows[0].selling_price);
+            }
+
+            const resolvedUnitPrice = toFloat(unit_price) || defaultPrice;
             const qty               = toInt(quantity) || 1;
             const resolvedFinal     = (final_amount !== undefined && final_amount !== '')
                 ? toFloat(final_amount)
@@ -451,12 +479,12 @@ exports.createBatch = async (req, res) => {
 
             const [result] = await connection.query(
                 `INSERT INTO temp_order_report
-                    (record_date, telecaller_id, telecaller_name, product_id, product_name,
+                    (record_date, telecaller_id, telecaller_name, order_source, product_id, product_name,
                      unit_price, quantity, final_amount, notes, recorded_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
-                    record_date, toInt(telecaller_id), telecaller_name,
-                    toInt(product_id), product_name,
+                    record_date, toInt(telecaller_id), telecaller_name, order_source || null,
+                    resolvedProductId, product_name,
                     resolvedUnitPrice, qty, resolvedFinal,
                     notes || null, req.user.id,
                 ]

@@ -1861,8 +1861,263 @@ class TelephonyService {
     }
 
     /**
-     * Get derived telecaller performance metrics
+     * Get real-time telecaller live status, idle delays, wasted gap times, and today's summary
      */
+    static async getLiveAgentStatus(targetDateStr = null) {
+        // Determine selected date and whether it is today
+        const now = new Date();
+        const localTodayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now); // e.g. '2026-11-30'
+        let selectedDate = localTodayStr;
+        if (targetDateStr && /^\d{4}-\d{2}-\d{2}$/.test(String(targetDateStr).trim())) {
+            selectedDate = String(targetDateStr).trim();
+        }
+        const isToday = (selectedDate === localTodayStr);
+
+        const integration = await this.getIntegration();
+        const token = integration ? await this.getDecryptedToken(integration.id) : null;
+
+        // Fetch live calls from Acefone API only if inspecting Today
+        let acefoneLiveCalls = [];
+        if (isToday && integration && token) {
+            try {
+                const liveRes = await AcefoneProviderService.fetchLiveCalls(integration.base_url, token, integration.id);
+                if (liveRes && liveRes.success && Array.isArray(liveRes.live_calls)) {
+                    acefoneLiveCalls = liveRes.live_calls;
+                }
+            } catch (liveErr) {
+                // non-fatal, fallback to local DB tracking
+            }
+        }
+
+        // Fetch all active mapped telecallers from CRM
+        const [agents] = await pool.query(`
+            SELECT 
+                a.id as agent_id,
+                a.crm_user_id,
+                a.agent_name,
+                a.agent_phone,
+                a.extension,
+                u.name as crm_user_name,
+                u.email as crm_user_email,
+                COALESCE(r.name, 'Telecaller') as crm_role
+            FROM telephony_agents a
+            JOIN users u ON a.crm_user_id = u.user_id
+            LEFT JOIN roles r ON u.role_id = r.role_id
+            WHERE a.is_active = TRUE
+            ORDER BY u.name ASC
+        `);
+
+        const agentStats = [];
+        let inCallCount = 0;
+        let idleCount = 0;
+        let highDelayCount = 0;
+        let offlineCount = 0;
+        let activeShiftCount = 0;
+        let totalGapsAll = [];
+        let totalDialsAll = 0;
+        let totalUniqueLeadsAll = new Set();
+
+        for (const ag of agents) {
+            const agentPhoneClean = ag.agent_phone ? String(ag.agent_phone).replace(/\D/g, '').slice(-10) : '';
+            const agentExt = ag.extension ? String(ag.extension).trim() : '';
+
+            // Check if agent is currently in an active Acefone live call from API (only for Today)
+            let aceLiveMatch = null;
+            if (isToday && acefoneLiveCalls.length > 0) {
+                aceLiveMatch = acefoneLiveCalls.find(c => {
+                    const cAgent = String(c.source || c.from || c.agent_number || c.agent || c.user_number || c.src || '').replace(/\D/g, '').slice(-10);
+                    const cExt = String(c.agent_extension || c.extension || c.user_extension || '').trim();
+                    if (agentPhoneClean && cAgent && cAgent === agentPhoneClean) return true;
+                    if (agentExt && cExt && cExt === agentExt) return true;
+                    return false;
+                });
+            }
+
+            // Fetch all calls on selectedDate for this agent ordered chronologically
+            const [calls] = await pool.query(`
+                SELECT 
+                    c.id, c.customer_phone, c.started_at, c.ended_at, c.connected_at,
+                    c.duration_seconds, c.talk_time_seconds, c.technical_status,
+                    c.hangup_reason, l.customer_name as lead_name
+                FROM telephony_calls c
+                LEFT JOIN leads l ON l.lead_id = c.lead_id
+                WHERE c.crm_user_id = ? AND DATE(c.started_at) = ?
+                ORDER BY c.started_at ASC
+            `, [ag.crm_user_id, selectedDate]);
+
+            let inCall = Boolean(aceLiveMatch);
+            let activeCall = aceLiveMatch ? {
+                customer_phone: aceLiveMatch.customer_number || aceLiveMatch.destination || aceLiveMatch.destination_number || aceLiveMatch.to || 'In Call',
+                started_at: aceLiveMatch.start_stamp || aceLiveMatch.started_at || new Date(),
+                duration_seconds: parseInt(aceLiveMatch.duration || aceLiveMatch.billsec || 0, 10),
+                source: 'acefone_live'
+            } : null;
+
+            let lastEnd = null;
+            let lastCall = null;
+            let gaps = [];
+            let totalTalkSec = 0;
+            let connectedCalls = 0;
+            let missedCalls = 0;
+            let maxGap = 0;
+            let maxGapInterval = null;
+            const uniquePhonesSet = new Set();
+
+            for (let i = 0; i < calls.length; i++) {
+                const c = calls[i];
+                if (c.customer_phone) {
+                    const cleanPhone = String(c.customer_phone).replace(/\D/g, '').slice(-10);
+                    if (cleanPhone) {
+                        uniquePhonesSet.add(cleanPhone);
+                        totalUniqueLeadsAll.add(cleanPhone);
+                    }
+                }
+                const talkSec = parseInt(c.talk_time_seconds || 0, 10);
+                totalTalkSec += talkSec;
+
+                if (['CONNECTED', 'COMPLETED'].includes(c.technical_status) && talkSec > 0) {
+                    connectedCalls++;
+                } else if (['MISSED', 'NO_ANSWER', 'FAILED'].includes(c.technical_status) || talkSec === 0) {
+                    missedCalls++;
+                }
+
+                const start = new Date(c.started_at);
+                const end = c.ended_at ? new Date(c.ended_at) : new Date(start.getTime() + (c.duration_seconds || 0) * 1000);
+
+                // Check if latest call is still in progress in local DB (only for Today)
+                if (isToday && i === calls.length - 1 && (!c.ended_at || ['REQUESTED', 'ORIGINATED', 'RINGING', 'ANSWERED', 'CONNECTED', 'IN_PROGRESS'].includes(c.technical_status))) {
+                    if ((now.getTime() - start.getTime()) < 3600000) {
+                        inCall = true;
+                        activeCall = {
+                            call_id: c.id,
+                            customer_phone: c.customer_phone,
+                            lead_name: c.lead_name,
+                            started_at: c.started_at,
+                            duration_seconds: Math.floor((now.getTime() - start.getTime()) / 1000),
+                            source: 'crm_live'
+                        };
+                    }
+                }
+
+                if (lastEnd) {
+                    const gapSec = Math.max(0, Math.floor((start.getTime() - lastEnd.getTime()) / 1000));
+                    if (gapSec < 10800) { // consider gaps under 3 hours
+                        gaps.push(gapSec);
+                        totalGapsAll.push(gapSec);
+                        if (gapSec > maxGap) {
+                            maxGap = gapSec;
+                            maxGapInterval = {
+                                from: lastEnd,
+                                to: start,
+                                gapSec
+                            };
+                        }
+                    }
+                }
+                lastEnd = end;
+                lastCall = c;
+            }
+
+            totalDialsAll += calls.length;
+
+            let currentDelaySec = 0;
+            let currentStatus = 'OFFLINE';
+
+            if (isToday) {
+                if (inCall) {
+                    currentStatus = 'IN_CALL';
+                    inCallCount++;
+                } else if (lastEnd) {
+                    currentDelaySec = Math.max(0, Math.floor((now.getTime() - lastEnd.getTime()) / 1000));
+                    if (currentDelaySec <= 300) {
+                        currentStatus = 'IDLE';
+                        idleCount++;
+                    } else if (currentDelaySec <= 900) {
+                        currentStatus = 'DELAYED';
+                        idleCount++;
+                    } else {
+                        currentStatus = 'HIGH_DELAY';
+                        highDelayCount++;
+                    }
+                } else {
+                    currentStatus = 'OFFLINE';
+                    offlineCount++;
+                }
+            } else {
+                // Historical Mode (Yesterday or past date)
+                if (calls.length > 0) {
+                    currentStatus = 'COMPLETED'; // Shift completed on that date
+                    activeShiftCount++;
+                } else {
+                    currentStatus = 'OFFLINE';
+                    offlineCount++;
+                }
+            }
+
+            const avgGapSec = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
+
+            agentStats.push({
+                crm_user_id: ag.crm_user_id,
+                telecaller_name: ag.crm_user_name || ag.agent_name,
+                crm_role: ag.crm_role,
+                phone: ag.agent_phone,
+                extension: ag.extension,
+                status: currentStatus,
+                current_delay_seconds: currentDelaySec,
+                active_call: activeCall,
+                total_calls_today: calls.length,
+                unique_customers_today: uniquePhonesSet.size,
+                connected_calls_today: connectedCalls,
+                missed_calls_today: missedCalls,
+                total_talk_time_seconds: totalTalkSec,
+                avg_gap_seconds: avgGapSec,
+                max_gap_seconds: maxGap,
+                max_gap_interval: maxGapInterval,
+                last_call: lastCall ? {
+                    customer_phone: lastCall.customer_phone,
+                    lead_name: lastCall.lead_name,
+                    started_at: lastCall.started_at,
+                    ended_at: lastCall.ended_at,
+                    duration_seconds: lastCall.duration_seconds,
+                    talk_time_seconds: lastCall.talk_time_seconds,
+                    technical_status: lastCall.technical_status
+                } : null
+            });
+        }
+
+        const statusOrder = isToday 
+            ? { 'IN_CALL': 1, 'HIGH_DELAY': 2, 'DELAYED': 3, 'IDLE': 4, 'OFFLINE': 5 }
+            : { 'COMPLETED': 1, 'OFFLINE': 2 };
+
+        agentStats.sort((a, b) => {
+            if (isToday) {
+                return (statusOrder[a.status] || 99) - (statusOrder[b.status] || 99) || b.current_delay_seconds - a.current_delay_seconds;
+            } else {
+                return b.total_calls_today - a.total_calls_today;
+            }
+        });
+
+        const teamAvgGapSeconds = totalGapsAll.length ? Math.round(totalGapsAll.reduce((a, b) => a + b, 0) / totalGapsAll.length) : 0;
+
+        return {
+            success: true,
+            is_today: isToday,
+            selected_date: selectedDate,
+            summary: {
+                total_agents: agents.length,
+                in_call_count: inCallCount,
+                idle_count: idleCount,
+                high_delay_count: highDelayCount,
+                offline_count: offlineCount,
+                active_shift_count: isToday ? (inCallCount + idleCount + highDelayCount) : activeShiftCount,
+                team_avg_gap_seconds: teamAvgGapSeconds,
+                total_dials: totalDialsAll,
+                total_unique_customers: totalUniqueLeadsAll.size
+            },
+            agents: agentStats
+        };
+    }
+
     static async getPerformanceMetrics() {
         const [rows] = await pool.query(`
             SELECT 

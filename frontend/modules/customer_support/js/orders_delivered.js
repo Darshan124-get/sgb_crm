@@ -124,6 +124,9 @@ async function loadDeliveredOrders() {
                 </td>
                 <td style="text-align: right;">
                     <div style="display: inline-flex; gap: 0.4rem; justify-content: flex-end;">
+                        <button class="btn btn-outline btn-sm" onclick="window.openEditCustomerModal(${c.case_id})" title="Edit Customer Details & Notes" style="color: #2563eb; border-color: #bfdbfe;">
+                            <i class="fas fa-edit"></i>
+                        </button>
                         <a href="job_cards.html?action=create&phone=${encodeURIComponent(c.customer_phone || '')}&order_id=${c.order_id || ''}&case_id=${c.case_id || ''}" class="btn btn-outline btn-sm" title="Create Job Card for this Order">
                             <i class="fas fa-wrench"></i>
                         </a>

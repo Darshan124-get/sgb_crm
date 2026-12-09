@@ -55,6 +55,8 @@ router.get('/lookup-customer', controller.lookupCustomer);
 router.get('/cases', controller.getCases);
 router.post('/cases', controller.createManualCase);
 router.get('/cases/:id', controller.getCaseDetails);
+router.put('/cases/:id', controller.updateCaseDetails);
+router.patch('/cases/:id', controller.updateCaseDetails);
 router.post('/cases/:id/calls', controller.recordCall);
 router.post('/cases/:id/notes', controller.addNote);
 router.post('/cases/:id/photos', upload.array('photos', 10), controller.uploadPhotos);

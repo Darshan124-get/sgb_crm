@@ -469,18 +469,25 @@ exports.createDealerOrder = async (req, res) => {
         const advVal = parseFloat(advance_amount || 0);
         const balVal = parseFloat(balance_amount !== undefined && balance_amount !== null ? balance_amount : (totalVal - advVal));
 
+        const dealerName = dealer.dealer_name || dealer.firm_name || 'Dealer Store';
         const [orderRes] = await connection.query(
             `INSERT INTO orders (
                 order_source, dealer_id, customer_name, phone, address, city, state,
+                pincode, village, taluk, district, customer_type, company_name,
                 delivery_type, order_status, total_amount, advance_amount, balance_amount, created_by, created_at
-            ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, 'ordered', ?, ?, ?, ?, ?)`,
+            ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'business', ?, ?, 'ordered', ?, ?, ?, ?, ?)`,
             [
                 dealerId,
-                dealer.firm_name || dealer.dealer_name || 'Dealer Store',
+                dealerName,
                 dealer.phone || '',
                 dealer.address || '',
                 dealer.city || '',
                 dealer.state || 'Karnataka',
+                dealer.pincode || null,
+                dealer.town_village || null,
+                dealer.taluk || null,
+                dealer.district || null,
+                dealerName,
                 delivery_type || null,
                 totalVal,
                 advVal,

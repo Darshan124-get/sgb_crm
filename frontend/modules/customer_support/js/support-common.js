@@ -470,6 +470,358 @@
         }
     }
 
+    // ── Helper: Escape HTML ──
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // ── 8B. Universal Edit Customer Details & Notes Modal ──
+    let editCustomerSuccessCallback = null;
+    let cachedStaffList = null;
+
+    window.openEditCustomerModal = async function (caseId, onSuccessCallback) {
+        if (!caseId) {
+            window.showToast('Invalid case ID', 'error');
+            return;
+        }
+
+        editCustomerSuccessCallback = onSuccessCallback || null;
+
+        let modal = document.getElementById('editCustomerModal');
+        if (!modal) {
+            injectEditCustomerModal();
+            modal = document.getElementById('editCustomerModal');
+        }
+
+        // Show modal with loading state
+        modal.classList.add('active');
+        modal.style.display = 'flex';
+        modal.style.opacity = '1';
+        modal.style.pointerEvents = 'auto';
+        modal.style.visibility = 'visible';
+
+        const form = document.getElementById('editCustomerForm');
+        if (form) form.style.opacity = '0.5';
+
+        try {
+            // Load case details
+            const data = await window.supportFetch(`/cases/${caseId}`);
+            if (!data || !data.success || !data.case) {
+                window.showToast('Failed to load customer details', 'error');
+                window.closeEditCustomerModal();
+                return;
+            }
+
+            const c = data.case;
+
+            // Load staff roster if not cached
+            if (!cachedStaffList) {
+                try {
+                    const settingsData = await window.supportFetch('/settings');
+                    if (settingsData && settingsData.success && Array.isArray(settingsData.staff)) {
+                        cachedStaffList = settingsData.staff;
+                    }
+                } catch (e) {
+                    console.warn('Could not fetch staff list for modal', e);
+                }
+            }
+
+            // Populate staff dropdown
+            const assignedSelect = document.getElementById('ecAssigned');
+            if (assignedSelect) {
+                let opts = '<option value="">Unassigned</option>';
+                if (cachedStaffList && cachedStaffList.length > 0) {
+                    cachedStaffList.forEach(u => {
+                        const sel = (c.assigned_to == u.user_id) ? 'selected' : '';
+                        opts += `<option value="${u.user_id}" ${sel}>${escapeHtml(u.name)} (${escapeHtml(u.role_name || 'Executive')})</option>`;
+                    });
+                } else if (c.assigned_name) {
+                    opts += `<option value="${c.assigned_to}" selected>${escapeHtml(c.assigned_name)}</option>`;
+                }
+                assignedSelect.innerHTML = opts;
+                if (c.assigned_to) assignedSelect.value = c.assigned_to;
+            }
+
+            // Populate inputs
+            document.getElementById('ecCaseId').value = c.case_id;
+            document.getElementById('ecCaseNum').textContent = c.case_number || `#${c.case_id}`;
+            document.getElementById('ecCustCurrentName').textContent = c.customer_name || 'Customer';
+
+            document.getElementById('ecName').value = c.customer_name || '';
+            document.getElementById('ecPhone').value = c.customer_phone || '';
+            document.getElementById('ecAddress').value = c.address || '';
+            document.getElementById('ecCity').value = c.city || '';
+            document.getElementById('ecDistrict').value = c.district || '';
+            document.getElementById('ecState').value = c.state || '';
+            document.getElementById('ecPincode').value = c.pincode || '';
+            document.getElementById('ecProduct').value = c.product_summary || '';
+
+            const statusSelect = document.getElementById('ecStatus');
+            if (statusSelect) statusSelect.value = c.status || 'delivered';
+
+            // Populate historical notes
+            const notesContainer = document.getElementById('ecNotesHistory');
+            const notes = data.notes || [];
+            if (notesContainer) {
+                if (notes.length === 0) {
+                    notesContainer.innerHTML = '<div style="color:#94a3b8; font-style:italic;">No historical notes recorded for this case yet.</div>';
+                } else {
+                    notesContainer.innerHTML = notes.map(n => `
+                        <div style="padding:0.4rem 0.6rem; background:white; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:0.4rem;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:#64748b; margin-bottom:0.2rem;">
+                                <strong style="color:#0f172a;"><i class="fas fa-user-circle"></i> ${escapeHtml(n.author_name || 'Executive')}</strong>
+                                <span>${window.formatDateTime(n.created_at)}</span>
+                            </div>
+                            <div style="color:#334155; font-size:0.8rem; line-height:1.35; white-space:pre-wrap;">${escapeHtml(n.note)}</div>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            // Reset new note textarea
+            const newNoteInput = document.getElementById('ecNewNote');
+            if (newNoteInput) newNoteInput.value = '';
+
+            if (form) form.style.opacity = '1';
+
+        } catch (err) {
+            console.error('Error opening edit customer modal:', err);
+            window.showToast('Error loading customer case', 'error');
+            window.closeEditCustomerModal();
+        }
+    };
+
+    window.closeEditCustomerModal = function () {
+        const modal = document.getElementById('editCustomerModal');
+        if (modal) {
+            modal.classList.remove('active');
+            modal.style.display = 'none';
+            modal.style.opacity = '0';
+            modal.style.pointerEvents = 'none';
+            modal.style.visibility = 'hidden';
+        }
+    };
+
+    function injectEditCustomerModal() {
+        const modalHtml = `
+        <div id="editCustomerModal" class="modal-overlay" style="display:none; position:fixed; inset:0; width:100vw; height:100vh; background:rgba(15,23,42,0.65); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); z-index:999999; align-items:center; justify-content:center; padding:1.5rem;">
+            <div class="modal-box" style="background:white; border-radius:14px; max-width:760px; width:100%; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);">
+                <!-- Header -->
+                <div class="modal-header" style="padding:1.15rem 1.5rem; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+                    <div>
+                        <h3 style="font-size:1.15rem; font-weight:800; color:#0f172a; margin:0; display:flex; align-items:center; gap:0.5rem;">
+                            <i class="fas fa-user-edit" style="color:var(--support-primary, #2563eb);"></i> Edit Customer Details & Notes
+                        </h3>
+                        <p style="font-size:0.8rem; color:#64748b; margin:0.25rem 0 0 0;">
+                            Case <strong id="ecCaseNum" style="color:#0f172a;">-</strong> • <span id="ecCustCurrentName" style="color:#0284c7; font-weight:600;">-</span>
+                        </p>
+                    </div>
+                    <button type="button" onclick="window.closeEditCustomerModal()" style="border:none; background:transparent; font-size:1.2rem; color:#94a3b8; cursor:pointer;" title="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <!-- Form Body -->
+                <div class="modal-body" style="padding:1.5rem; overflow-y:auto; flex:1;">
+                    <form id="editCustomerForm">
+                        <input type="hidden" id="ecCaseId">
+
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem;">
+                            <!-- Left Column: Customer & Delivery Info -->
+                            <div style="display:flex; flex-direction:column; gap:0.9rem;">
+                                <div style="font-size:0.8rem; font-weight:800; color:#0369a1; text-transform:uppercase; letter-spacing:0.5px; border-bottom:1px solid #e0f2fe; padding-bottom:0.35rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <i class="fas fa-id-card"></i> Customer Information
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        Customer Full Name <span style="color:#ef4444;">*</span>
+                                    </label>
+                                    <input type="text" id="ecName" required class="form-control" placeholder="Customer Name" style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.875rem;">
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        Mobile / Phone Number <span style="color:#ef4444;">*</span>
+                                    </label>
+                                    <input type="tel" id="ecPhone" required class="form-control" placeholder="10-digit Mobile Number" style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.875rem;">
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        Delivery Address
+                                    </label>
+                                    <textarea id="ecAddress" rows="2" class="form-control" placeholder="Street, landmark, village..." style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem; resize:vertical; font-family:inherit;"></textarea>
+                                </div>
+
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                                    <div>
+                                        <label style="display:block; font-size:0.75rem; font-weight:700; color:#334155; margin-bottom:0.25rem;">City / Taluk</label>
+                                        <input type="text" id="ecCity" class="form-control" placeholder="City" style="width:100%; padding:0.55rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.825rem;">
+                                    </div>
+                                    <div>
+                                        <label style="display:block; font-size:0.75rem; font-weight:700; color:#334155; margin-bottom:0.25rem;">District</label>
+                                        <input type="text" id="ecDistrict" class="form-control" placeholder="District" style="width:100%; padding:0.55rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.825rem;">
+                                    </div>
+                                </div>
+
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                                    <div>
+                                        <label style="display:block; font-size:0.75rem; font-weight:700; color:#334155; margin-bottom:0.25rem;">State</label>
+                                        <input type="text" id="ecState" class="form-control" placeholder="State" style="width:100%; padding:0.55rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.825rem;">
+                                    </div>
+                                    <div>
+                                        <label style="display:block; font-size:0.75rem; font-weight:700; color:#334155; margin-bottom:0.25rem;">PIN Code</label>
+                                        <input type="text" id="ecPincode" class="form-control" placeholder="PIN Code" style="width:100%; padding:0.55rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.825rem;">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        Product Summary
+                                    </label>
+                                    <input type="text" id="ecProduct" class="form-control" placeholder="Delivered Machine or Accessories" style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem;">
+                                </div>
+                            </div>
+
+                            <!-- Right Column: Status, Staff & Notes -->
+                            <div style="display:flex; flex-direction:column; gap:0.9rem;">
+                                <div style="font-size:0.8rem; font-weight:800; color:#b45309; text-transform:uppercase; letter-spacing:0.5px; border-bottom:1px solid #fef3c7; padding-bottom:0.35rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <i class="fas fa-tasks"></i> Case Assignment & Notes
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        Assigned Support Executive
+                                    </label>
+                                    <select id="ecAssigned" class="form-control" style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem; background:white;">
+                                        <option value="">Unassigned</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        Support Status
+                                    </label>
+                                    <select id="ecStatus" class="form-control" style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem; background:white;">
+                                        <option value="delivered">DELIVERED (Awaiting initial call)</option>
+                                        <option value="pending_contact">PENDING CONTACT (Call attempted)</option>
+                                        <option value="contacted">CONTACTED (Follow-up scheduled)</option>
+                                        <option value="guidance_in_progress">GUIDANCE IN PROGRESS</option>
+                                        <option value="completed">COMPLETED (Installation finished)</option>
+                                        <option value="cancelled">CANCELLED</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                                        <label style="font-size:0.8rem; font-weight:700; color:#334155;">
+                                            <i class="fas fa-history" style="color:#64748b;"></i> Past Notes & Remarks
+                                        </label>
+                                    </div>
+                                    <div id="ecNotesHistory" style="max-height:140px; overflow-y:auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.6rem; font-size:0.8rem;">
+                                        <span style="color:#94a3b8;">Loading notes...</span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label style="display:block; font-size:0.8rem; font-weight:700; color:#334155; margin-bottom:0.3rem;">
+                                        <i class="fas fa-sticky-note" style="color:#f59e0b;"></i> Add Note / Remarks
+                                    </label>
+                                    <textarea id="ecNewNote" rows="3" class="form-control" placeholder="Enter customer remarks, installation details, follow-up notes, or special instructions..." style="width:100%; padding:0.6rem 0.8rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem; resize:vertical; font-family:inherit;"></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer Actions -->
+                        <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:1.5rem; padding-top:1rem; border-top:1px solid #e2e8f0;">
+                            <button type="button" onclick="window.closeEditCustomerModal()" class="btn btn-outline" style="padding:0.6rem 1.25rem;">
+                                Cancel
+                            </button>
+                            <button type="submit" id="btnSaveEditCustomer" class="btn btn-primary" style="padding:0.6rem 1.5rem; display:inline-flex; align-items:center; gap:0.4rem; font-weight:700;">
+                                <i class="fas fa-check"></i> Save Changes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        const modalEl = document.getElementById('editCustomerModal');
+        modalEl.addEventListener('click', (e) => {
+            if (e.target === modalEl) window.closeEditCustomerModal();
+        });
+
+        document.getElementById('editCustomerForm').addEventListener('submit', handleSaveEditCustomer);
+    }
+
+    async function handleSaveEditCustomer(e) {
+        e.preventDefault();
+        const caseId = document.getElementById('ecCaseId').value;
+        const btnSave = document.getElementById('btnSaveEditCustomer');
+        const originalHtml = btnSave.innerHTML;
+
+        const payload = {
+            customer_name: document.getElementById('ecName').value.trim(),
+            customer_phone: document.getElementById('ecPhone').value.trim(),
+            address: document.getElementById('ecAddress').value.trim(),
+            city: document.getElementById('ecCity').value.trim(),
+            district: document.getElementById('ecDistrict').value.trim(),
+            state: document.getElementById('ecState').value.trim(),
+            pincode: document.getElementById('ecPincode').value.trim(),
+            product_summary: document.getElementById('ecProduct').value.trim(),
+            assigned_to: document.getElementById('ecAssigned').value || null,
+            status: document.getElementById('ecStatus').value || 'delivered',
+            notes: document.getElementById('ecNewNote').value.trim()
+        };
+
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+        try {
+            const res = await window.supportFetch(`/cases/${caseId}`, {
+                method: 'PUT',
+                body: JSON.stringify(payload)
+            });
+
+            if (!res || !res.success) {
+                throw new Error((res && res.message) || 'Failed to update customer details');
+            }
+
+            window.showToast('Customer details & notes updated successfully!', 'success');
+            window.closeEditCustomerModal();
+
+            if (typeof editCustomerSuccessCallback === 'function') {
+                editCustomerSuccessCallback(res.case);
+            }
+
+            // Trigger global refresh functions if present
+            if (typeof window.loadDashboardData === 'function') window.loadDashboardData();
+            if (typeof window.loadCases === 'function') window.loadCases();
+            if (typeof window.loadDeliveredOrders === 'function') window.loadDeliveredOrders();
+            if (typeof window.loadInProgress === 'function') window.loadInProgress();
+            if (typeof window.loadFollowups === 'function') window.loadFollowups();
+            if (typeof window.loadCompletedCases === 'function') window.loadCompletedCases();
+            if (typeof window.loadCaseDetails === 'function') window.loadCaseDetails();
+
+        } catch (err) {
+            console.error('Error saving customer edits:', err);
+            window.showToast(err.message || 'Failed to save customer edits', 'error');
+        } finally {
+            btnSave.disabled = false;
+            btnSave.innerHTML = originalHtml;
+        }
+    }
+
     // 9. Notifications & Event Wire-Up
     window.initSupportNotifications = async function () {
         try {

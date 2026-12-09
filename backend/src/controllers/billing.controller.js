@@ -13,8 +13,9 @@ async function logAudit(connection, data) {
 }
 
 async function getVerifiedBalance(connection, orderId) {
-    const [orders] = await connection.query('SELECT lead_id, advance_amount FROM orders WHERE order_id = ?', [orderId]);
+    const [orders] = await connection.query('SELECT lead_id, dealer_id, advance_amount FROM orders WHERE order_id = ?', [orderId]);
     const leadId = orders[0]?.lead_id;
+    const dealerId = orders[0]?.dealer_id;
     const advanceAmount = parseFloat(orders[0]?.advance_amount || 0);
 
     const [payments] = await connection.query(`
@@ -31,7 +32,16 @@ async function getVerifiedBalance(connection, orderId) {
         leadTotal = parseFloat(leadPayments[0]?.total || 0);
     }
 
-    return parseFloat(payments[0]?.total || 0) + Math.max(advanceAmount, leadTotal);
+    let dealerTotal = 0;
+    if (dealerId) {
+        const [dealerPayments] = await connection.query(`
+            SELECT SUM(amount) as total FROM order_payments 
+            WHERE order_id = ?
+        `, [orderId]);
+        dealerTotal = parseFloat(dealerPayments[0]?.total || 0);
+    }
+
+    return parseFloat(payments[0]?.total || 0) + Math.max(advanceAmount, leadTotal, dealerTotal);
 }
 
 const getStats = async (req, res) => {
@@ -128,10 +138,10 @@ const getStats = async (req, res) => {
         const ordersCurRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE ${dateClauseOrderCur}`, orderConds, orderParams);
         const ordersPrevRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE ${dateClauseOrderPrev}`, orderConds, orderParams);
 
-        // KPI 2: Pending Orders (Draft + In Review)
-        const pendingTotalRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE o.order_status IN ('draft', 'in_review')`, orderConds, orderParams);
-        const pendingCurRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE o.order_status IN ('draft', 'in_review') AND ${dateClauseOrderCur}`, orderConds, orderParams);
-        const pendingPrevRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE o.order_status IN ('draft', 'in_review') AND ${dateClauseOrderPrev}`, orderConds, orderParams);
+        // KPI 2: Pending Orders (Draft + Ordered + In Review)
+        const pendingTotalRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE o.order_status IN ('draft', 'ordered', 'in_review')`, orderConds, orderParams);
+        const pendingCurRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE o.order_status IN ('draft', 'ordered', 'in_review') AND ${dateClauseOrderCur}`, orderConds, orderParams);
+        const pendingPrevRow = await runQuery(`SELECT COUNT(*) as count FROM orders o WHERE o.order_status IN ('draft', 'ordered', 'in_review') AND ${dateClauseOrderPrev}`, orderConds, orderParams);
 
         // KPI 3: Billing (Draft Invoices)
         const billingTotalRow = await runQuery(`SELECT COUNT(*) as count FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'draft'`, invoiceConds, invoiceParams);
@@ -194,7 +204,7 @@ const getStats = async (req, res) => {
         };
 
         const sparkNewOrders = await fetchSparkline(`SELECT DATE(o.created_at) as date, COUNT(*) as value FROM orders o WHERE 1=1`, orderConds, orderParams, 'o.created_at');
-        const sparkPendingOrders = await fetchSparkline(`SELECT DATE(o.created_at) as date, COUNT(*) as value FROM orders o WHERE o.order_status IN ('draft', 'in_review')`, orderConds, orderParams, 'o.created_at');
+        const sparkPendingOrders = await fetchSparkline(`SELECT DATE(o.created_at) as date, COUNT(*) as value FROM orders o WHERE o.order_status IN ('draft', 'ordered', 'in_review')`, orderConds, orderParams, 'o.created_at');
         const sparkBillingDrafts = await fetchSparkline(`SELECT DATE(i.created_at) as date, COUNT(*) as value FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'draft'`, invoiceConds, invoiceParams, 'i.created_at');
         const sparkBillsGenerated = await fetchSparkline(`SELECT DATE(i.created_at) as date, COUNT(*) as value FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'finalized'`, invoiceConds, invoiceParams, 'i.created_at');
         const sparkRevenue = await fetchSparkline(`SELECT DATE(i.created_at) as date, SUM(i.total_amount) as value FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'finalized'`, invoiceConds, invoiceParams, 'i.created_at');
@@ -354,14 +364,31 @@ const getStats = async (req, res) => {
 const getPendingOrders = async (req, res) => {
     try {
         const [rows] = await pool.query(`
-            SELECT o.*, u.name as sales_person_name, l.source as lead_source,
-                   (SELECT COUNT(*) FROM payments p WHERE p.order_id = o.order_id AND p.payment_type = 'advance' AND p.payment_status = 'verified') as advance_verified,
-                   (COALESCE((SELECT SUM(amount) FROM payments p WHERE p.order_id = o.order_id AND p.payment_status = 'verified'), 0) + o.advance_amount) as advance_paid,
-                   (SELECT COUNT(*) FROM payments p WHERE p.order_id = o.order_id AND p.payment_type = 'advance') as has_payment_proof
+            SELECT o.*, 
+                   COALESCE(u.name, 'Staff') as sales_person_name, 
+                   COALESCE(l.source, 'dealer_portal') as lead_source,
+                   d.dealer_name,
+                   d.gst_no as dealer_gst_no,
+                   d.city as dealer_city,
+                   d.state as dealer_state,
+                   (
+                       (SELECT COUNT(*) FROM payments p WHERE p.order_id = o.order_id AND p.payment_type = 'advance' AND p.payment_status = 'verified') +
+                       (SELECT COUNT(*) FROM order_payments op WHERE op.order_id = o.order_id)
+                   ) as advance_verified,
+                   (
+                       COALESCE((SELECT SUM(amount) FROM payments p WHERE p.order_id = o.order_id AND p.payment_status = 'verified'), 0) +
+                       COALESCE((SELECT SUM(amount) FROM order_payments op WHERE op.order_id = o.order_id), 0) +
+                       COALESCE(o.advance_amount, 0)
+                   ) as advance_paid,
+                   (
+                       (SELECT COUNT(*) FROM payments p WHERE p.order_id = o.order_id AND p.payment_type = 'advance') +
+                       (SELECT COUNT(*) FROM order_payments op WHERE op.order_id = o.order_id)
+                   ) as has_payment_proof
             FROM orders o
             LEFT JOIN users u ON o.created_by = u.user_id
             LEFT JOIN leads l ON o.lead_id = l.lead_id
-            WHERE o.order_status IN ('draft', 'in_review')
+            LEFT JOIN dealers d ON o.dealer_id = d.dealer_id
+            WHERE o.order_status IN ('draft', 'ordered', 'in_review')
             ORDER BY o.created_at DESC
         `);
         res.json(rows);
@@ -373,15 +400,41 @@ const getPendingOrders = async (req, res) => {
 const getOrdersByStatus = async (req, res) => {
     const { status } = req.query;
     try {
+        let statusCondition = "o.order_status = ?";
+        let queryParams = [];
+
+        if (!status || status === 'draft') {
+            statusCondition = "o.order_status IN ('draft', 'ordered')";
+        } else if (status === 'in-review' || status === 'in_review') {
+            statusCondition = "o.order_status = 'in_review'";
+        } else if (status === 'billed') {
+            statusCondition = "o.order_status IN ('billed', 'packed', 'shipped', 'delivered')";
+        } else {
+            statusCondition = "o.order_status = ?";
+            queryParams.push(status);
+        }
+
         const [rows] = await pool.query(`
-            SELECT o.*, u.name as sales_person_name, 
+            SELECT o.*, 
+                   COALESCE(u.name, 'Staff') as sales_person_name, 
+                   d.dealer_name,
+                   d.gst_no as dealer_gst_no,
+                   d.city as dealer_city,
+                   d.state as dealer_state,
+                   inv.invoice_id,
                    (SELECT COUNT(*) FROM order_items WHERE order_id = o.order_id) as item_count,
-                   (SELECT SUM(amount) FROM payments WHERE order_id = o.order_id AND payment_status = "verified") as total_paid
+                   (
+                       COALESCE((SELECT SUM(amount) FROM payments WHERE order_id = o.order_id AND payment_status = 'verified'), 0) +
+                       COALESCE((SELECT SUM(amount) FROM order_payments WHERE order_id = o.order_id), 0) +
+                       COALESCE(o.advance_amount, 0)
+                   ) as total_paid
             FROM orders o
             LEFT JOIN users u ON o.created_by = u.user_id
-            WHERE o.order_status = ?
+            LEFT JOIN dealers d ON o.dealer_id = d.dealer_id
+            LEFT JOIN invoices inv ON o.order_id = inv.order_id AND inv.invoice_status = 'finalized'
+            WHERE ${statusCondition}
             ORDER BY o.created_at DESC
-        `, [status || 'draft']);
+        `, queryParams);
         res.json(rows);
     } catch (err) {
         res.status(500).json({ message: 'Error fetching orders: ' + err.message });
@@ -837,12 +890,17 @@ const getOrderForBilling = async (req, res) => {
         const [orders] = await pool.query(`
             SELECT 
                 o.*, 
-                COALESCE((SELECT SUM(amount) FROM payments p WHERE p.order_id = o.order_id AND p.payment_status = 'verified'), 0) + o.advance_amount as advance_paid,
+                (
+                    COALESCE((SELECT SUM(amount) FROM payments p WHERE p.order_id = o.order_id AND p.payment_status = 'verified'), 0) +
+                    COALESCE((SELECT SUM(amount) FROM order_payments op WHERE op.order_id = o.order_id), 0) +
+                    COALESCE(o.advance_amount, 0)
+                ) as advance_paid,
                 l.customer_name as lead_name, l.phone_number as lead_phone, l.address as lead_address, 
                 l.city as lead_city, l.state as lead_state, l.district as lead_district, l.pincode as lead_pincode,
                 l.delivery_type as lead_delivery_type,
                 d.dealer_name, d.phone as dealer_phone, d.address as dealer_address, 
-                d.city as dealer_city, d.state as dealer_state
+                d.city as dealer_city, d.state as dealer_state, d.gst_no as dealer_gst_no,
+                d.district as dealer_district, d.pincode as dealer_pincode, d.town_village as dealer_village
             FROM orders o 
             LEFT JOIN leads l ON o.lead_id = l.lead_id 
             LEFT JOIN dealers d ON o.dealer_id = d.dealer_id
@@ -872,6 +930,18 @@ const getOrderForBilling = async (req, res) => {
             leadAdvances = advances;
         }
 
+        // Fetch dealer payments if order has dealer_id
+        let dealerPayments = [];
+        if (orders[0].dealer_id) {
+            const [dPayments] = await pool.query(`
+                SELECT payment_id, amount, payment_method as payment_mode, notes, 
+                       payment_date as created_at, 'verified' as payment_status, 'yes' as verified, 'dealer_payment' as source
+                FROM order_payments 
+                WHERE order_id = ?
+            `, [id]);
+            dealerPayments = dPayments;
+        }
+
         const [logs] = await pool.query(`
             SELECT l.*, u.name as user_name 
             FROM invoice_logs l 
@@ -885,17 +955,22 @@ const getOrderForBilling = async (req, res) => {
         order.customer_name = order.customer_name || order.lead_name || order.dealer_name || '';
         order.phone = order.phone || order.lead_phone || order.dealer_phone || '';
         order.address = order.address || order.lead_address || order.dealer_address || '';
-        order.village = order.village || order.lead_city || '';
+        order.village = order.village || order.lead_city || order.dealer_village || '';
         order.city = order.city || order.lead_city || order.dealer_city || '';
         order.state = order.state || order.lead_state || order.dealer_state || '';
-        order.district = order.district || order.lead_district || '';
-        order.pincode = order.pincode || order.lead_pincode || '';
-        order.dispatch_through = order.dispatch_through || order.lead_delivery_type || '';
+        order.district = order.district || order.lead_district || order.dealer_district || '';
+        order.pincode = order.pincode || order.lead_pincode || order.dealer_pincode || '';
+        order.dispatch_through = order.dispatch_through || order.lead_delivery_type || order.delivery_type || '';
+        if (order.dealer_id) {
+            order.customer_type = 'business';
+            order.company_name = order.company_name || order.dealer_name || '';
+            order.gst_no = order.gst_no || order.dealer_gst_no || '';
+        }
 
         res.json({
             ...order,
             items,
-            payments: [...payments, ...leadAdvances],
+            payments: [...payments, ...leadAdvances, ...dealerPayments],
             logs
         });
     } catch (err) {

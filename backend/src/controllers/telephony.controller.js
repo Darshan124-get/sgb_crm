@@ -326,6 +326,17 @@ class TelephonyController {
         }
     }
 
+    static async getLiveAgentStatus(req, res) {
+        try {
+            const { date } = req.query;
+            const data = await TelephonyService.getLiveAgentStatus(date);
+            return res.json(data);
+        } catch (err) {
+            console.error('getLiveAgentStatus error:', err);
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    }
+
     static async getPerformance(req, res) {
         try {
             const data = await TelephonyService.getPerformanceMetrics();

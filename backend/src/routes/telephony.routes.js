@@ -30,6 +30,7 @@ router.get('/calls', authenticateToken, TelephonyController.getCallLogs);
 router.get('/cdr', authenticateToken, TelephonyController.getCallLogs);
 router.post('/cdr/sync', authenticateToken, isAdmin, TelephonyController.syncCdr);
 router.get('/performance', authenticateToken, isAdmin, TelephonyController.getPerformance);
+router.get('/live-agent-status', authenticateToken, isAdmin, TelephonyController.getLiveAgentStatus);
 
 // Inbound Webhook Endpoint
 router.post('/webhook', TelephonyController.handleWebhook);

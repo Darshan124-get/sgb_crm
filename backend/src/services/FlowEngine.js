@@ -1136,6 +1136,23 @@ class FlowEngine {
                         await pool.query('UPDATE leads SET city = COALESCE(NULLIF(city, ""), ?) WHERE lead_id = ?', [parts[1], leadId]);
                     }
                 }
+
+                // Sync Preferred Time Slot if captured in chatbot
+                const rawTime = vars.preferred_contact_time || vars.contact_time || vars.preferred_time || vars.call_time || vars.time_slot;
+                if (rawTime) {
+                    const s = String(rawTime).toLowerCase().trim();
+                    let normalizedSlot = null;
+                    if (s.includes('9:30') || s.includes('09:30') || s.startsWith('a.') || s === 'a' || s.includes('morning')) {
+                        normalizedSlot = '09:30 - 12:00 PM';
+                    } else if ((s.includes('12:00') && (s.includes('3') || s.includes('03'))) || s.startsWith('b.') || s === 'b' || s.includes('afternoon')) {
+                        normalizedSlot = '12:00 - 03:00 PM';
+                    } else if (((s.includes('3:00') || s.includes('03:00')) && (s.includes('6') || s.includes('06'))) || s.startsWith('c.') || s === 'c' || s.includes('evening')) {
+                        normalizedSlot = '03:00 - 06:00 PM';
+                    }
+                    if (normalizedSlot) {
+                        await pool.query('UPDATE leads SET preferred_time_slot = ? WHERE lead_id = ?', [normalizedSlot, leadId]);
+                    }
+                }
             }
         } catch (err) {
             console.error('[FlowEngine] Error syncing lead from chatbot session:', err);

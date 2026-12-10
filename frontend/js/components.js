@@ -2573,25 +2573,33 @@ window.changeLeadsLimit = function (limit) {
 
 // ─── Lead Selection Logic ─────────────────────────────────────
 window.currentSelectedLeadIds = [];
+window.selectedLeadsCache = {};
 
 window.toggleLeadSelection = function (checkbox) {
     const id = parseInt(checkbox.getAttribute('data-id'));
     if (checkbox.checked) {
         if (!window.currentSelectedLeadIds.includes(id)) window.currentSelectedLeadIds.push(id);
+        const leadObj = (window.currentLeadsList || []).find(l => l.lead_id === id);
+        if (leadObj) window.selectedLeadsCache[id] = leadObj;
     } else {
         window.currentSelectedLeadIds = window.currentSelectedLeadIds.filter(lid => lid !== id);
+        delete window.selectedLeadsCache[id];
     }
     updateBulkActionsBar();
 };
 
 window.selectAllLeadsToggle = function (masterCheckbox) {
     const checkboxes = document.querySelectorAll('.lead-checkbox');
-    window.currentSelectedLeadIds = [];
     checkboxes.forEach(cb => {
         cb.checked = masterCheckbox.checked;
+        const id = parseInt(cb.getAttribute('data-id'));
         if (cb.checked) {
-            const id = parseInt(cb.getAttribute('data-id'));
-            window.currentSelectedLeadIds.push(id);
+            if (!window.currentSelectedLeadIds.includes(id)) window.currentSelectedLeadIds.push(id);
+            const leadObj = (window.currentLeadsList || []).find(l => l.lead_id === id);
+            if (leadObj) window.selectedLeadsCache[id] = leadObj;
+        } else {
+            window.currentSelectedLeadIds = window.currentSelectedLeadIds.filter(lid => lid !== id);
+            delete window.selectedLeadsCache[id];
         }
     });
     updateBulkActionsBar();
@@ -2618,6 +2626,7 @@ window.updateBulkActionsBar = function () {
 
 window.clearSelection = function () {
     window.currentSelectedLeadIds = [];
+    window.selectedLeadsCache = {};
     document.querySelectorAll('.lead-checkbox').forEach(cb => cb.checked = false);
     const selectAll = document.getElementById('selectAllLeads');
     if (selectAll) selectAll.checked = false;
@@ -4275,8 +4284,11 @@ window.exportLeadsToExcel = async function () {
     let leadsToExport = [];
 
     if (window.currentSelectedLeadIds && window.currentSelectedLeadIds.length > 0) {
-        // Export only checked leads
-        leadsToExport = window.currentLeadsList.filter(lead => window.currentSelectedLeadIds.includes(lead.lead_id));
+        // Export all checked leads across all pages
+        const currentById = new Map((window.currentLeadsList || []).map(l => [l.lead_id, l]));
+        leadsToExport = window.currentSelectedLeadIds
+            .map(id => currentById.get(id) || (window.selectedLeadsCache && window.selectedLeadsCache[id]))
+            .filter(Boolean);
     } else {
         // Fetch all matching leads from backend (limit=all) with current filters
         const btn = document.getElementById('btnExportExcel');

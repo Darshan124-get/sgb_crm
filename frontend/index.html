@@ -3,43 +3,423 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | Admin Dashboard</title>
+    <title>SGB Agro CRM | Login</title>
     <link rel="icon" type="image/png" href="assets/logo.png">
     <link rel="apple-touch-icon" href="assets/logo.png">
     <meta property="og:image" content="assets/logo.png">
-    <link rel="stylesheet" href="css/styles.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #063d28;
+            color: #0f172a;
+            overflow-x: hidden;
+        }
+        .login-page {
+            min-height: 100vh;
+            width: 100%;
+            background: url('assets/login-bg.jpg') center center / cover no-repeat;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 2.5rem 5%;
+            gap: 3rem;
+            position: relative;
+        }
+        /* Left Hero Section (hidden on desktop since baked into background) */
+        .hero-left {
+            display: none;
+        }
+        .hero-logo {
+            height: 62px;
+            width: auto;
+            object-fit: contain;
+            margin-bottom: 1rem;
+            filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.35));
+            animation: floatSlow 4s ease-in-out infinite;
+        }
+        .hero-title {
+            font-size: clamp(2.1rem, 3.6vw, 3.1rem);
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            line-height: 1.12;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+        .hero-title span {
+            color: #84cc16;
+        }
+        .hero-subtitle {
+            margin-top: 0.55rem;
+            font-size: 1.08rem;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.88);
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+        .hero-accent {
+            width: 44px;
+            height: 3.5px;
+            background: #84cc16;
+            border-radius: 99px;
+            margin: 1rem 0 1.75rem;
+        }
+        .feature-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.25rem;
+        }
+        .feature-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 0.55rem;
+            min-width: 96px;
+            padding-right: 1.1rem;
+            border-right: 1px solid rgba(255, 255, 255, 0.16);
+            transition: transform 0.25s ease;
+        }
+        .feature-item:last-child {
+            border-right: none;
+            padding-right: 0;
+        }
+        .feature-item:hover {
+            transform: translateY(-4px);
+        }
+        .feature-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(15, 81, 50, 0.72);
+            border: 1px solid rgba(132, 204, 22, 0.35);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #bef264;
+            font-size: 1.15rem;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+        }
+        .feature-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.9);
+            line-height: 1.3;
+        }
+
+        /* Right Login Card */
+        .login-card-wrap {
+            flex: 0 0 44%;
+            max-width: 580px;
+            position: relative;
+            animation: fadeInUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+        }
+        .login-card-wrap::before {
+            content: '';
+            position: absolute;
+            inset: -10px -10px -6px 10px;
+            background: linear-gradient(135deg, rgba(132, 204, 22, 0.38), rgba(16, 185, 129, 0.25));
+            border-radius: 28px;
+            z-index: 0;
+            filter: blur(2px);
+        }
+        .login-card {
+            position: relative;
+            z-index: 1;
+            background: #fafaf7;
+            border-radius: 24px;
+            min-height: 82vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 3.5rem 3rem;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+        }
+        .card-header {
+            text-align: center;
+            margin-bottom: 1.75rem;
+        }
+        .card-leaf {
+            font-size: 1.75rem;
+            color: #65a30d;
+            margin-bottom: 0.45rem;
+            display: inline-block;
+            animation: floatSlow 3.5s ease-in-out infinite;
+        }
+        .card-header h2 {
+            font-size: 1.7rem;
+            font-weight: 800;
+            color: #064e3b;
+            letter-spacing: -0.02em;
+        }
+        .card-header p {
+            margin-top: 0.35rem;
+            font-size: 0.84rem;
+            color: #64748b;
+            font-weight: 500;
+        }
+        .form-group {
+            margin-bottom: 1.15rem;
+        }
+        .form-group label {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #1e293b;
+            margin-bottom: 0.45rem;
+        }
+        .form-group label i {
+            color: #475569;
+            font-size: 0.85rem;
+        }
+        .form-group label .req {
+            color: #ef4444;
+        }
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 0.78rem 1rem;
+            border-radius: 12px;
+            border: 1.5px solid #e2e8f0;
+            background: #f1f5f9;
+            font-size: 0.9rem;
+            color: #0f172a;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+        .form-group input:focus {
+            background: #ffffff;
+            border-color: #16a34a;
+            box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.14);
+        }
+        .pw-toggle {
+            position: absolute;
+            right: 12px;
+            background: none;
+            border: none;
+            color: #64748b;
+            cursor: pointer;
+            font-size: 1rem;
+            padding: 4px;
+            transition: color 0.2s;
+        }
+        .pw-toggle:hover {
+            color: #0f172a;
+        }
+        .form-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 0.25rem 0 1.35rem;
+            font-size: 0.8rem;
+        }
+        .remember-label {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            color: #334155;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .remember-label input {
+            accent-color: #15803d;
+            width: 15px;
+            height: 15px;
+            cursor: pointer;
+        }
+        .forgot-link {
+            color: #15803d;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        .forgot-link:hover {
+            text-decoration: underline;
+        }
+        .login-btn {
+            width: 100%;
+            padding: 0.88rem 1.25rem;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #228b22 0%, #0d5c2e 100%);
+            color: #ffffff;
+            font-size: 0.96rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            box-shadow: 0 10px 24px rgba(13, 92, 46, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+        }
+        .login-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 28px rgba(13, 92, 46, 0.42);
+            filter: brightness(1.05);
+        }
+        .login-btn:active {
+            transform: translateY(0);
+        }
+        .secure-footer {
+            margin-top: 1.4rem;
+            padding-top: 1rem;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #475569;
+        }
+        .secure-footer i {
+            color: #15803d;
+        }
+        #message {
+            margin-top: 1rem;
+            text-align: center;
+            color: #ef4444;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        @keyframes fadeInLeft {
+            from { opacity: 0; transform: translateX(-28px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(28px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        @media (max-width: 960px) {
+            .login-page {
+                flex-direction: column;
+                justify-content: center;
+                padding: 2rem 1.25rem;
+            }
+            .hero-left {
+                align-items: center;
+                text-align: center;
+                margin-top: 0;
+                margin-left: 0;
+                margin-bottom: 0;
+            }
+            .feature-row {
+                justify-content: center;
+            }
+            .feature-item {
+                border-right: none;
+                padding-right: 0;
+            }
+            .login-card-wrap {
+                width: 100%;
+                max-width: 420px;
+                flex: none;
+            }
+        }
+    </style>
 </head>
 <body>
-    <div class="login-container">
-        <div class="login-card">
-            <div class="login-header">
-                <div style="text-align: center; margin-bottom: 1.5rem; display: flex; justify-content: center;">
-                    <img src="assets/logo.png" alt="SGB Agro Logo" style="height: 64px; width: auto; object-fit: contain;">
+    <div class="login-page">
+        <div class="hero-left">
+            <img src="assets/logo.png" alt="SGB Agro Logo" class="hero-logo">
+            <h1 class="hero-title">SGB Agro <span>CRM</span></h1>
+            <p class="hero-subtitle">Enterprise Agricultural Management</p>
+            <div class="hero-accent"></div>
+
+            <div class="feature-row">
+                <div class="feature-item">
+                    <div class="feature-icon"><i class="fa-brands fa-whatsapp"></i></div>
+                    <span class="feature-label">Lead<br>Management</span>
                 </div>
-                <h1>SGB Agro CRM</h1>
-                <p>Enterprise Agricultural Management</p>
+                <div class="feature-item">
+                    <div class="feature-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+                    <span class="feature-label">Order &amp;<br>Inventory</span>
+                </div>
+                <div class="feature-item">
+                    <div class="feature-icon"><i class="fa-solid fa-users"></i></div>
+                    <span class="feature-label">Dealer<br>Management</span>
+                </div>
+                <div class="feature-item">
+                    <div class="feature-icon"><i class="fa-solid fa-chart-column"></i></div>
+                    <span class="feature-label">Reports<br>&amp; Analytics</span>
+                </div>
             </div>
-            <form id="loginForm">
-                <div class="form-group">
-                    <label for="identifier">Email or Phone Number</label>
-                    <input type="text" id="identifier" placeholder="Email or Phone Number" required>
-                </div>
-                <div class="form-group">
-                    <label for="password">Security Password</label>
-                    <div class="input-wrapper">
-                        <input type="password" id="password" placeholder="Enter your password" required>
-                        <button type="button" class="pw-toggle" id="togglePassword">
-                            <i class="far fa-eye"></i>
-                        </button>
+        </div>
+
+        <div class="login-card-wrap">
+            <div class="login-card">
+                <div class="card-header">
+                    <img src="assets/logo.png" alt="SGB Agro Logo" style="height: 54px; width: auto; object-fit: contain; margin-bottom: 0.5rem;">
+                    <div style="font-size: 1.25rem; font-weight: 800; color: #064e3b;">SGB Agro CRM</div>
+                    <div style="font-size: 0.78rem; color: #64748b; font-weight: 500; margin-top: 2px;">Enterprise Agricultural Management</div>
+                    <div style="width: 36px; height: 3px; background: #84cc16; border-radius: 99px; margin: 0.75rem auto;"></div>
+                    <h2>Welcome back</h2>
+                    <div style="display: inline-flex; align-items: center; gap: 6px; margin-top: 0.5rem; padding: 4px 12px; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 0.78rem; font-weight: 700;">
+                        <i class="fa-solid fa-shield-halved"></i> Secure access
                     </div>
                 </div>
-                <button type="submit" class="login-btn">Sign In to Dashboard</button>
-                <div id="message" style="margin-top: 1.5rem; text-align: center; color: #ef4444; font-size: 0.875rem; font-weight: 500;"></div>
-            </form>
+
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="identifier">
+                            <i class="fa-regular fa-envelope"></i>
+                            Email or Phone Number <span class="req">*</span>
+                        </label>
+                        <input type="text" id="identifier" placeholder="Enter your email or phone number" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">
+                            <i class="fa-solid fa-lock"></i>
+                            Security Password <span class="req">*</span>
+                        </label>
+                        <div class="input-wrapper">
+                            <input type="password" id="password" placeholder="Enter your password" required>
+                            <button type="button" class="pw-toggle" id="togglePassword" aria-label="Toggle password visibility">
+                                <i class="far fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-meta">
+                        <label class="remember-label">
+                            <input type="checkbox" id="rememberMe" checked>
+                            Remember me
+                        </label>
+                        <a href="#" class="forgot-link" onclick="event.preventDefault();">Forgot Password?</a>
+                    </div>
+
+                    <button type="submit" class="login-btn">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        Sign In to Dashboard
+                    </button>
+
+                    <div id="message"></div>
+                </form>
+
+                <div class="secure-footer">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <span>Secure &amp; Encrypted Access</span>
+                </div>
+            </div>
         </div>
     </div>
+
     <script src="js/config.js"></script>
     <script src="js/script.js"></script>
 </body>

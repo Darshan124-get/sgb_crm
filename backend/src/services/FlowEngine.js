@@ -424,7 +424,11 @@ class FlowEngine {
                         session.variables.is_call_support = true;
                         session.variables.call_support_requested = true;
                         session.variables.handoff_reason = 'Need a call (Customer interested)';
-                        await this.triggerHumanHandoff(session, 'Need a call: Customer wants to speak with customer care agent');
+                        await notificationService.sendToRole('admin', '📞 Need a Call', `Lead ${session.phone} wants to speak with a customer care agent.`, {
+                            type: 'call_needed',
+                            phone: String(session.phone || ''),
+                            lead_id: String(session.lead_id || '')
+                        }).catch(() => {});
                         await pool.query(
                             `INSERT INTO notifications (lead_id, type, title, message, recipient_phone, status, sent_at)
                              VALUES (?, 'call_needed', 'Need a Call', ?, ?, 'sent', NOW())`,

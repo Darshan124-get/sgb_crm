@@ -127,10 +127,11 @@ exports.convertLeadToOrder = async (req, res) => {
         await connection.beginTransaction();
 
         let { lead_id, customer_name, phone, address, city, state, village, district, pincode, delivery_type, total_amount, advance_amount, discount, items, sub_district, taluk } = req.body;
+        const parsedLeadId = lead_id && !isNaN(parseInt(lead_id, 10)) ? parseInt(lead_id, 10) : null;
         const finalTaluk = taluk || sub_district || '';
         const [resOrder] = await connection.query(
             "INSERT INTO orders (order_source, lead_id, customer_name, phone, address, village, district, pincode, city, state, delivery_type, total_amount, advance_amount, balance_amount, discount, order_status, created_by, taluk) VALUES ('lead', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
-            [lead_id, customer_name, phone, address || '', village || '', district || '', pincode || '', city || '', state || '', delivery_type || null, total_amount || 0, advance_amount || 0, ((total_amount || 0) - (discount || 0) - (advance_amount || 0)), discount || 0, req.user ? req.user.id : 1, finalTaluk]
+            [parsedLeadId, customer_name, phone, address || '', village || '', district || '', pincode || '', city || '', state || '', delivery_type || null, total_amount || 0, advance_amount || 0, ((total_amount || 0) - (discount || 0) - (advance_amount || 0)), discount || 0, req.user ? req.user.id : 1, finalTaluk]
         );
         const orderId = resOrder.insertId;
 
@@ -175,7 +176,9 @@ exports.convertLeadToOrder = async (req, res) => {
             }
         }
 
-        await connection.query("UPDATE leads SET status = 'converted' WHERE lead_id = ?", [lead_id]);
+        if (parsedLeadId) {
+            await connection.query("UPDATE leads SET status = 'converted' WHERE lead_id = ?", [parsedLeadId]);
+        }
         await connection.commit();
 
         // Send push notification to Admins and Super Admins about the new draft order

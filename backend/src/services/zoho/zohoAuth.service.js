@@ -14,6 +14,7 @@ class ZohoAuthService {
         // In-memory token cache
         this.cachedAccessToken = null;
         this.tokenExpiresAt = null;
+        this.userTokenCache = new Map();
     }
 
     /**
@@ -121,10 +122,51 @@ class ZohoAuthService {
     }
 
     /**
+     * Get access token for a specific CRM user if they connected their Zoho account,
+     * otherwise fall back to the organization default token.
+     */
+    async getAccessTokenForUser(crmUserId) {
+        if (!crmUserId) return this.getAccessToken();
+        const cached = this.userTokenCache.get(String(crmUserId));
+        if (cached && cached.expiresAt && Date.now() < cached.expiresAt) {
+            return cached.accessToken;
+        }
+        try {
+            const [rows] = await pool.query(
+                'SELECT zoho_refresh_token FROM zoho_user_mapping WHERE crm_user_id = ? LIMIT 1',
+                [crmUserId]
+            );
+            const userRefresh = rows[0]?.zoho_refresh_token;
+            if (!userRefresh) return this.getAccessToken();
+
+            const params = new URLSearchParams({
+                refresh_token: userRefresh,
+                client_id: this.clientId || process.env.ZOHO_CLIENT_ID,
+                client_secret: this.clientSecret || process.env.ZOHO_CLIENT_SECRET,
+                grant_type: 'refresh_token'
+            });
+            const response = await axios.post(`${this.accountsUrl}/oauth/v2/token`, params.toString(), {
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            });
+            if (response.data && response.data.access_token) {
+                const accessToken = response.data.access_token;
+                const expiresAt = Date.now() + ((response.data.expires_in || 3600) - 300) * 1000;
+                this.userTokenCache.set(String(crmUserId), { accessToken, expiresAt });
+                return accessToken;
+            }
+        } catch (err) {
+            console.warn(`Per-user Zoho token refresh failed for user ${crmUserId}:`, err.message);
+        }
+        return this.getAccessToken();
+    }
+
+    /**
      * Get authorized headers for Zoho Books API calls
      */
-    async getAuthHeaders() {
-        const token = await this.getAccessToken();
+    async getAuthHeaders(crmUserId = null) {
+        const token = crmUserId
+            ? await this.getAccessTokenForUser(crmUserId)
+            : await this.getAccessToken();
         const orgId = this.organizationId || process.env.ZOHO_ORGANIZATION_ID;
 
         return {

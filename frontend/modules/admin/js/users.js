@@ -112,14 +112,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             }
 
+            const zohoOptionsHtml = '<option value="">-- No Zoho Mapping (Default) --</option>' + 
+                allZohoUsersList.map(zu => `
+                    <option value="${zu.zoho_user_id}" data-name="${zu.name}" data-email="${zu.email || ''}">
+                        ${zu.name} (${zu.email || zu.role_name || 'Zoho User'})
+                    </option>
+                `).join('');
+
             const zohoSelect = document.getElementById('adminZohoUser');
             if (zohoSelect) {
-                zohoSelect.innerHTML = '<option value="">-- No Zoho Mapping (Default) --</option>' + 
-                    allZohoUsersList.map(zu => `
-                        <option value="${zu.zoho_user_id}" data-name="${zu.name}" data-email="${zu.email || ''}">
-                            ${zu.name} (${zu.email || zu.role_name || 'Zoho User'})
-                        </option>
-                    `).join('');
+                zohoSelect.innerHTML = zohoOptionsHtml;
+            }
+            const wizardZohoSelect = document.getElementById('wizardZohoUser');
+            if (wizardZohoSelect) {
+                wizardZohoSelect.innerHTML = zohoOptionsHtml;
             }
         } catch (e) {
             console.warn('Could not load Zoho users for mapping:', e.message);
@@ -598,6 +604,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('adminPassAsterisk').style.display = 'none';
             
             document.getElementById('adminRole').value = admin.role_id || '';
+            updateAdminZohoMappingVisibility();
             document.getElementById('adminDepartment').value = admin.department_id || '';
         } else {
             document.getElementById('adminModalTitle').textContent = 'Create Admin';
@@ -791,6 +798,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnWizardBack.addEventListener('click', handleWizardBack);
     wizardForm.addEventListener('submit', handleWizardSubmit);
 
+    function updateAdminZohoMappingVisibility() {
+        const group = document.getElementById('groupAdminZohoMapping');
+        const roleSelect = document.getElementById('adminRole');
+        if (!group || !roleSelect) return;
+        const selectedText = roleSelect.selectedIndex >= 0
+            ? roleSelect.options[roleSelect.selectedIndex].text.toLowerCase()
+            : '';
+        group.style.display = selectedText.includes('billing') ? 'block' : 'none';
+    }
+
+    document.getElementById('adminRole')?.addEventListener('change', updateAdminZohoMappingVisibility);
+
     document.getElementById('wizardRole').addEventListener('change', (e) => {
         const roleSelect = e.target;
         if(roleSelect.selectedIndex === -1) return;
@@ -798,6 +817,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const langGroup = document.getElementById('languageSelectionGroup');
         if (langGroup) {
             langGroup.style.display = text.includes('telecaller') ? 'block' : 'none';
+        }
+        const zohoGroup = document.getElementById('groupWizardZohoMapping');
+        if (zohoGroup) {
+            const isBilling = text.includes('billing');
+            zohoGroup.style.display = isBilling ? 'block' : 'none';
+            if (isBilling) ensureZohoUsersList();
         }
     });
 
@@ -1076,6 +1101,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('wizardDept').value = user.department_id || '';
             populateFilteredWizardRoles();
             document.getElementById('wizardRole').value = user.role_id || '';
+            const editRoleSelect = document.getElementById('wizardRole');
+            const editRoleText = (editRoleSelect && editRoleSelect.selectedIndex >= 0)
+                ? editRoleSelect.options[editRoleSelect.selectedIndex].text.toLowerCase()
+                : '';
+            const editZohoGroup = document.getElementById('groupWizardZohoMapping');
+            if (editZohoGroup) {
+                const isBilling = editRoleText.includes('billing');
+                editZohoGroup.style.display = isBilling ? 'block' : 'none';
+                if (isBilling) {
+                    ensureZohoUsersList().then(() => {
+                        const wz = document.getElementById('wizardZohoUser');
+                        const existingMap = allZohoMappingsMap[user.user_id];
+                        if (wz && existingMap) wz.value = existingMap.zoho_user_id || '';
+                    });
+                }
+            }
             
             const langGroup = document.getElementById('languageSelectionGroup');
             if (user.role_name && user.role_name.toLowerCase().includes('telecaller')) {
@@ -1517,6 +1558,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const data = await res.json();
             if (res.ok || data.success) {
+                const savedUserId = userId || data.user_id || data.id || (data.user && data.user.user_id);
+                const wizardZohoSelect = document.getElementById('wizardZohoUser');
+                const zohoGroup = document.getElementById('groupWizardZohoMapping');
+                if (savedUserId && wizardZohoSelect && zohoGroup && zohoGroup.style.display !== 'none' && wizardZohoSelect.value) {
+                    const selectedOpt = wizardZohoSelect.options[wizardZohoSelect.selectedIndex];
+                    const zName = selectedOpt ? selectedOpt.getAttribute('data-name') : '';
+                    const zEmail = selectedOpt ? selectedOpt.getAttribute('data-email') : '';
+                    await fetch(`${window.API_URL}/users/${savedUserId}/zoho-mapping`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${localStorage.getItem('token')}`
+                        },
+                        body: JSON.stringify({
+                            zoho_user_id: wizardZohoSelect.value,
+                            zoho_user_name: zName,
+                            zoho_user_email: zEmail
+                        })
+                    }).catch(() => {});
+                    allZohoMappingsMap[savedUserId] = {
+                        crm_user_id: savedUserId,
+                        zoho_user_id: wizardZohoSelect.value,
+                        zoho_user_name: zName,
+                        zoho_user_email: zEmail
+                    };
+                }
                 window.showAlert('Success', `User successfully ${userId ? 'updated' : 'created'}!`, 'success');
                 closeUserWizard();
                 fetchAllPbacUsers();

@@ -31,6 +31,9 @@ router.get('/me', authenticateToken, (req, res, next) => {
 router.get('/zoho-users', authenticateToken, isManagerOrAdmin, userController.getZohoUsers);
 router.get('/zoho-mappings', authenticateToken, isManagerOrAdmin, userController.getZohoUserMappings);
 router.post('/:id/zoho-mapping', authenticateToken, isAdmin, userController.saveZohoUserMapping);
+router.get('/zoho-connect-url', authenticateToken, userController.getZohoConnectUrl);
+router.get('/zoho-status', authenticateToken, userController.getZohoConnectStatus);
+router.get('/zoho-callback', userController.handleZohoConnectCallback);
 
 // User management allows managers to manage users (controller isolates them to their dept)
 router.get('/', authenticateToken, isManagerOrAdmin, userController.getAllUsers);

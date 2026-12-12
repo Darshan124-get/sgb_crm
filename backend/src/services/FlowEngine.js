@@ -413,6 +413,31 @@ class FlowEngine {
                 if (saveVar) {
                     session.variables[saveVar] = answerValue;
                 }
+
+                // Special rule: "Are you interested to speak with our customer care agent..."
+                const promptText = String(config.prompt || config.question || config.text || '').toLowerCase();
+                if (promptText.includes('interested to speak with our customer care agent')) {
+                    const ansLower = String(answerValue || '').trim().toLowerCase();
+                    if (ansLower === 'yes') {
+                        session.status = 'paused_for_human';
+                        session.variables._force_score = 'hot';
+                        session.variables.is_call_support = true;
+                        session.variables.call_support_requested = true;
+                        session.variables.handoff_reason = 'Need a call (Customer interested)';
+                        await this.triggerHumanHandoff(session, 'Need a call: Customer wants to speak with customer care agent');
+                        await pool.query(
+                            `INSERT INTO notifications (lead_id, type, title, message, recipient_phone, status, sent_at)
+                             VALUES (?, 'call_needed', 'Need a Call', ?, ?, 'sent', NOW())`,
+                            [
+                                session.lead_id || null,
+                                `Lead ${session.phone} replied YES to speak with a customer care agent.`,
+                                session.phone || ''
+                            ]
+                        ).catch(() => {});
+                    } else if (ansLower === 'no') {
+                        session.variables._force_score = 'cold';
+                    }
+                }
                 const isCallSupportOption = String(answerValue).toLowerCase().includes('call support') ||
                                             String(matchedOption.label || '').toLowerCase().includes('call support');
                 if (isCallSupportOption) {
@@ -1105,7 +1130,9 @@ class FlowEngine {
             const answeredCount = keys.length;
 
             let score = 'cold';
-            if (answeredCount >= 4) {
+            if (vars._force_score === 'hot' || vars._force_score === 'cold') {
+                score = vars._force_score;
+            } else if (answeredCount >= 4) {
                 score = 'hot';
             } else if (answeredCount >= 2) {
                 score = 'warm';

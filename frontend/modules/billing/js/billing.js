@@ -3,7 +3,78 @@ var BILLING_API_URL = window.BILLING_API_URL;
 var currentOrder = null;
 window.currentOrder = null;
 
+window.isZohoConnected = null;
+
+window.checkZohoConnectionStatus = async function () {
+    try {
+        const token = localStorage.getItem('token');
+        if (!token) return false;
+        const res = await fetch(`${API_URL}/users/zoho-status`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        window.isZohoConnected = Boolean(data && data.connected);
+        return window.isZohoConnected;
+    } catch (_) {
+        return false;
+    }
+};
+
+window.showZohoConnectPopup = function () {
+    if (document.getElementById('zohoConnectRequiredModal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'zohoConnectRequiredModal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+    modal.innerHTML = `
+        <div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:2rem;box-shadow:0 25px 50px rgba(0,0,0,0.25);text-align:center;">
+            <div style="width:56px;height:56px;border-radius:50%;background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;margin:0 auto 1rem;font-size:1.5rem;">
+                <i class="fa-solid fa-link"></i>
+            </div>
+            <h3 style="margin:0 0 0.5rem;font-size:1.25rem;font-weight:800;color:#0f172a;">Connect Your Zoho Books Account</h3>
+            <p style="margin:0 0 1.5rem;font-size:0.9rem;color:#475569;line-height:1.5;">
+                This is a one-time setup. Connect your Zoho Books account so all customers &amp; sales orders you create are recorded under your own name.
+            </p>
+            <div style="display:flex;gap:0.75rem;justify-content:center;">
+                <button type="button" onclick="document.getElementById('zohoConnectRequiredModal').remove()" style="padding:0.65rem 1.25rem;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-weight:700;cursor:pointer;">Later</button>
+                <button type="button" onclick="connectMyZohoAccount(); document.getElementById('zohoConnectRequiredModal').remove();" style="padding:0.65rem 1.5rem;border-radius:10px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(37,99,235,0.3);">
+                    <i class="fa-solid fa-plug"></i> Connect Zoho Now
+                </button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+};
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const connected = await window.checkZohoConnectionStatus();
+    if (!connected) {
+        window.showZohoConnectPopup();
+    }
+});
+
+window.connectMyZohoAccount = async function () {
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/users/zoho-connect-url`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (data.success && data.url) {
+            window.open(data.url, '_blank', 'width=600,height=700');
+        } else {
+            alert(data.message || 'Failed to get Zoho connect URL');
+        }
+    } catch (err) {
+        alert('Error connecting Zoho: ' + err.message);
+    }
+};
+
 window.openOrderBilling = async function (orderId) {
+    const connected = await window.checkZohoConnectionStatus();
+    if (!connected) {
+        window.showZohoConnectPopup();
+        return;
+    }
     const modal = document.getElementById('billingModal');
     const modalBody = document.getElementById('modalBody');
     modal.style.display = 'flex';

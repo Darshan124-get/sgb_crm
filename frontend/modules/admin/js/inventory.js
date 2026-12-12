@@ -222,9 +222,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div>
                             <span style="font-size:0.65rem; font-weight:700; color:#94a3b8; text-transform:uppercase;">${p.category_name || 'No Category'}</span>
                             <h3 style="font-size:1rem; font-weight:700; margin:0.25rem 0;">${p.name}</h3>
-                            <div style="display:flex; align-items:center; gap:6px; margin-top:-2px;">
+                            <div style="display:flex; align-items:center; gap:6px; margin-top:-2px; width:100%;">
                                 <p style="font-size:0.75rem; color:#64748b; margin:0;">#${p.sku || 'No SKU'}</p>
                                 ${p.zoho_item_id ? '<span style="font-size:0.65rem; background:#dcfce7; color:#166534; padding:1px 6px; border-radius:4px; font-weight:700;">Zoho Linked</span>' : '<span style="font-size:0.65rem; background:#fee2e2; color:#991b1b; padding:1px 6px; border-radius:4px; font-weight:700;">No Zoho</span>'}
+                                <span style="margin-left:auto; font-size:0.72rem; font-weight:700; color:${(p.current_stock ?? 0) > 0 ? '#0f172a' : '#dc2626'}; background:#f1f5f9; padding:2px 8px; border-radius:6px;">Stock: ${p.current_stock ?? 0}</span>
                             </div>
                         </div>
                         <span class="stock-badge ${stockStatus}">${stockLabel}</span>

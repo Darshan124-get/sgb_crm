@@ -849,4 +849,81 @@ exports.saveZohoUserMapping = async (req, res) => {
     }
 };
 
+/**
+ * Generate per-user Zoho OAuth URL so each Billing employee can connect their own Zoho account
+ */
+exports.getZohoConnectStatus = async (req, res) => {
+    try {
+        const crmUserId = req.user.id || req.user.user_id;
+        const [rows] = await db.query(
+            'SELECT zoho_refresh_token FROM zoho_user_mapping WHERE crm_user_id = ? LIMIT 1',
+            [crmUserId]
+        );
+        const connected = Boolean(rows[0]?.zoho_refresh_token);
+        res.json({ success: true, connected });
+    } catch (err) {
+        res.status(500).json({ success: false, connected: false, message: err.message });
+    }
+};
+
+exports.getZohoConnectUrl = async (req, res) => {
+    try {
+        const crmUserId = req.user.id || req.user.user_id;
+        const callbackUrl = `${req.protocol}://${req.get('host')}/api/users/zoho-callback`;
+        const scopes = [
+            'ZohoBooks.salesorders.ALL',
+            'ZohoBooks.invoices.ALL',
+            'ZohoBooks.customerpayments.ALL',
+            'ZohoBooks.contacts.ALL',
+            'ZohoBooks.settings.READ',
+            'ZohoBooks.reports.READ'
+        ].join(',');
+        const accountsUrl = process.env.ZOHO_ACCOUNTS_URL || 'https://accounts.zoho.in';
+        const clientId = process.env.ZOHO_CLIENT_ID || '';
+        const url = `${accountsUrl}/oauth/v2/auth?scope=${scopes}&client_id=${clientId}&response_type=code&access_type=offline&redirect_uri=${encodeURIComponent(callbackUrl)}&prompt=consent&state=${crmUserId}`;
+        res.json({ success: true, url });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+};
+
+/**
+ * Handle Zoho OAuth callback and save per-user refresh_token in zoho_user_mapping
+ */
+exports.handleZohoConnectCallback = async (req, res) => {
+    try {
+        const { code, state } = req.query;
+        const crmUserId = parseInt(state, 10);
+        if (!code || !crmUserId) {
+            return res.status(400).send('<h3>Invalid Zoho OAuth callback</h3>');
+        }
+        const callbackUrl = `${req.protocol}://${req.get('host')}/api/users/zoho-callback`;
+        const accountsUrl = process.env.ZOHO_ACCOUNTS_URL || 'https://accounts.zoho.in';
+        const params = new URLSearchParams({
+            code,
+            client_id: process.env.ZOHO_CLIENT_ID || '',
+            client_secret: process.env.ZOHO_CLIENT_SECRET || '',
+            redirect_uri: callbackUrl,
+            grant_type: 'authorization_code'
+        });
+        const tokenRes = await axios.post(`${accountsUrl}/oauth/v2/token`, params.toString(), {
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+        });
+        const refreshToken = tokenRes.data?.refresh_token;
+        if (!refreshToken) {
+            return res.status(400).send('<h3>No refresh token returned by Zoho. Please revoke &amp; retry.</h3>');
+        }
+
+        await db.query(`
+            INSERT INTO zoho_user_mapping (crm_user_id, zoho_user_id, zoho_refresh_token)
+            VALUES (?, '', ?)
+            ON DUPLICATE KEY UPDATE zoho_refresh_token = VALUES(zoho_refresh_token)
+        `, [crmUserId, refreshToken]);
+
+        res.send('<html><body style="font-family:sans-serif;text-align:center;padding:48px;"><h2 style="color:#059669;">&#10004; Zoho Books Account Connected!</h2><p>Your Zoho Books actions will now appear under your own name. You can close this tab.</p></body></html>');
+    } catch (err) {
+        res.status(500).send(`<h3>Zoho Connection Error: ${err.message}</h3>`);
+    }
+};
+
 

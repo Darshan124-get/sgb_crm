@@ -2540,14 +2540,7 @@ async function handleSendMedia() {
     };
 }
 
-// Warn before leaving if there are active uploads
-window.addEventListener('beforeunload', (e) => {
-    if (activeUploads.size > 0) {
-        const msg = 'You have media uploads in progress. If you leave this page, they will be cancelled.';
-        e.returnValue = msg;
-        return msg;
-    }
-});
+// Note: beforeunload prompt removed so completed/background uploads don't block navigation or reloads.
 
 async function deleteMessage(chatId) {
     if (!confirm('Are you sure you want to delete this message?')) return;

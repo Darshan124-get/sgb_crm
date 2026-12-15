@@ -306,10 +306,15 @@ window.formatZohoDisplayAddress = function (addr) {
     let pin = (addr.zip || addr.pincode || '').toString().trim();
 
     let allTokens = [];
+    const seen = new Set();
     rawList.forEach(item => {
         item.split(/[\r\n,]+/).map(t => t.trim()).filter(Boolean).forEach(tok => {
             if (pin && (tok === pin || tok.includes(pin))) return;
-            allTokens.push(tok);
+            const key = tok.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (key && !seen.has(key)) {
+                seen.add(key);
+                allTokens.push(tok);
+            }
         });
     });
 
@@ -944,8 +949,20 @@ function renderSalesOrderStep(data) {
     const creatorName = data.creator_name || data.sales_person_name || 'darshan';
     const deliveryMethod = data.delivery_type || data.dispatch_through || 'Post';
 
-    const bAddressStr = [data.address, data.street2, data.city, data.district, data.state, data.pincode].filter(Boolean).join(', ');
-    const sAddressStr = [data.shipping_address || data.address, data.shipping_city || data.city, data.shipping_state || data.state, data.shipping_pincode || data.pincode].filter(Boolean).join(', ');
+    const bAddressStr = window.formatZohoDisplayAddress({
+        address: data.address || data.village || '',
+        street2: data.street2 || data.taluk || '',
+        city: data.district || data.city || '',
+        state: data.state || '',
+        pincode: data.pincode || ''
+    });
+    const sAddressStr = window.formatZohoDisplayAddress({
+        address: data.shipping_address || data.address || data.village || '',
+        street2: data.street2 || data.taluk || '',
+        city: data.shipping_city || data.district || data.city || '',
+        state: data.shipping_state || data.state || '',
+        pincode: data.shipping_pincode || data.pincode || ''
+    });
 
     return `
         <div class="zoho-sales-order-wrapper" style="background: white; padding: 2.25rem 2.5rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); max-height: 80vh; overflow-y: auto; font-family: 'Inter', sans-serif;">
@@ -4965,7 +4982,7 @@ window.openPendingOrderDetails = async function (orderId) {
         const addressLines = [
             o.address,
             [villagePart, talukPart].filter(Boolean).join(', '),
-            [o.city || o.district, o.state].filter(Boolean).join(', '),
+            [o.district, o.state].filter(Boolean).join(', '),
             o.pincode ? ('PIN: ' + o.pincode) : ''
         ].filter(Boolean);
         const displayAddress = addressLines.length > 0 ? addressLines.join('<br>') : '<span style="color:#94a3b8; font-style:italic;">No detailed address provided</span>';
@@ -6714,3 +6731,154 @@ window.submitZohoInvoiceForm = async function (status = 'sent') {
         }
     }
 };
+
+// ─── TWO-WAY ZOHO SYNC POLLER (RATE-LIMIT SAFE) ────────────────────────────────
+window.zohoMissingSalesOrderIds = new Set();
+window.zohoMissingSalesOrders = [];
+
+window.runZohoTwoWaySyncCheck = async function (force = false) {
+    try {
+        const token = localStorage.getItem('token');
+        if (!token || !window.API_URL) return;
+        const res = await fetch(`${window.API_URL}/billing/zoho-sync-status${force ? '?force=true' : ''}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.success) return;
+
+        window.zohoMissingSalesOrderIds = new Set((data.missingSalesOrderIds || []).map(String));
+        window.zohoMissingSalesOrders = Array.isArray(data.missingSalesOrders) ? data.missingSalesOrders : [];
+
+        if (data.clearedContactsCount > 0 && typeof loadPendingOrders === 'function') {
+            loadPendingOrders();
+        }
+        if (window.zohoMissingSalesOrderIds.size > 0) {
+            let banner = document.getElementById('zoho-sync-warning-banner');
+            if (!banner) {
+                banner = document.createElement('div');
+                banner.id = 'zoho-sync-warning-banner';
+                banner.style.cssText = 'position:fixed;bottom:18px;right:18px;z-index:9999;background:#fff7ed;border:1.5px solid #f97316;color:#9a3412;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.12);font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px;cursor:pointer;';
+                document.body.appendChild(banner);
+            }
+            banner.onclick = (e) => {
+                if (e.target.tagName !== 'BUTTON') window.openZohoUnsyncedModal();
+            };
+            banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color:#ea580c;font-size:16px;"></i>
+                <span>${window.zohoMissingSalesOrderIds.size} Sales Order(s) deleted in Zoho Books. Click to Re-sync or Delete.</span>
+                <button onclick="event.stopPropagation();this.parentElement.remove()" style="border:none;background:transparent;color:#9a3412;cursor:pointer;font-weight:800;">✕</button>`;
+        } else {
+            const existing = document.getElementById('zoho-sync-warning-banner');
+            if (existing) existing.remove();
+        }
+    } catch (_) {}
+};
+
+window.openZohoUnsyncedModal = function () {
+    let modal = document.getElementById('zoho-unsynced-modal');
+    if (modal) modal.remove();
+
+    const list = window.zohoMissingSalesOrders || [];
+    modal = document.createElement('div');
+    modal.id = 'zoho-unsynced-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    const rowsHtml = list.length === 0
+        ? '<tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">All Sales Orders are synced with Zoho Books.</td></tr>'
+        : list.map(o => `
+            <tr data-order-id="${o.order_id}" style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:10px;"><input type="checkbox" class="zoho-unsynced-cb" value="${o.order_id}"></td>
+                <td style="padding:10px;font-weight:700;color:#0f172a;">#${o.order_id} ${o.sales_order_number ? `(${o.sales_order_number})` : ''}</td>
+                <td style="padding:10px;">${o.customer_name || '-'}</td>
+                <td style="padding:10px;">${o.phone || '-'}</td>
+                <td style="padding:10px;font-weight:600;">₹${Number(o.total_amount || 0).toFixed(0)}</td>
+                <td style="padding:10px;display:flex;gap:6px;">
+                    <button onclick="window.zohoSyncSingleOrder(${o.order_id})" style="background:#ea580c;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Re-sync</button>
+                    <button onclick="window.zohoDeleteSingleOrder(${o.order_id})" style="background:#dc2626;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Delete</button>
+                </td>
+            </tr>`).join('');
+
+    modal.innerHTML = `
+        <div style="background:#fff;border-radius:14px;width:100%;max-width:860px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <div style="padding:16px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#fff7ed;border-radius:14px 14px 0 0;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <i class="fa-solid fa-triangle-exclamation" style="color:#ea580c;font-size:18px;"></i>
+                    <h3 style="margin:0;font-size:16px;font-weight:800;color:#9a3412;">Unsynced Sales Orders (${list.length})</h3>
+                </div>
+                <button onclick="document.getElementById('zoho-unsynced-modal').remove()" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:#64748b;">✕</button>
+            </div>
+            <div style="padding:12px 20px;border-bottom:1px solid #e2e8f0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+                <label style="font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                    <input type="checkbox" id="zoho-unsynced-select-all" onchange="document.querySelectorAll('.zoho-unsynced-cb').forEach(cb => cb.checked = this.checked)"> Select All
+                </label>
+                <div style="display:flex;gap:8px;">
+                    <button onclick="window.zohoBulkAction('sync')" style="background:#ea580c;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;">Bulk Re-sync Selected</button>
+                    <button onclick="window.zohoBulkAction('delete')" style="background:#dc2626;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;">Bulk Delete Selected</button>
+                </div>
+            </div>
+            <div style="overflow-y:auto;flex:1;">
+                <table style="width:100%;border-collapse:collapse;font-size:13px;text-align:left;">
+                    <thead style="background:#f8fafc;position:sticky;top:0;">
+                        <tr style="border-bottom:1px solid #e2e8f0;color:#475569;">
+                            <th style="padding:10px;width:36px;"></th>
+                            <th style="padding:10px;">Order / SO #</th>
+                            <th style="padding:10px;">Customer</th>
+                            <th style="padding:10px;">Phone</th>
+                            <th style="padding:10px;">Amount</th>
+                            <th style="padding:10px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+};
+
+window.zohoSyncSingleOrder = async function (orderId) {
+    const token = localStorage.getItem('token');
+    const res = await fetch(`${window.API_URL}/billing/sales-orders/${orderId}/sync`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const data = await res.json();
+    alert(data.message || (res.ok ? 'Re-synced!' : 'Sync failed'));
+    await window.runZohoTwoWaySyncCheck(true);
+    window.openZohoUnsyncedModal();
+};
+
+window.zohoDeleteSingleOrder = async function (orderId) {
+    if (!confirm(`Delete Order #${orderId} from CRM?`)) return;
+    const token = localStorage.getItem('token');
+    const res = await fetch(`${window.API_URL}/billing/sales-orders/${orderId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const data = await res.json();
+    alert(data.message || (res.ok ? 'Deleted!' : 'Delete failed'));
+    await window.runZohoTwoWaySyncCheck(true);
+    window.openZohoUnsyncedModal();
+    if (typeof loadSalesOrdersList === 'function') loadSalesOrdersList();
+    if (typeof loadPendingOrders === 'function') loadPendingOrders();
+};
+
+window.zohoBulkAction = async function (action) {
+    const ids = Array.from(document.querySelectorAll('.zoho-unsynced-cb:checked')).map(cb => cb.value);
+    if (ids.length === 0) return alert('Please select at least one order.');
+    if (action === 'delete' && !confirm(`Delete ${ids.length} selected order(s) from CRM?`)) return;
+    const token = localStorage.getItem('token');
+    for (const id of ids) {
+        const url = action === 'sync' ? `${window.API_URL}/billing/sales-orders/${id}/sync` : `${window.API_URL}/billing/sales-orders/${id}`;
+        await fetch(url, { method: action === 'sync' ? 'POST' : 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+    }
+    alert(`Bulk ${action} completed for ${ids.length} order(s).`);
+    await window.runZohoTwoWaySyncCheck(true);
+    window.openZohoUnsyncedModal();
+    if (typeof loadSalesOrdersList === 'function') loadSalesOrdersList();
+    if (typeof loadPendingOrders === 'function') loadPendingOrders();
+};
+
+if (typeof window !== 'undefined') {
+    setTimeout(() => window.runZohoTwoWaySyncCheck(false), 2500);
+    setInterval(() => window.runZohoTwoWaySyncCheck(false), 15000);
+}

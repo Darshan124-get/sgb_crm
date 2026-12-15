@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/india_locations.dart';
+import '../../../../app/router/app_router.dart';
+import '../../../whatsapp/domain/models/whatsapp_model.dart';
 import '../../domain/models/lead_model.dart';
 
 class CrmOrderConversionWizard extends StatefulWidget {
@@ -73,7 +75,11 @@ class _DealerManager {
 
 class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   int _currentStep = 1;
-  String _leadPath = 'connected'; // 'connected', 'quick_order', 'not_connected', 'not_interested'
+  String _leadPath = 'connected'; // 'connected', 'quick_order', 'booked', 'not_connected', 'not_interested'
+  List<dynamic> _bookedOrders = [];
+  bool _isLoadingBookedOrders = false;
+  String? _bookedOrdersError;
+  bool _saveSuccess = false;
 
   // Step 1: Call Status
   late final TextEditingController _phoneController;
@@ -81,11 +87,8 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   final List<String> _callStatuses = [
     'Received',
     'Not Received',
-    'Switched Off',
-    'Busy',
-    'Not Reachable',
-    'Not Interested',
     'Booked',
+    'Not Interested',
     'WhatsApp',
   ];
 
@@ -367,10 +370,29 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   }
 
   void _handleCallStatusSelected(String status) {
+    if (status == 'WhatsApp') {
+      final navigator = Navigator.of(context);
+      final conv = WhatsAppConversation(
+        id: widget.lead.phone,
+        name: widget.lead.name.isNotEmpty
+            ? widget.lead.name
+            : widget.lead.phone,
+        phone: widget.lead.phone,
+        lastMessage: '',
+        time: '',
+        avatarBgColor: const Color(0xFFDCFCE7),
+        avatarTextColor: const Color(0xFF166534),
+      );
+      Navigator.of(context).pushNamed('/whatsapp-chat', arguments: conv);
+      return;
+    }
+
     setState(() {
       _selectedCallStatus = status;
-      if (status == 'Received' || status == 'Booked') {
-        _leadPath = status == 'Booked' ? 'quick_order' : 'connected';
+      if (status == 'Received') {
+        _leadPath = 'connected';
+      } else if (status == 'Booked') {
+        _leadPath = 'booked';
       } else if (status == 'Not Interested') {
         _leadPath = 'not_interested';
       } else {
@@ -378,10 +400,44 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
       }
     });
 
+    if (status == 'Booked' || status == 'Not Interested') {
+      if (status == 'Booked') _fetchBookedOrders();
+      Future.delayed(const Duration(milliseconds: 200), () {
+        if (mounted) _goToStep(3);
+      });
+      return;
+    }
+
     // Auto advance smoothly
     Future.delayed(const Duration(milliseconds: 250), () {
       if (mounted) _goToNextStep();
     });
+  }
+
+  Future<void> _fetchBookedOrders() async {
+    setState(() {
+      _isLoadingBookedOrders = true;
+      _bookedOrdersError = null;
+    });
+    try {
+      final phone = Uri.encodeComponent(widget.lead.phone);
+      final res = await ApiClient.get('/orders?lead_id=${widget.lead.id}&phone=$phone');
+      if (!mounted) return;
+      final raw = res.data;
+      final list = raw is List
+          ? raw
+          : (raw is Map && raw['orders'] is List ? raw['orders'] as List<dynamic> : <dynamic>[]);
+      setState(() {
+        _bookedOrders = list;
+        _isLoadingBookedOrders = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _bookedOrdersError = e.toString();
+        _isLoadingBookedOrders = false;
+      });
+    }
   }
 
   void _handleSalesStatusSelected(String status) {
@@ -543,6 +599,11 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   Future<void> _submitDecisionEngine() async {
     if (_leadPath == 'not_connected') {
       // Validate nc date
+    } else if (_leadPath == 'not_interested') {
+      if (_lostReason.trim().isEmpty) {
+        _showToast('Please select a lost reason');
+        return;
+      }
     } else {
       if (_selectedSalesStatus.isEmpty) {
         _showToast('Please select a Sales Status');
@@ -596,6 +657,10 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
           finalScore = 'warm';
           summaryNote += 'Attempt $currentCallCount ($_selectedCallStatus). Callback scheduled for: ${_ncDate.toIso8601String()}. Notes: ${_ncNotesController.text.trim()}';
         }
+      } else if (_leadPath == 'not_interested') {
+        finalStatus = 'lost';
+        finalScore = 'cold';
+        summaryNote += 'Reason: $_lostReason. Notes: ${_lostNotesController.text.trim()}';
       } else {
         summaryNote += 'Decision: $_selectedSalesStatus. ';
         if (_selectedSalesStatus.contains('Ordered')) {
@@ -771,8 +836,14 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
         }
       } else {
         if (mounted) {
-          Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
+          setState(() {
+            _isSubmitting = false;
+            _saveSuccess = true;
+          });
+          await Future.delayed(const Duration(milliseconds: 550));
+          if (mounted) {
+            Navigator.of(context).pop();
+            ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Interaction Saved Successfully!'),
               backgroundColor: Color(0xFF059669),
@@ -780,6 +851,7 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
             ),
           );
           widget.onUpdated?.call();
+          }
         }
       }
     } catch (e) {
@@ -975,35 +1047,395 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
         const SizedBox(height: 20),
 
         _buildFieldLabel('CALL STATUS *'),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 10,
+        const SizedBox(height: 12),
+        Column(
           children: _callStatuses.map((st) {
             final isSelected = _selectedCallStatus.toLowerCase() == st.toLowerCase();
-            return _buildPill(
-              label: st.toUpperCase(),
-              isSelected: isSelected,
-              onTap: () => _handleCallStatusSelected(st),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildCallStatusCard(
+                status: st,
+                isSelected: isSelected,
+                onTap: () => _handleCallStatusSelected(st),
+              ),
             );
           }).toList(),
         ),
+      ],
+    );
+  }
 
-        const SizedBox(height: 32),
-        Align(
-          alignment: Alignment.centerRight,
-          child: ElevatedButton.icon(
-            onPressed: _goToNextStep,
-            icon: const Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white),
-            label: const Text(
-              'Next',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Colors.white),
+  Widget _buildCallStatusCard({
+    required String status,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    IconData icon;
+    Color accent;
+    String subtitle;
+
+    switch (status) {
+      case 'Received':
+        icon = Icons.call_rounded;
+        accent = const Color(0xFF059669);
+        subtitle = 'Customer answered — proceed to details';
+        break;
+      case 'Not Received':
+        icon = Icons.phone_missed_rounded;
+        accent = const Color(0xFFD97706);
+        subtitle = 'No answer / Switched off / Busy / Unreachable';
+        break;
+      case 'Booked':
+        icon = Icons.check_circle_rounded;
+        accent = const Color(0xFF2563EB);
+        subtitle = 'Quick order — jump straight to order';
+        break;
+      case 'Not Interested':
+        icon = Icons.cancel_rounded;
+        accent = const Color(0xFFDC2626);
+        subtitle = 'Mark lead as not interested';
+        break;
+      case 'WhatsApp':
+        icon = Icons.chat_rounded;
+        accent = const Color(0xFF16A34A);
+        subtitle = 'Follow up via WhatsApp';
+        break;
+      default:
+        icon = Icons.circle_outlined;
+        accent = const Color(0xFF64748B);
+        subtitle = '';
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: isSelected ? accent.withOpacity(0.10) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected ? accent : const Color(0xFFE2E8F0),
+              width: isSelected ? 1.8 : 1.2,
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF059669),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            boxShadow: [
+              BoxShadow(
+                color: isSelected
+                    ? accent.withOpacity(0.10)
+                    : const Color(0xFF0F172A).withOpacity(0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: accent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      status.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        color: isSelected ? accent : const Color(0xFF0F172A),
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 15,
+                color: isSelected ? accent : const Color(0xFF94A3B8),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBookedOrdersOverview() {
+    if (_isLoadingBookedOrders) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: CircularProgressIndicator(color: Color(0xFF059669))),
+      );
+    }
+
+    if (_bookedOrdersError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          children: [
+            const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 40),
+            const SizedBox(height: 10),
+            Text(
+              'Failed to load orders: $_bookedOrdersError',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF475569), fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _fetchBookedOrders,
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_bookedOrders.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28),
+        child: Column(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(Icons.inventory_2_outlined, color: Color(0xFF64748B), size: 28),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No Orders Found',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'No existing orders found for ${widget.lead.name.isNotEmpty ? widget.lead.name : widget.lead.phone}.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              onPressed: () {
+                setState(() => _leadPath = 'quick_order');
+                _goToStep(4);
+              },
+              icon: const Icon(Icons.add_shopping_cart_rounded, size: 16, color: Colors.white),
+              label: const Text('Create New Order', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF059669),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Customer Orders & Delivery Status',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDBEAFE),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${_bookedOrders.length} Order${_bookedOrders.length > 1 ? 's' : ''}',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        ..._bookedOrders.map((o) => _buildBookedOrderCard(o as Map<String, dynamic>)),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => _goToStep(1),
+            icon: const Icon(Icons.arrow_back_rounded, size: 16),
+            label: const Text('Back', style: TextStyle(fontWeight: FontWeight.w700)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF475569),
+              side: const BorderSide(color: Color(0xFFCBD5E1)),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              elevation: 0,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBookedOrderCard(Map<String, dynamic> order) {
+    final orderId = order['order_id']?.toString() ?? '-';
+    final status = (order['order_status'] ?? 'draft').toString().toLowerCase();
+    final total = double.tryParse(order['total_amount']?.toString() ?? '0') ?? 0;
+    final advance = double.tryParse(order['advance_amount']?.toString() ?? '0') ?? 0;
+    final balance = double.tryParse(order['balance_amount']?.toString() ?? '0') ?? 0;
+    final items = (order['items'] is List) ? order['items'] as List : <dynamic>[];
+    final packedAt = order['packed_at'];
+    final shippedAt = order['shipped_at'] ?? order['shipped_date'];
+    final courier = order['courier_name']?.toString();
+    final trackingId = order['tracking_id']?.toString();
+    final shipmentStatus = order['shipment_status']?.toString().toLowerCase() ?? '';
+    final isDelivered = status == 'delivered' || shipmentStatus == 'delivered';
+    final isShipped = isDelivered || status == 'shipped' || shippedAt != null;
+    final isPacked = isShipped || status == 'packed' || packedAt != null;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Order #$orderId',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  status.toUpperCase().replaceAll('_', ' '),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF059669)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (items.isNotEmpty) ...[
+            ...items.map((it) {
+              final name = it['product_name'] ?? it['name'] ?? 'Product';
+              final qty = it['quantity'] ?? 1;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '• $name (x$qty)',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                ),
+              );
+            }),
+            const SizedBox(height: 8),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Total: ₹${total.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text('Adv: ₹${advance.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF059669))),
+                Text('Bal: ₹${balance.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'DELIVERY TIMELINE',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
+          ),
+          const SizedBox(height: 8),
+          _buildTimelineRow('Order Placed', true),
+          _buildTimelineRow('Packed', isPacked),
+          _buildTimelineRow(
+            isShipped && courier != null && courier.isNotEmpty
+                ? 'Shipped ($courier${trackingId != null && trackingId.isNotEmpty ? ' • $trackingId' : ''})'
+                : 'Shipped',
+            isShipped,
+          ),
+          _buildTimelineRow('Delivered', isDelivered, isLast: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimelineRow(String label, bool done, {bool isLast = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Icon(
+              done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              size: 16,
+              color: done ? const Color(0xFF059669) : const Color(0xFFCBD5E1),
+            ),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 14,
+                color: done ? const Color(0xFF059669) : const Color(0xFFE2E8F0),
+              ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: done ? FontWeight.w700 : FontWeight.w500,
+                color: done ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+              ),
             ),
           ),
         ),
@@ -1191,6 +1623,64 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   Widget _buildStep3Decision() {
     if (_leadPath == 'not_connected') {
       return _buildNotConnectedSubform();
+    }
+    if (_leadPath == 'booked') {
+      return _buildBookedOrdersOverview();
+    }
+    if (_leadPath == 'not_interested') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildLostReasonSubform(),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _goToStep(1),
+                icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                label: const Text('Back', style: TextStyle(fontWeight: FontWeight.w700)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF475569),
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: (_isSubmitting || _saveSuccess) ? null : _submitDecisionEngine,
+                icon: _isSubmitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: Icon(
+                          _saveSuccess ? Icons.check_circle_rounded : Icons.check_rounded,
+                          key: ValueKey(_saveSuccess),
+                          size: 17,
+                          color: Colors.white,
+                        ),
+                      ),
+                label: Text(
+                  _isSubmitting
+                      ? 'Saving...'
+                      : (_saveSuccess ? 'Saved!' : 'Save & Mark Lost'),
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _saveSuccess ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  elevation: 0,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
     }
 
     return Column(

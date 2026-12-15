@@ -180,7 +180,7 @@ class ZohoCustomerService {
                     customer_name = ?,
                     phone = ?,
                     address = ?,
-                    city = ?,
+                    district = ?,
                     state = ?,
                     pincode = ?,
                     shipping_name = ?,

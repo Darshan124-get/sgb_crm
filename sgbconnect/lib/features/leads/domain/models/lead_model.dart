@@ -75,13 +75,15 @@ class LeadModel {
       return LeadStatus.callback;
     } else if (s.contains('follow')) {
       return LeadStatus.followUp;
+    } else if (s.contains('lost') || s.contains('not_interested') || s.contains('not interested') || s.contains('drop') || s.contains('reject')) {
+      return LeadStatus.lost;
     } else if (s.contains('interest') || s.contains('hot')) {
       return LeadStatus.interested;
     } else if (s.contains('connect') || s.contains('contact')) {
       return LeadStatus.contacted; // Call Connected
     } else if (s.contains('convert') || s.contains('won') || s.contains('order')) {
       return LeadStatus.converted;
-    } else if (s.contains('lost') || s.contains('drop') || s.contains('not') || s.contains('reject')) {
+    } else if (s.contains('not')) {
       return LeadStatus.lost;
     }
     return LeadStatus.newLead;

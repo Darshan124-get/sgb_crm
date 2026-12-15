@@ -954,7 +954,7 @@ async function saveDecisionEngineState() {
 
         try {
             const token = localStorage.getItem('token');
-            await fetch(`/api/leads/${leadId}/de-state`, {
+            await fetch(`${window.API_URL}/leads/${leadId}/de-state`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({ decision_engine_state: state })
@@ -1254,7 +1254,6 @@ async function submitDecisionEngine() {
             formData.append('lead_id', leadId);
             formData.append('customer_name', customerName);
             formData.append('phone', phone);
-            formData.append('city', village || taluk || '');
             formData.append('village', village || '');
             formData.append('taluk', taluk || '');
             formData.append('sub_district', taluk || '');
@@ -1615,7 +1614,6 @@ async function submitManualLeadWizard() {
             formData.append('lead_id', leadId);
             formData.append('customer_name', name);
             formData.append('phone', phone);
-            formData.append('city', village || taluk || '');
             formData.append('village', village || '');
             formData.append('taluk', taluk || '');
             formData.append('sub_district', taluk || '');

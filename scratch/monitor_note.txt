@@ -1,0 +1,3 @@
+<!-- Standalone Developer Monitoring Cockpit -->
+<!-- This file can be moved anywhere (Desktop, laptop, external folder) and will connect to your CRM backend via the Server URL box at the top. -->
+<!-- Default points to http://localhost:5000, but you can enter your production domain (e.g. https://crm.sgb.com) and monitor live! -->

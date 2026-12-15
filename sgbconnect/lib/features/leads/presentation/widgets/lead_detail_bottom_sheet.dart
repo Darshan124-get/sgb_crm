@@ -324,9 +324,11 @@ class _LeadDetailBottomSheetState extends State<LeadDetailBottomSheet> {
   void _openChangeStatusDialog() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 16.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -655,7 +657,7 @@ class _LeadDetailBottomSheetState extends State<LeadDetailBottomSheet> {
                                 GestureDetector(
                                   onTap: _openChangeStatusDialog,
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
                                       color: _getStatusBgColor(_currentStatus),
                                       borderRadius: BorderRadius.circular(8),
@@ -663,14 +665,16 @@ class _LeadDetailBottomSheetState extends State<LeadDetailBottomSheet> {
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(
-                                          _getStatusLabel(_currentStatus),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: _getStatusTextColor(_currentStatus),
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
+                                        Flexible(
+                                          child: Text(
+                                            _getStatusLabel(_currentStatus),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: _getStatusTextColor(_currentStatus),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
                                         const SizedBox(width: 2),

@@ -35,6 +35,7 @@ router.get('/invoices/:id/zoho-pdf', authenticateToken, requireBilling, billingC
 router.get('/invoices/:id/zoho-html', authenticateToken, requireBilling, billingController.getZohoInvoiceHtml);
 
 // Order specifics
+router.get('/zoho-sync-status', authenticateToken, requireBilling, billingController.getZohoSyncStatus);
 router.get('/orders/:id', authenticateToken, requireBilling, billingController.getOrderForBilling);
 router.patch('/orders/:id', authenticateToken, requireBilling, billingController.updateOrderItems);
 router.post('/orders/:id/approve', authenticateToken, requireBilling, billingController.approveOrder);

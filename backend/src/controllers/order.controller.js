@@ -1,7 +1,7 @@
 const pool = require('../config/db');
 
 exports.getOrders = async (req, res) => {
-    const { status, source, search, date } = req.query;
+    const { status, source, search, date, lead_id, phone } = req.query;
     try {
         let query = `
             SELECT 
@@ -34,9 +34,24 @@ exports.getOrders = async (req, res) => {
         const userRole = (req.user && req.user.role) ? req.user.role.toLowerCase() : 'sales';
         const isManagerOrAdmin = req.user && (req.user.is_manager || userRole === 'admin' || userRole === 'super-admin');
 
-        if (!isManagerOrAdmin && req.user) {
+        if (!isManagerOrAdmin && req.user && !lead_id && !phone) {
             conditions.push("o.created_by = ?");
             params.push(req.user.id);
+        }
+
+        if (lead_id || phone) {
+            const cleanPhone = String(phone || '').replace(/\D/g, '');
+            const last10 = cleanPhone.length >= 10 ? cleanPhone.slice(-10) : cleanPhone;
+            if (lead_id && last10) {
+                conditions.push("(o.lead_id = ? OR o.phone LIKE ?)");
+                params.push(lead_id, `%${last10}%`);
+            } else if (lead_id) {
+                conditions.push("o.lead_id = ?");
+                params.push(lead_id);
+            } else if (last10) {
+                conditions.push("o.phone LIKE ?");
+                params.push(`%${last10}%`);
+            }
         }
 
         if (status) {
@@ -130,8 +145,8 @@ exports.convertLeadToOrder = async (req, res) => {
         const parsedLeadId = lead_id && !isNaN(parseInt(lead_id, 10)) ? parseInt(lead_id, 10) : null;
         const finalTaluk = taluk || sub_district || '';
         const [resOrder] = await connection.query(
-            "INSERT INTO orders (order_source, lead_id, customer_name, phone, address, village, district, pincode, city, state, delivery_type, total_amount, advance_amount, balance_amount, discount, order_status, created_by, taluk) VALUES ('lead', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
-            [parsedLeadId, customer_name, phone, address || '', village || '', district || '', pincode || '', city || '', state || '', delivery_type || null, total_amount || 0, advance_amount || 0, ((total_amount || 0) - (discount || 0) - (advance_amount || 0)), discount || 0, req.user ? req.user.id : 1, finalTaluk]
+            "INSERT INTO orders (order_source, lead_id, customer_name, phone, address, village, district, pincode, state, delivery_type, total_amount, advance_amount, balance_amount, discount, order_status, created_by, taluk) VALUES ('lead', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
+            [parsedLeadId, customer_name, phone, address || '', village || '', district || '', pincode || '', state || '', delivery_type || null, total_amount || 0, advance_amount || 0, ((total_amount || 0) - (discount || 0) - (advance_amount || 0)), discount || 0, req.user ? req.user.id : 1, finalTaluk]
         );
         const orderId = resOrder.insertId;
 
@@ -853,7 +868,7 @@ exports.bulkImportOrders = async (req, res) => {
                 const customerName = firmName || contactPerson || 'Agri Dealer';
                 const [orderRes] = await connection.query(
                     `INSERT INTO orders (
-                        order_source, dealer_id, customer_name, phone, address, city, state,
+                        order_source, dealer_id, customer_name, phone, address, district, state,
                         order_status, delivery_type, shipped_date, total_amount, advance_amount, balance_amount, created_by, created_at, updated_at
                     ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                     [

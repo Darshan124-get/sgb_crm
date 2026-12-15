@@ -908,6 +908,28 @@ const getOrderForBilling = async (req, res) => {
         `, [id]);
         if (!orders.length) return res.status(404).json({ message: 'Order not found' });
 
+        // Two-way sync check: verify zoho_contact_id still exists in Zoho Books
+        if (orders[0].zoho_contact_id && process.env.ZOHO_ORGANIZATION_ID) {
+            try {
+                const axios = require('axios');
+                const zohoAuth = require('../services/zoho/zohoAuth.service');
+                const headers = await zohoAuth.getAuthHeaders();
+                await axios.get(
+                    `${zohoAuth.apiDomain}/contacts/${orders[0].zoho_contact_id}?organization_id=${process.env.ZOHO_ORGANIZATION_ID}`,
+                    { headers, timeout: 5000 }
+                );
+            } catch (zErr) {
+                const status = zErr.response?.status;
+                const msg = (zErr.response?.data?.message || '').toLowerCase();
+                if (status === 404 || msg.includes('does not exist') || msg.includes('not found') || msg.includes('invalid')) {
+                    console.warn(`[TWO-WAY SYNC] Zoho Contact ${orders[0].zoho_contact_id} was deleted in Zoho Books. Clearing from CRM...`);
+                    await pool.query('UPDATE orders SET zoho_contact_id = NULL WHERE zoho_contact_id = ?', [orders[0].zoho_contact_id]);
+                    orders[0].zoho_contact_id = null;
+                    orders[0].zoho_contact_deleted = true;
+                }
+            }
+        }
+
         const [items] = await pool.query(`
             SELECT oi.*, p.name as product_name, p.sku, p.hsn_code, i.current_stock, i.reserved_stock
             FROM order_items oi
@@ -1953,6 +1975,18 @@ const retrySyncSalesOrder = async (req, res) => {
     }
 };
 
+const getZohoSyncStatus = async (req, res) => {
+    try {
+        const zohoSyncService = require('../services/zoho/zohoSync.service');
+        const force = req.query.force === 'true' || req.query.force === '1';
+        const result = await zohoSyncService.reconcileAll({ force });
+        res.json({ success: true, ...result });
+    } catch (err) {
+        console.error('Error in getZohoSyncStatus:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+};
+
 module.exports = {
     retrySyncSalesOrder,
     prepareInvoiceFromSalesOrder,
@@ -1997,6 +2031,7 @@ module.exports = {
     cancelSalesOrderItems,
     updateSalesOrder,
     deleteSalesOrder,
+    getZohoSyncStatus,
     getProductsForSalesOrder,
     searchSalesOrderCustomers,
     getGstTaxesConfig,

@@ -69,6 +69,14 @@ function sanitizeZohoAddress(addr) {
     let line1 = uniqueTokens[0] || rawAddr || 'Main Road';
     let line2 = uniqueTokens.slice(1).join(', ');
 
+    if (line1.length > 95) {
+        const splitIdx = line1.lastIndexOf(' ', 95);
+        const cut = splitIdx > 40 ? splitIdx : 95;
+        const overflow = line1.slice(cut).trim();
+        line1 = line1.slice(0, cut).trim();
+        line2 = [overflow, line2].filter(Boolean).join(', ');
+    }
+
     return {
         attention,
         address: line1.substring(0, 95),
@@ -299,29 +307,12 @@ class ZohoSalesOrderService {
                 ];
             }
 
-            // Cleanly format and sanitize billing and shipping addresses to prevent duplicate address strings in Zoho Books
-            if (soData.billing_address && Object.keys(soData.billing_address).length > 0) {
-                zohoPayload.billing_address = sanitizeZohoAddress(soData.billing_address);
-            } else if (order.address) {
-                zohoPayload.billing_address = sanitizeZohoAddress({
-                    attention: order.customer_name || 'Customer',
-                    address: order.address,
-                    street2: order.village || '',
-                    city: order.district || order.city || '',
-                    state: order.state || 'Karnataka',
-                    zip: order.pincode || '',
-                    country: 'India',
-                    phone: order.phone || ''
-                });
-            }
-
-            if (soData.shipping_address && Object.keys(soData.shipping_address).length > 0) {
-                zohoPayload.shipping_address = sanitizeZohoAddress(soData.shipping_address);
-            } else if (zohoPayload.billing_address) {
-                zohoPayload.shipping_address = zohoPayload.billing_address;
-            }
+            // Zoho Contact already stores the customer's billing & shipping addresses;
+            // omitting them here lets Zoho Books use the Contact's saved address directly
+            // and avoids Zoho's 100-character inline billing_address validation error.
 
             console.log(`[ZOHO SO] Posting Sales Order ${salesOrderNumber} for Order #${orderId}...`);
+            console.log(`[ZOHO SO] billing_address payload:`, JSON.stringify(zohoPayload.billing_address));
 
             let zohoSalesOrder = null;
             let zohoSyncError = null;
@@ -369,8 +360,50 @@ class ZohoSalesOrderService {
                     const errMsg = apiErr.response?.data?.message || apiErr.message;
                     console.warn(`[ZOHO SO] First attempt failed (${finalSalesOrderNumber}): ${errMsg}`);
 
-                    // 2. If number already exists, automatically fallback to Zoho's native auto-sequencing
-                    if (errMsg.toLowerCase().includes('already exists') || errMsg.toLowerCase().includes('duplicate')) {
+                    // 2. If billing_address > 100 chars, update the Zoho Contact's address (<= 95 chars) and retry
+                    if (errMsg.toLowerCase().includes('billing_address') && errMsg.includes('100')) {
+                        console.log(`[ZOHO SO] Updating Zoho Contact ${zohoPayload.customer_id} address (<= 95 chars) and retrying ${finalSalesOrderNumber}...`);
+                        try {
+                            if (zohoPayload.billing_address && zohoPayload.customer_id) {
+                                await axios.put(
+                                    `${zohoAuth.apiDomain}/contacts/${zohoPayload.customer_id}?organization_id=${orgId}`,
+                                    {
+                                        billing_address: zohoPayload.billing_address,
+                                        shipping_address: zohoPayload.shipping_address || zohoPayload.billing_address
+                                    },
+                                    { headers }
+                                );
+                            }
+                            const retryPayload = { ...zohoPayload };
+                            delete retryPayload.billing_address;
+                            delete retryPayload.shipping_address;
+
+                            const retryRes = await axios.post(
+                                `${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}&ignore_auto_number_generation=true`,
+                                retryPayload,
+                                { headers }
+                            );
+                            if (retryRes.data && retryRes.data.code === 0 && retryRes.data.salesorder) {
+                                zohoSalesOrder = retryRes.data.salesorder;
+                                finalSalesOrderNumber = zohoSalesOrder.salesorder_number || finalSalesOrderNumber;
+                                console.log(`[ZOHO SO] Retry succeeded! ID: ${zohoSalesOrder.salesorder_id}, Number: ${finalSalesOrderNumber}`);
+                            }
+                        } catch (retryAddrErr) {
+                            console.warn(`[ZOHO SO] Contact-update + SO retry failed: ${retryAddrErr.response?.data?.message || retryAddrErr.message}`);
+                        }
+                    }
+
+                    // 2b. If the Zoho Contact was deleted in Zoho Books, clear zoho_contact_id in CRM DB
+                    if (errMsg.toLowerCase().includes('contact') && (errMsg.toLowerCase().includes('not exist') || errMsg.toLowerCase().includes('not found') || errMsg.toLowerCase().includes('invalid'))) {
+                        console.warn(`[ZOHO SO] Zoho Contact ${zohoPayload.customer_id} no longer exists in Zoho Books. Clearing zoho_contact_id for Order #${orderId}...`);
+                        await pool.query('UPDATE orders SET zoho_contact_id = NULL WHERE order_id = ?', [orderId]);
+                        const deletedErr = new Error('Zoho Customer was deleted in Zoho Books. Please re-create the customer in Step 1.');
+                        deletedErr.statusCode = 400;
+                        throw deletedErr;
+                    }
+
+                    // 3. If number already exists, automatically fallback to Zoho's native auto-sequencing
+                    if (!zohoSalesOrder && (errMsg.toLowerCase().includes('already exists') || errMsg.toLowerCase().includes('duplicate'))) {
                         console.log(`[ZOHO SO] "${finalSalesOrderNumber}" already exists in Zoho. Re-trying with Zoho native auto-sequence...`);
                         try {
                             const retryPayload = { ...zohoPayload };
@@ -398,6 +431,12 @@ class ZohoSalesOrderService {
                         zohoSyncError = errMsg;
                     }
                 }
+            }
+
+            if (orgId && !soData.is_draft_only && zohoSyncError && !zohoSalesOrder) {
+                const err = new Error(`Zoho Sales Order Error: ${zohoSyncError}`);
+                err.statusCode = 400;
+                throw err;
             }
 
             // Calculate total in CRM
@@ -675,6 +714,12 @@ class ZohoSalesOrderService {
                         zohoSyncError = errMsg;
                     }
                 }
+            }
+
+            if (orgId && !soData.is_draft_only && zohoSyncError && !zohoSalesOrder) {
+                const err = new Error(`Zoho Sales Order Error: ${zohoSyncError}`);
+                err.statusCode = 400;
+                throw err;
             }
 
             const initialStatus = soData.is_draft_only ? 'draft' : 'approved';
@@ -1158,6 +1203,10 @@ class ZohoSalesOrderService {
                 ]);
 
                 if (order.order_source === 'direct' || !order.lead_id) {
+                    await connection.query('DELETE FROM invoice_logs WHERE order_id = ?', [crmOrderId]).catch(() => {});
+                    await connection.query('DELETE FROM order_payments WHERE order_id = ?', [crmOrderId]).catch(() => {});
+                    await connection.query('DELETE FROM payments WHERE order_id = ?', [crmOrderId]).catch(() => {});
+                    await connection.query('DELETE FROM shipments WHERE order_id = ?', [crmOrderId]).catch(() => {});
                     await connection.query('DELETE FROM orders WHERE order_id = ?', [crmOrderId]);
                 } else {
                     await connection.query(`
@@ -1177,7 +1226,7 @@ class ZohoSalesOrderService {
 
             return {
                 success: true,
-                message: `Sales Order ${soNumber} permanently deleted from CRM Database & Zoho Books! ${zohoDeleteMsg ? `(Zoho: ${zohoDeleteMsg})` : ''}`
+                message: `Sales Order ${soNumber} permanently deleted from CRM & Zoho Books! ${zohoDeleteMsg ? `(Zoho: ${zohoDeleteMsg})` : ''}`
             };
         } catch (err) {
             await connection.rollback();

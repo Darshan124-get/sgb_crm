@@ -6894,3 +6894,253 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         }).catch(() => {});
     } catch (e) {}
 };
+
+// ─── Collapsible / Mini Sidebar (Icons Only) ───────────────────────
+(function initSidebarCollapse() {
+    if (!document.getElementById('sidebarCollapseStyles')) {
+        const style = document.createElement('style');
+        style.id = 'sidebarCollapseStyles';
+        style.textContent = `
+            .sidebar { transition: width 0.2s ease, min-width 0.2s ease; }
+            .main-content, .main-wrapper, main { transition: margin-left 0.2s ease, width 0.2s ease; }
+            #sidebarCollapseBtn {
+                position: fixed;
+                top: 20px;
+                left: 236px;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                border: 1px solid #cbd5e1;
+                background: #ffffff;
+                color: #0f172a;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.78rem;
+                z-index: 99999;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+                transition: left 0.2s ease, background 0.2s ease, color 0.2s ease;
+            }
+            #sidebarCollapseBtn:hover { background: #10b981; color: #fff; border-color: #10b981; }
+            body.sidebar-collapsed .sidebar {
+                overflow: visible !important;
+                width: 85px !important;
+                min-width: 85px !important;
+                padding: 1rem 0.5rem !important;
+            }
+            body.sidebar-collapsed .nav-menu {
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+            }
+            body.sidebar-collapsed .main-content,
+            body.sidebar-collapsed .main-wrapper,
+            body.sidebar-collapsed main {
+                margin-left: 0 !important;
+                flex: 1 !important;
+                width: auto !important;
+            }
+            body.sidebar-collapsed .sidebar-logo {
+                justify-content: center !important;
+                padding: 0.25rem 0 1rem !important;
+            }
+            body.sidebar-collapsed .sidebar-logo > div,
+            body.sidebar-collapsed .sidebar-logo span,
+            body.sidebar-collapsed .sidebar > div:not(.sidebar-logo):not(.sidebar-footer),
+            body.sidebar-collapsed .nav-section-title,
+            body.sidebar-collapsed .nav-section-label,
+            body.sidebar-collapsed .sidebar-section-title,
+            body.sidebar-collapsed .menu-header,
+            body.sidebar-collapsed .nav-link span,
+            body.sidebar-collapsed .dropdown-arrow,
+            body.sidebar-collapsed .nav-item.dropdown > :not(.nav-link),
+            body.sidebar-collapsed .sidebar [class*="dealer"],
+            body.sidebar-collapsed [id*="dealerMode"],
+            body.sidebar-collapsed .sidebar-footer span {
+                display: none !important;
+            }
+            @keyframes flyoutSlideIn {
+                from { opacity: 0; transform: translateX(-8px); }
+                to { opacity: 1; transform: translateX(0); }
+            }
+            #collapsedSubmenuFlyout {
+                position: fixed;
+                left: 85px;
+                min-width: 220px;
+                background: #0f172a;
+                border: 1px solid rgba(255,255,255,0.12);
+                border-radius: 0 12px 12px 0;
+                box-shadow: 8px 12px 30px rgba(0,0,0,0.32);
+                padding: 0.65rem 0.5rem;
+                z-index: 99999;
+                display: none;
+                animation: flyoutSlideIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            #collapsedSubmenuFlyout a {
+                display: flex;
+                align-items: center;
+                gap: 0.55rem;
+                padding: 0.55rem 0.85rem;
+                color: #e2e8f0;
+                font-size: 0.85rem;
+                font-weight: 500;
+                text-decoration: none;
+                white-space: nowrap;
+                border-radius: 8px;
+                transition: background 0.15s ease, color 0.15s ease;
+            }
+            #collapsedSubmenuFlyout a:hover {
+                background: rgba(16,185,129,0.2);
+                color: #fff;
+            }
+            body.sidebar-collapsed .nav-link,
+            body.sidebar-collapsed .sidebar-footer a,
+            body.sidebar-collapsed .sidebar-footer button {
+                justify-content: center !important;
+                padding: 0.8rem !important;
+                gap: 0 !important;
+            }
+            body.sidebar-collapsed .nav-link i,
+            body.sidebar-collapsed .sidebar-footer i {
+                font-size: 1.25rem !important;
+                margin: 0 !important;
+            }
+            body.sidebar-collapsed #sidebarCollapseBtn {
+                left: 71px;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // Apply collapsed class immediately to prevent flash/lag on page navigation
+    if (localStorage.getItem('sidebarCollapsed') === 'true' && document.body) {
+        document.body.classList.add('sidebar-collapsed');
+    }
+
+    function setup() {
+        const sidebar = document.querySelector('.sidebar');
+        if (!sidebar || document.getElementById('sidebarCollapseBtn')) return;
+
+        const btn = document.createElement('button');
+        btn.id = 'sidebarCollapseBtn';
+        btn.type = 'button';
+        btn.title = 'Minimize / Maximize Sidebar';
+        btn.innerHTML = '<i class="fas fa-angles-left"></i>';
+
+        const applyState = (collapsed) => {
+            document.body.classList.toggle('sidebar-collapsed', collapsed);
+            btn.innerHTML = collapsed
+                ? '<i class="fas fa-angles-right"></i>'
+                : '<i class="fas fa-angles-left"></i>';
+            setTimeout(() => {
+                const r = sidebar.getBoundingClientRect();
+                if (r.right > 0) btn.style.left = `${r.right - 14}px`;
+            }, 220);
+            const rNow = sidebar.getBoundingClientRect();
+            if (rNow.right > 0) btn.style.left = `${rNow.right - 14}px`;
+            sidebar.querySelectorAll('.nav-link').forEach(link => {
+                const label = link.querySelector('span')?.textContent?.trim();
+                if (label) {
+                    if (collapsed) link.setAttribute('title', label);
+                    else link.removeAttribute('title');
+                }
+            });
+        };
+
+        btn.addEventListener('click', () => {
+            const next = !document.body.classList.contains('sidebar-collapsed');
+            localStorage.setItem('sidebarCollapsed', String(next));
+            applyState(next);
+        });
+
+        document.body.appendChild(btn);
+        applyState(localStorage.getItem('sidebarCollapsed') === 'true');
+
+        // Dedicated floating submenu flyout on document.body when collapsed
+        let flyout = document.getElementById('collapsedSubmenuFlyout');
+        if (!flyout) {
+            flyout = document.createElement('div');
+            flyout.id = 'collapsedSubmenuFlyout';
+            document.body.appendChild(flyout);
+        }
+
+        sidebar.addEventListener('click', (e) => {
+            if (!document.body.classList.contains('sidebar-collapsed')) {
+                flyout.style.display = 'none';
+                return;
+            }
+            const parent = e.target.closest('.nav-item.dropdown');
+            if (!parent) return;
+            const toggle = parent.querySelector('a, button');
+            if (!toggle || !toggle.contains(e.target)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const links = Array.from(parent.querySelectorAll('a')).filter(a => a !== toggle);
+            if (links.length === 0) return;
+
+            const isSame = flyout.dataset.sourceId === (toggle.textContent || '') && flyout.style.display === 'block';
+            if (isSame) {
+                flyout.style.display = 'none';
+                return;
+            }
+
+            flyout.dataset.sourceId = toggle.textContent || '';
+            flyout.innerHTML = links.map(a => `<a href="${a.getAttribute('href') || '#'}">${a.innerHTML}</a>`).join('');
+            const rect = toggle.getBoundingClientRect();
+            flyout.style.top = `${rect.top}px`;
+            flyout.style.display = 'block';
+        }, true);
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#collapsedSubmenuFlyout') && !e.target.closest('.nav-item.dropdown')) {
+                flyout.style.display = 'none';
+            }
+        });
+    }
+
+    let tries = 0;
+    const timer = setInterval(() => {
+        tries++;
+        setup();
+        if (document.getElementById('sidebarCollapseBtn') || tries > 30) {
+            clearInterval(timer);
+        }
+    }, 100);
+})();
+
+// ─── Logout Confirmation Modal ─────────────────────────────────────
+(function initLogoutConfirmation() {
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('.sidebar-footer a, .sidebar-footer button, [onclick*="logout"]');
+        if (!trigger || trigger.dataset.logoutConfirmed === '1') return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (document.getElementById('logoutConfirmModal')) return;
+        const modal = document.createElement('div');
+        modal.id = 'logoutConfirmModal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);backdrop-filter:blur(3px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+        modal.innerHTML = `
+            <div style="background:#fff;border-radius:14px;max-width:380px;width:100%;padding:1.75rem;box-shadow:0 20px 45px rgba(0,0,0,0.22);text-align:center;">
+                <div style="width:48px;height:48px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;margin:0 auto 0.9rem;font-size:1.25rem;">
+                    <i class="fas fa-right-from-bracket"></i>
+                </div>
+                <h3 style="margin:0 0 0.4rem;font-size:1.15rem;font-weight:800;color:#0f172a;">Confirm Logout</h3>
+                <p style="margin:0 0 1.35rem;font-size:0.88rem;color:#475569;">Are you sure you want to log out of SGB Agro CRM?</p>
+                <div style="display:flex;gap:0.75rem;justify-content:center;">
+                    <button type="button" id="cancelLogoutBtn" style="padding:0.55rem 1.25rem;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-weight:700;cursor:pointer;">Cancel</button>
+                    <button type="button" id="confirmLogoutBtn" style="padding:0.55rem 1.35rem;border-radius:8px;border:none;background:#dc2626;color:#fff;font-weight:700;cursor:pointer;">Yes, Logout</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector('#cancelLogoutBtn').addEventListener('click', () => modal.remove());
+        modal.querySelector('#confirmLogoutBtn').addEventListener('click', () => {
+            modal.remove();
+            trigger.dataset.logoutConfirmed = '1';
+            trigger.click();
+        });
+    }, true);
+})();

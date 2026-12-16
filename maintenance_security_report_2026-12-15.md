@@ -53,5 +53,5 @@ A comprehensive security audit and dependency maintenance cycle was completed on
 
 ---
 
-**Prepared By:** Engineering & Security Maintenance Team  
+**Prepared By:** Darshan   
 **Date:** December 15, 2026

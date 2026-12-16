@@ -34,7 +34,7 @@ const telemetryMiddleware = require('./middleware/monitor.middleware');
 
 const helmet = require('helmet');
 const compression = require('compression');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 
 const app = express();
 app.set('trust proxy', 1); // Trust first proxy (Fixes express-rate-limit X-Forwarded-For error)

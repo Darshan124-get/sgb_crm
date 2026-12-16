@@ -563,7 +563,7 @@ exports.getDealerOrders = async (req, res) => {
                 o.customer_name,
                 o.phone,
                 o.address,
-                o.city,
+                o.district as city,
                 o.state,
                 o.district,
                 o.pincode,

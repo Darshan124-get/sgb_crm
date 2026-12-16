@@ -257,7 +257,7 @@ exports.getCases = async (req, res) => {
                    u.name as assigned_name, 
                    o.total_amount, o.order_status, 
                    COALESCE(c.address, o.address) as address, 
-                   COALESCE(c.city, o.city) as city, 
+                   COALESCE(c.city, o.district) as city, 
                    COALESCE(c.district, o.district) as district,
                    COALESCE(c.state, o.state) as state, 
                    COALESCE(c.pincode, o.pincode) as pincode,
@@ -300,7 +300,7 @@ exports.getCaseDetails = async (req, res) => {
                    u.name as assigned_name, u.email as assigned_email, u.phone as assigned_phone,
                    o.total_amount, o.order_status, o.created_at as order_created_at,
                    COALESCE(c.address, o.address) as address, 
-                   COALESCE(c.city, o.city) as city, 
+                   COALESCE(c.city, o.district) as city, 
                    COALESCE(c.state, o.state) as state, 
                    COALESCE(c.district, o.district) as district, 
                    COALESCE(c.pincode, o.pincode) as pincode, 
@@ -498,7 +498,7 @@ exports.updateCaseDetails = async (req, res) => {
         const [updatedCases] = await db.query(`
             SELECT c.*, u.name as assigned_name,
                    COALESCE(c.address, o.address) as address,
-                   COALESCE(c.city, o.city) as city,
+                   COALESCE(c.city, o.district) as city,
                    COALESCE(c.district, o.district) as district,
                    COALESCE(c.state, o.state) as state,
                    COALESCE(c.pincode, o.pincode) as pincode
@@ -988,7 +988,7 @@ exports.getFollowupDetails = async (req, res) => {
             SELECT f.*, c.case_number, c.customer_name, c.customer_phone, c.product_summary, c.delivery_date,
                    c.installation_status, c.completed_at as support_completed_at,
                    u.name as assigned_name,
-                   o.total_amount, o.address, o.city, o.state, o.pincode
+                   o.total_amount, o.address, o.district as city, o.state, o.pincode
             FROM customer_support_followups f
             JOIN customer_support_cases c ON f.case_id = c.case_id
             LEFT JOIN users u ON f.assigned_to = u.user_id
@@ -1284,7 +1284,7 @@ exports.lookupCustomer = async (req, res) => {
         // 1. Search in orders (including village/sub_district/district where available)
         const [rawOrders] = await db.query(`
             SELECT o.order_id, o.customer_name, o.phone, o.total_amount, o.order_status, o.created_at,
-                   o.address, o.village, o.taluk as sub_district, o.district, o.city, o.state, o.pincode,
+                   o.address, o.village, o.taluk as sub_district, o.district, o.state, o.pincode,
                    o.purchase_source, o.order_source, o.dealer_id,
                    (SELECT GROUP_CONCAT(CONCAT(p.name, ' (x', oi.quantity, ')') SEPARATOR ', ')
                     FROM order_items oi

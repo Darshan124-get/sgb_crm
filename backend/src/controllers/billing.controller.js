@@ -1605,7 +1605,7 @@ const getInvoiceById = async (req, res) => {
                    COALESCE(i.billing_address, o.address) as address,
                    COALESCE(i.billing_village, o.village) as village,
                    COALESCE(i.billing_district, o.district) as district,
-                   o.city, o.state, o.pincode,
+                   o.district as city, o.state, o.pincode,
                    o.shipping_name, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode,
                    o.created_at as order_date,
                    COALESCE((SELECT SUM(amount) FROM payments p WHERE p.order_id = o.order_id AND p.payment_status = 'verified'), 0) + o.advance_amount as advance_paid

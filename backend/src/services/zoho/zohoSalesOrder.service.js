@@ -219,7 +219,7 @@ class ZohoSalesOrderService {
             const order = orders[0];
 
             const existingZohoSoId = order.zoho_salesorder_id || soData.zoho_salesorder_id || null;
-        const customerId = soData.customer_id || order.zoho_contact_id;
+        const customerId = soData.customer_id || soData.zoho_contact_id || order.zoho_contact_id;
             if (!customerId) {
                 throw new Error('Customer is not yet registered in Zoho Books. Please complete Step 1 first.');
             }
@@ -379,7 +379,7 @@ class ZohoSalesOrderService {
                             delete retryPayload.shipping_address;
 
                             const retryRes = await axios.post(
-                                `${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}&ignore_auto_number_generation=true`,
+                                `${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}`,
                                 retryPayload,
                                 { headers }
                             );
@@ -410,7 +410,7 @@ class ZohoSalesOrderService {
                             delete retryPayload.salesorder_number; // Let Zoho assign the next available unique series number
 
                             const retryRes = await axios.post(
-                                `${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}&ignore_auto_number_generation=true`,
+                                `${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}`,
                                 retryPayload,
                                 { headers }
                             );

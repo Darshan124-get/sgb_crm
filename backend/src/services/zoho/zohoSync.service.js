@@ -39,32 +39,11 @@ class ZohoSyncService {
         try {
             const headers = await zohoAuth.getAuthHeaders();
 
-            const [contactsRes, soRes] = await Promise.all([
-                axios.get(`${zohoAuth.apiDomain}/contacts?organization_id=${orgId}&per_page=200`, { headers, timeout: 10000 }),
-                axios.get(`${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}&per_page=200`, { headers, timeout: 10000 })
-            ]);
-
-            const zohoContactIds = new Set(
-                (contactsRes.data?.contacts || []).map(c => String(c.contact_id))
-            );
+            const soRes = await axios.get(`${zohoAuth.apiDomain}/salesorders?organization_id=${orgId}&per_page=200`, { headers, timeout: 10000 });
             const zohoSoIds = new Set(
                 (soRes.data?.salesorders || []).map(s => String(s.salesorder_id))
             );
-
-            // 1. Clear stale zoho_contact_id if deleted in Zoho Books
-            const [contactRows] = await pool.query(
-                'SELECT DISTINCT zoho_contact_id FROM orders WHERE zoho_contact_id IS NOT NULL AND zoho_contact_id != ""'
-            );
-            let clearedContactsCount = 0;
-            for (const row of contactRows) {
-                if (!zohoContactIds.has(String(row.zoho_contact_id))) {
-                    const [upd] = await pool.query(
-                        'UPDATE orders SET zoho_contact_id = NULL WHERE zoho_contact_id = ?',
-                        [row.zoho_contact_id]
-                    );
-                    clearedContactsCount += upd.affectedRows || 0;
-                }
-            }
+            const clearedContactsCount = 0;
 
             // 2. Identify Sales Orders in CRM whose zoho_salesorder_id no longer exists in Zoho Books
             const [soRows] = await pool.query(

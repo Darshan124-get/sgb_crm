@@ -165,7 +165,7 @@ function openOrderDrawer(orderId) {
                             <tr style="border-bottom:1px solid #f1f5f9;">
                                 <td style="padding:0.5rem;">${i.product_name || 'Unknown Product'}</td>
                                 <td style="padding:0.5rem; text-align:center;">${i.quantity}</td>
-                                <td style="padding:0.5rem; text-align:right; font-weight:600;">₹${parseFloat(i.total || 0).toLocaleString()}</td>
+                                <td style="padding:0.5rem; text-align:right; font-weight:600;">₹${parseFloat(i.item_total ?? i.total_price ?? i.total ?? ((parseFloat(i.price) || 0) * (parseFloat(i.quantity) || 1))).toLocaleString()}</td>
                             </tr>
                         `).join('')}
                         ${!order.items?.length ? '<tr><td colspan="3" style="padding:1rem; text-align:center; color:#94a3b8;">No items recorded</td></tr>' : ''}
@@ -181,6 +181,15 @@ function openOrderDrawer(orderId) {
                     <span style="color:#166534; font-weight:600;">Total Amount</span>
                     <span style="font-size:1.1rem; font-weight:800; color:#15803d;">₹${parseFloat(order.total_amount || 0).toLocaleString()}</span>
                 </div>
+                ${parseFloat(order.discount || 0) > 0 ? `
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="color:#b45309; font-weight:600;">Discount</span>
+                    <span style="font-weight:700; color:#b45309;">-₹${parseFloat(order.discount || 0).toLocaleString()}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="color:#166534; font-weight:700;">Final Amount</span>
+                    <span style="font-weight:800; color:#15803d;">₹${Math.max(0, parseFloat(order.total_amount || 0) - parseFloat(order.discount || 0)).toLocaleString()}</span>
+                </div>` : ''}
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span style="color:#166534; font-weight:500;">Advance Paid</span>
                     <span style="font-weight:700; color:#166534;">₹${parseFloat(order.advance_amount || 0).toLocaleString()}</span>

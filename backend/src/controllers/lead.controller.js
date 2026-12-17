@@ -433,6 +433,18 @@ exports.getLeadById = async (req, res) => {
         lead.order = allOrders[0] || null; // Most recent for top summary
         lead.order_history = allOrders; // Full list for history section
 
+        // Fetch payment proofs from lead_advances (by lead_id or matching 10-digit phone)
+        const [proofRows] = await pool.query(
+            `SELECT la.advance_id, la.amount, la.payment_mode, la.utr_number, la.screenshot_url, la.status, la.created_at
+             FROM lead_advances la
+             LEFT JOIN leads l ON la.lead_id = l.lead_id
+             WHERE la.lead_id = ?
+                OR (l.phone_number IS NOT NULL AND ? != '' AND RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(l.phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), 10) = ?)
+             ORDER BY la.created_at DESC`,
+            [lead.lead_id, cleanLeadPhone, cleanLeadPhone]
+        ).catch(() => [[]]);
+        lead.payment_proofs = proofRows || [];
+
         // Fetch recent feedback / notes (prefer real user notes over automated system status updates)
         const [feedbackRows] = await pool.query(
             'SELECT note FROM lead_notes WHERE lead_id = ? AND note NOT LIKE "%attempt%" AND note NOT LIKE "Lead created%" AND note NOT LIKE "Lead details updated%" ORDER BY created_at DESC LIMIT 1',

@@ -175,6 +175,35 @@ class LeadCard extends StatelessWidget {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 5),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildScoreBadge(
+                            lead.isHot
+                                ? 'HOT'
+                                : (lead.score.toLowerCase().contains('cold') ? 'COLD' : 'WARM'),
+                          ),
+                          if (lead.scoreFraction.isNotEmpty) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                lead.scoreFraction,
+                                style: const TextStyle(
+                                  color: Color(0xFF475569),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
                 ],
@@ -183,6 +212,40 @@ class LeadCard extends StatelessWidget {
               const Divider(height: 1, color: Color(0xFFF1F5F9)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScoreBadge(String rawScore) {
+    final s = rawScore.trim().toLowerCase();
+    String label = rawScore.trim().toUpperCase();
+    Color bg;
+    Color fg;
+    if (s == 'hot') {
+      bg = const Color(0xFFFEE2E2);
+      fg = const Color(0xFFDC2626);
+    } else if (s == 'warm' || s == 'mild') {
+      label = s == 'warm' ? 'WARM' : 'MILD';
+      bg = const Color(0xFFFEF3C7);
+      fg = const Color(0xFFD97706);
+    } else {
+      bg = const Color(0xFFE0F2FE);
+      fg = const Color(0xFF0284C7);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.3,
         ),
       ),
     );

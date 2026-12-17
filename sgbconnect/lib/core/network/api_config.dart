@@ -6,7 +6,7 @@ class ApiConfig {
   static const String keyCustomBaseUrl = 'custom_backend_base_url';
 
   /// Local development host (active network IP)
-  static const String localUrl = 'http://10.201.156.13:5000/api';
+  static const String localUrl = 'http://127.0.0.1:5000/api';
   static const String altLocalUrl = 'http://192.168.137.1:5000/api';
   static const String hotspotUrl = 'http://192.168.137.1:5000/api';
 
@@ -22,7 +22,6 @@ class ApiConfig {
         altLocalUrl,
         'http://10.0.2.2:5000/api',
         hotspotUrl,
-        productionUrl,
       ];
 
   static String _activeBaseUrl = localUrl;

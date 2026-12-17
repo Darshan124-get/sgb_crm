@@ -75,6 +75,7 @@ class WhatsAppMessageBubble extends StatelessWidget {
   final ValueChanged<String>? onTemplateActionPressed;
   final VoidCallback? onVerifyPayment;
   final VoidCallback? onRejectPayment;
+  final ValueChanged<String>? onMenuAction;
 
   const WhatsAppMessageBubble({
     super.key,
@@ -85,6 +86,7 @@ class WhatsAppMessageBubble extends StatelessWidget {
     this.onTemplateActionPressed,
     this.onVerifyPayment,
     this.onRejectPayment,
+    this.onMenuAction,
   });
 
   // Static bounded cache for decoded base64 image bytes to prevent GC churn during scroll
@@ -131,7 +133,12 @@ class WhatsAppMessageBubble extends StatelessWidget {
               ),
               child: Container(
                 decoration: BoxDecoration(
-                  color: isOut ? const Color(0xFFD9FDD3) : Colors.white,
+                  color: message.isPaymentVerified
+                      ? const Color(0xFFFFF7ED)
+                      : (isOut ? const Color(0xFFD9FDD3) : Colors.white),
+                  border: message.isPaymentVerified
+                      ? Border.all(color: const Color(0xFFF97316), width: 2.5)
+                      : null,
                   borderRadius: BorderRadius.only(
                     topLeft: const Radius.circular(14),
                     topRight: const Radius.circular(14),
@@ -147,7 +154,9 @@ class WhatsAppMessageBubble extends StatelessWidget {
                   ],
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                child: Column(
+                child: Stack(
+                  children: [
+                    Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Forwarded Banner
@@ -438,6 +447,90 @@ class WhatsAppMessageBubble extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (onMenuAction != null)
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 195),
+                      color: const Color(0xFF1E293B),
+                      elevation: 8,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      icon: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.white),
+                      ),
+                      onSelected: onMenuAction,
+                      itemBuilder: (_) {
+                        final isMedia = message.type == MessageType.image ||
+                            message.type == MessageType.video ||
+                            message.type == MessageType.paymentProof ||
+                            (message.mediaAsset != null && message.mediaAsset!.isNotEmpty);
+                        final isMarked = message.isPaymentVerified;
+                        return [
+                          const PopupMenuItem(
+                            value: 'reply',
+                            child: Row(children: [
+                              Icon(Icons.reply_rounded, size: 18, color: Color(0xFF60A5FA)),
+                              SizedBox(width: 10),
+                              Text('Reply', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
+                            ]),
+                          ),
+                          const PopupMenuItem(
+                            value: 'forward',
+                            child: Row(children: [
+                              Icon(Icons.forward_rounded, size: 18, color: Color(0xFF34D399)),
+                              SizedBox(width: 10),
+                              Text('Forward', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
+                            ]),
+                          ),
+                          const PopupMenuItem(
+                            value: 'copy',
+                            child: Row(children: [
+                              Icon(Icons.copy_rounded, size: 18, color: Color(0xFFFBBF24)),
+                              SizedBox(width: 10),
+                              Text('Copy', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
+                            ]),
+                          ),
+                          if (isMedia)
+                            PopupMenuItem(
+                              value: 'payment_proof',
+                              child: Row(children: [
+                                Icon(
+                                  isMarked ? Icons.cancel_rounded : Icons.receipt_long_rounded,
+                                  size: 18,
+                                  color: isMarked ? const Color(0xFFF87171) : const Color(0xFFFB923C),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  isMarked ? 'Unmark Payment Proof' : 'Mark as Payment Proof',
+                                  style: TextStyle(
+                                    color: isMarked ? const Color(0xFFF87171) : const Color(0xFFFB923C),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ]),
+                            ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Row(children: [
+                              Icon(Icons.delete_rounded, size: 18, color: Color(0xFFEF4444)),
+                              SizedBox(width: 10),
+                              Text('Delete', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w700, fontSize: 13.5)),
+                            ]),
+                          ),
+                        ];
+                      },
+                    ),
+                  ),
+                ],
+              ),
               ),
             ),
           ],

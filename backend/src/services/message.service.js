@@ -290,7 +290,7 @@ const getChatHistory = async (phoneInput, user = null) => {
       SELECT 
         cm.chat_id, cm.session_id, cm.sender_type, cm.sender_id, cm.message_type, cm.message,
         CASE WHEN cm.media_url IS NOT NULL AND cm.media_url != '' THEN cm.media_url WHEN cm.media_data IS NOT NULL THEN CONCAT('/api/media/message/', cm.chat_id) ELSE NULL END AS media_url,
-        NULL AS media_data, cm.timestamp, cm.mime_type, cm.reaction, cm.reply_to_chat_id, cm.is_forwarded, cm.message_id, cm.status, cm.quick_reply_name, 
+        NULL AS media_data, cm.timestamp, cm.mime_type, cm.reaction, cm.reply_to_chat_id, cm.is_forwarded, cm.message_id, cm.status, cm.quick_reply_name, cm.is_payment_proof, cm.payment_proof_key, 
       CASE WHEN cm.sender_type = 'user' THEN 'incoming' ELSE 'outgoing' END as direction, 
       cm.message as body,
       COALESCE(u.name, CASE WHEN cm.sender_type = 'admin' AND cm.sender_id = -2 THEN 'Campaign' WHEN cm.sender_type = 'admin' AND (cm.sender_id IS NULL OR cm.sender_id = -1) THEN 'Chatbot' ELSE NULL END) as sender_name,

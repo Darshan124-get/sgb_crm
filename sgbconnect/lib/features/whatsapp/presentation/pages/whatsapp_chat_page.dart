@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../leads/domain/models/lead_model.dart';
+import '../../../leads/presentation/widgets/crm_order_conversion_wizard.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -285,8 +288,8 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
+          0.0,
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
       }
@@ -692,6 +695,61 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
     );
   }
 
+  Future<void> _markSelectedAsPaymentProof() async {
+    if (_selectedMessage == null) return;
+    final msg = _selectedMessage!;
+    final isAlreadyMarked = msg.isPaymentVerified;
+    setState(() => _selectedMessage = null);
+    try {
+      if (isAlreadyMarked) {
+        final res = await ApiClient.delete('/whatsapp/messages/${msg.id}/payment-proof');
+        if (!mounted) return;
+        final data = res.data is Map ? res.data as Map : {};
+        if (data['success'] == true) {
+          setState(() {
+            _conversation = _conversation.copyWith(
+              messages: _conversation.messages.map((m) => m.id == msg.id ? m.copyWith(isPaymentVerified: false) : m).toList(),
+            );
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Payment Proof unmarked'), backgroundColor: Color(0xFF64748B)),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(data['message']?.toString() ?? 'Failed (${res.statusCode})')),
+          );
+        }
+        return;
+      }
+
+      final res = await ApiClient.post('/whatsapp/messages/${msg.id}/payment-proof', body: {});
+      if (!mounted) return;
+      final data = res.data is Map ? res.data as Map : {};
+      if (data['success'] == true) {
+        setState(() {
+          _conversation = _conversation.copyWith(
+            messages: _conversation.messages.map((m) => m.id == msg.id ? m.copyWith(isPaymentVerified: true) : m).toList(),
+          );
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Payment Proof saved! UTR: ${data['utr_number'] ?? 'N/A'} | ₹${data['amount'] ?? 0}'),
+            backgroundColor: const Color(0xFF059669),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(data['message']?.toString() ?? 'Failed (${res.statusCode})')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    }
+  }
+
   void _showDeleteDialog() {
     if (_selectedMessage == null) return;
     final msg = _selectedMessage!;
@@ -1005,15 +1063,17 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
                             )
                           : ListView.builder(
                               controller: _scrollController,
-                              physics: const ClampingScrollPhysics(),
-                              cacheExtent: 350,
+                              reverse: true,
+                              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                              cacheExtent: 600,
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               itemCount: _conversation.messages.length,
                               itemBuilder: (context, index) {
-                                final msg = _conversation.messages[index];
-                                final prevMsg = index > 0 ? _conversation.messages[index - 1] : null;
+                                final revIndex = _conversation.messages.length - 1 - index;
+                                final msg = _conversation.messages[revIndex];
+                                final prevMsg = revIndex > 0 ? _conversation.messages[revIndex - 1] : null;
 
-                                final bool showDateSeparator = index == 0 ||
+                                final bool showDateSeparator = revIndex == 0 ||
                                     _isDifferentDay(msg.rawTimestamp, prevMsg?.rawTimestamp);
 
                                 return KeyedSubtree(
@@ -1027,6 +1087,29 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
                                         WhatsAppMessageBubble(
                                           message: msg,
                                           isSelected: _selectedMessage?.id == msg.id,
+                                          onMenuAction: (action) {
+                                            setState(() => _selectedMessage = msg);
+                                            if (action == 'reply') {
+                                              setState(() {
+                                                _replyingToMessage = msg;
+                                                _selectedMessage = null;
+                                              });
+                                            } else if (action == 'forward') {
+                                              _forwardSelectedMessage();
+                                            } else if (action == 'copy') {
+                                              if (msg.text.isNotEmpty) {
+                                                Clipboard.setData(ClipboardData(text: msg.text));
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  const SnackBar(content: Text('Message copied'), behavior: SnackBarBehavior.floating),
+                                                );
+                                              }
+                                              setState(() => _selectedMessage = null);
+                                            } else if (action == 'payment_proof') {
+                                              _markSelectedAsPaymentProof();
+                                            } else if (action == 'delete') {
+                                              _showDeleteDialog();
+                                            }
+                                          },
                                           onLongPress: () {
                                             HapticFeedback.mediumImpact();
                                             setState(() => _selectedMessage = msg);
@@ -1195,6 +1278,23 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
       ),
       actions: [
         IconButton(
+          onPressed: () {
+            final lead = LeadModel(
+              id: _conversation.id,
+              name: _conversation.name,
+              phone: _conversation.phone,
+              city: '',
+              state: '',
+              status: LeadStatus.contacted,
+              time: _conversation.time,
+              notes: '',
+            );
+            CrmOrderConversionWizard.show(context, lead: lead);
+          },
+          icon: const Icon(Icons.add_shopping_cart_rounded, size: 21),
+          tooltip: 'Convert to Order',
+        ),
+        IconButton(
           onPressed: _callViaAcefone,
           icon: const Icon(Icons.phone_rounded, size: 21),
           tooltip: 'Acefone Call',
@@ -1277,11 +1377,88 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
             setState(() => _selectedMessage = null);
           },
         ),
-        // Delete Action
-        IconButton(
-          icon: const Icon(Icons.delete_rounded, size: 22),
-          tooltip: 'Delete',
-          onPressed: _showDeleteDialog,
+        // Mark / Unmark as Payment Proof + More Actions Menu
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 22),
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          onSelected: (value) {
+            if (value == 'reply') {
+              setState(() {
+                _replyingToMessage = _selectedMessage;
+                _selectedMessage = null;
+              });
+            } else if (value == 'forward') {
+              _forwardSelectedMessage();
+            } else if (value == 'copy') {
+              if (_selectedMessage?.text.isNotEmpty == true) {
+                Clipboard.setData(ClipboardData(text: _selectedMessage!.text));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Message copied'), behavior: SnackBarBehavior.floating),
+                );
+              }
+              setState(() => _selectedMessage = null);
+            } else if (value == 'payment_proof') {
+              _markSelectedAsPaymentProof();
+            } else if (value == 'delete') {
+              _showDeleteDialog();
+            }
+          },
+          itemBuilder: (_) {
+            final isMarked = _selectedMessage?.isPaymentVerified ?? false;
+            return [
+              const PopupMenuItem(
+                value: 'reply',
+                child: Row(children: [
+                  Icon(Icons.reply_rounded, size: 19, color: Color(0xFF334155)),
+                  SizedBox(width: 10),
+                  Text('Reply', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                ]),
+              ),
+              const PopupMenuItem(
+                value: 'forward',
+                child: Row(children: [
+                  Icon(Icons.forward_rounded, size: 19, color: Color(0xFF334155)),
+                  SizedBox(width: 10),
+                  Text('Forward', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                ]),
+              ),
+              const PopupMenuItem(
+                value: 'copy',
+                child: Row(children: [
+                  Icon(Icons.copy_rounded, size: 19, color: Color(0xFF334155)),
+                  SizedBox(width: 10),
+                  Text('Copy', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+                ]),
+              ),
+              PopupMenuItem(
+                value: 'payment_proof',
+                child: Row(children: [
+                  Icon(
+                    isMarked ? Icons.cancel_rounded : Icons.receipt_long_rounded,
+                    size: 19,
+                    color: isMarked ? const Color(0xFFB91C1C) : const Color(0xFFEA580C),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    isMarked ? 'Unmark Payment Proof' : 'Mark as Payment Proof',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: isMarked ? const Color(0xFFB91C1C) : const Color(0xFFEA580C),
+                    ),
+                  ),
+                ]),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(children: [
+                  Icon(Icons.delete_rounded, size: 19, color: Color(0xFFB91C1C)),
+                  SizedBox(width: 10),
+                  Text('Delete', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFB91C1C))),
+                ]),
+              ),
+            ];
+          },
         ),
       ],
     );

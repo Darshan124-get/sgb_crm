@@ -148,6 +148,7 @@ class WhatsAppMessage {
       mediaName: mediaName,
       replyToId: replyId,
       replyToText: replyText,
+      isPaymentVerified: json['is_payment_proof'] == 1 || json['is_payment_proof'] == true || json['is_payment_verified'] == true,
       replyToSender: replySender,
       isForwarded: isFwd,
     );

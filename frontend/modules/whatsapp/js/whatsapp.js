@@ -2542,6 +2542,61 @@ async function handleSendMedia() {
 
 // Note: beforeunload prompt removed so completed/background uploads don't block navigation or reloads.
 
+async function markAsPaymentProof(chatId) {
+    try {
+        const res = await fetch(`${API_BASE}/messages/${chatId}/payment-proof`, {
+            method: 'POST',
+            headers: { ...getAuthHeader(), 'Content-Type': 'application/json' }
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            const el = document.getElementById(`msg-${chatId}`);
+            if (el) {
+                el.dataset.paymentProof = '1';
+                el.style.border = '2.5px solid #f97316';
+                el.style.background = '#fff7ed';
+                if (!el.querySelector('.payment-proof-badge')) {
+                    const badge = document.createElement('div');
+                    badge.className = 'payment-proof-badge';
+                    badge.style.cssText = 'display:inline-block;background:#16a34a;color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:6px;margin-top:4px;';
+                    badge.textContent = '✓ Verified';
+                    el.appendChild(badge);
+                }
+            }
+            alert(`Payment Proof saved!\nUTR: ${data.utr_number || 'Not detected'}\nAmount: ₹${data.amount || 0}`);
+        } else {
+            alert(data.message || 'Failed to mark as payment proof');
+        }
+    } catch (e) {
+        alert('Error marking payment proof: ' + e.message);
+    }
+}
+
+async function unmarkAsPaymentProof(chatId) {
+    try {
+        const res = await fetch(`${API_BASE}/messages/${chatId}/payment-proof`, {
+            method: 'DELETE',
+            headers: getAuthHeader()
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            const el = document.getElementById(`msg-${chatId}`);
+            if (el) {
+                delete el.dataset.paymentProof;
+                el.style.border = '';
+                el.style.background = '';
+                const badge = el.querySelector('.payment-proof-badge');
+                if (badge) badge.remove();
+            }
+            alert('Payment Proof unmarked.');
+        } else {
+            alert(data.message || 'Failed to unmark payment proof');
+        }
+    } catch (e) {
+        alert('Error unmarking payment proof: ' + e.message);
+    }
+}
+
 async function deleteMessage(chatId) {
     if (!confirm('Are you sure you want to delete this message?')) return;
 
@@ -2813,11 +2868,25 @@ window.showContextMenu = function (event, chatId) {
         <div class="context-menu-item" onclick="copyMessageText(${chatId})">
             <i class="fas fa-copy"></i> Copy
         </div>
-        ${isMedia ? `
+        ${isMedia ? (() => {
+            const msgEl = document.getElementById(`msg-${chatId}`);
+            const isMarked = Boolean(msgEl && (msgEl.dataset.paymentProof === '1' || msgEl.querySelector('.payment-proof-badge')));
+            return isMarked ? `
+        <div class="context-menu-item" style="color:#dc2626;" onclick="unmarkAsPaymentProof(${chatId})">
+            <i class="fas fa-times-circle" style="color:#dc2626;"></i> Unmark Payment Proof
+        </div>
         <div class="context-menu-item" onclick="downloadMessageMedia(${chatId}, '${effectiveMimeType || ''}')">
             <i class="fas fa-download"></i> Download
         </div>
-        ` : ''}
+        ` : `
+        <div class="context-menu-item" style="color:#ea580c;" onclick="markAsPaymentProof(${chatId})">
+            <i class="fas fa-receipt" style="color:#ea580c;"></i> Mark as Payment Proof
+        </div>
+        <div class="context-menu-item" onclick="downloadMessageMedia(${chatId}, '${effectiveMimeType || ''}')">
+            <i class="fas fa-download"></i> Download
+        </div>
+        `;
+        })() : ''}
         <div class="context-menu-item" onclick="forwardMessage(${chatId})">
             <i class="fas fa-share"></i> Forward
         </div>
@@ -3390,6 +3459,18 @@ function createSingleMessageElement(msg, history = []) {
         }
     });
 
+    if (msg.is_payment_proof) {
+        msgEl.dataset.paymentProof = '1';
+        msgEl.style.border = '2.5px solid #f97316';
+        msgEl.style.background = '#fff7ed';
+        if (!msgEl.querySelector('.payment-proof-badge')) {
+            const badge = document.createElement('div');
+            badge.className = 'payment-proof-badge';
+            badge.style.cssText = 'display:inline-block;background:#16a34a;color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:6px;margin-top:4px;';
+            badge.textContent = '✓ Verified';
+            msgEl.appendChild(badge);
+        }
+    }
     return msgEl;
 }
 

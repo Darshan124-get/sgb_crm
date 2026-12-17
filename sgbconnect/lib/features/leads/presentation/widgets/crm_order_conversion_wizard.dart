@@ -80,6 +80,7 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   bool _isLoadingBookedOrders = false;
   String? _bookedOrdersError;
   bool _saveSuccess = false;
+  Map<String, dynamic>? _existingPaymentProof;
 
   // Step 1: Call Status
   late final TextEditingController _phoneController;
@@ -185,6 +186,7 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
   @override
   void initState() {
     super.initState();
+    _loadExistingPaymentProof();
     if (widget.startAtCustomerStep) {
       _currentStep = 2;
       _selectedCallStatus = 'Received';
@@ -414,6 +416,20 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
     });
   }
 
+  Future<void> _loadExistingPaymentProof() async {
+    try {
+      final res = await ApiClient.get('/leads/${widget.lead.id}');
+      if (!mounted) return;
+      final data = res.data is Map ? res.data as Map : {};
+      final proofs = data['payment_proofs'] is List ? data['payment_proofs'] as List : <dynamic>[];
+      if (proofs.isNotEmpty && proofs.first is Map) {
+        setState(() {
+          _existingPaymentProof = Map<String, dynamic>.from(proofs.first as Map);
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _fetchBookedOrders() async {
     setState(() {
       _isLoadingBookedOrders = true;
@@ -616,7 +632,7 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
           return;
         }
         final advance = double.tryParse(_advanceController.text.trim()) ?? 0;
-        if (advance > 0 && _screenshotFile == null) {
+        if (advance > 0 && _screenshotFile == null && _existingPaymentProof == null) {
           _showToast('Payment screenshot is required when advance is recorded.');
           return;
         }
@@ -2610,6 +2626,37 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
                 ],
               ),
             ),
+          ] else if (_existingPaymentProof != null) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF16A34A)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.verified_rounded, color: Color(0xFF16A34A), size: 24),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'UTR: ${_existingPaymentProof!['utr_number'] ?? 'N/A'}',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Amount: ₹${_existingPaymentProof!['amount'] ?? 0} • Marked in WhatsApp',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF166534)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ] else ...[
             Row(
               children: [
@@ -2629,12 +2676,24 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _pickScreenshot(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined, size: 17),
-                    label: const Text('Camera', style: TextStyle(fontSize: 12.5)),
+                    onPressed: () async {
+                      final conv = WhatsAppConversation(
+                        id: widget.lead.phone,
+                        name: widget.lead.name.isNotEmpty ? widget.lead.name : widget.lead.phone,
+                        phone: widget.lead.phone,
+                        lastMessage: '',
+                        time: '',
+                        avatarBgColor: const Color(0xFFDCFCE7),
+                        avatarTextColor: const Color(0xFF166534),
+                      );
+                      await Navigator.of(context).pushNamed('/whatsapp-chat', arguments: conv);
+                      _loadExistingPaymentProof();
+                    },
+                    icon: const Icon(Icons.chat_rounded, size: 17, color: Color(0xFF16A34A)),
+                    label: const Text('WhatsApp', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF16A34A))),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F172A),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      foregroundColor: const Color(0xFF16A34A),
+                      side: const BorderSide(color: Color(0xFF16A34A)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),

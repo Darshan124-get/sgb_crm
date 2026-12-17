@@ -13,6 +13,8 @@ router.post('/react', authenticateToken, whatsappController.sendReaction);
 router.get('/media/:chatId', authenticateToken, whatsappController.getMedia);
 router.get('/message/:chatId', authenticateToken, whatsappController.getMedia); // just correcting an earlier comment if any, but wait, there was getMedia
 router.get('/meta-media/:mediaId', whatsappController.getMetaMedia);
+router.post('/messages/:chatId/payment-proof', authenticateToken, whatsappController.markMessageAsPaymentProof);
+router.delete('/messages/:chatId/payment-proof', authenticateToken, whatsappController.unmarkMessageAsPaymentProof);
 router.delete('/message/:chatId', authenticateToken, whatsappController.deleteMessage);
 
 // Payment Verification Endpoints (Blade Protector Flow)

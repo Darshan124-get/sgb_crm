@@ -944,7 +944,7 @@ const getOrderForBilling = async (req, res) => {
         let leadAdvances = [];
         if (orders[0].lead_id) {
             const [advances] = await pool.query(`
-                SELECT advance_id, amount, payment_mode, screenshot_url as proof_url, 
+                SELECT advance_id, amount, payment_mode, screenshot_url as proof_url, utr_number, 
                        verified, created_at, 'lead_advance' as source
                 FROM lead_advance_payments 
                 WHERE lead_id = ?

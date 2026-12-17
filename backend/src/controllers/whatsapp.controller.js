@@ -1006,6 +1006,160 @@ const sendReaction = async (req, res) => {
   }
 };
 
+const markMessageAsPaymentProof = async (req, res) => {
+  try {
+    const { chatId } = req.params;
+    const [rows] = await pool.query(
+      `SELECT cm.*, cs.lead_id AS session_lead_id, l.phone_number AS lead_phone
+       FROM chat_messages cm
+       LEFT JOIN chat_sessions cs ON cm.session_id = cs.session_id
+       LEFT JOIN leads l ON cs.lead_id = l.lead_id
+       WHERE cm.chat_id = ?`,
+      [chatId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Message not found' });
+    }
+    const msg = rows[0];
+    if (msg.is_payment_proof && msg.payment_proof_key) {
+      const [existingProof] = await pool.query(
+        'SELECT utr_number, amount FROM lead_advances WHERE screenshot_url = ? ORDER BY advance_id DESC LIMIT 1',
+        [msg.payment_proof_key]
+      ).catch(() => [[]]);
+      if (existingProof[0]?.utr_number) {
+        return res.json({
+          success: true,
+          alreadyMarked: true,
+          proofKey: msg.payment_proof_key,
+          utr_number: existingProof[0].utr_number,
+          amount: existingProof[0].amount || 0,
+          message: 'Already marked as payment proof'
+        });
+      }
+    }
+    const storageService = require('../services/storage.service');
+
+    let imageBuffer = null;
+    let contentType = 'image/jpeg';
+    if (msg.media_url && !msg.media_url.startsWith('http')) {
+      const dl = await storageService.downloadObject({ key: msg.media_url });
+      imageBuffer = dl.body;
+      contentType = dl.contentType || contentType;
+    } else if (msg.media_url && msg.media_url.startsWith('http')) {
+      const axios = require('axios');
+      const resp = await axios.get(msg.media_url, { responseType: 'arraybuffer', timeout: 10000 });
+      imageBuffer = Buffer.from(resp.data);
+      contentType = resp.headers['content-type'] || contentType;
+    }
+
+    if (!imageBuffer) {
+      return res.status(400).json({ success: false, message: 'No image media found on this message' });
+    }
+
+    const cleanPhone = String(msg.lead_phone || msg.phone_number || 'unknown').replace(/\D/g, '').slice(-10) || 'unknown';
+    const ext = contentType.includes('png') ? 'png' : 'jpg';
+    const proofKey = `payment-proof/${cleanPhone}/${Date.now()}_proof.${ext}`;
+
+    await storageService.uploadObject({
+      key: proofKey,
+      body: imageBuffer,
+      contentType,
+      metadata: { chatId: String(chatId), phone: cleanPhone }
+    });
+
+    // Free local OCR via tesseract.js (no API key / no external cost)
+    let utrNumber = null;
+    let extractedAmount = parseFloat(req.body?.amount) || 0;
+    try {
+      const Tesseract = require('tesseract.js');
+      const ocrResult = await Promise.race([
+        Tesseract.recognize(imageBuffer, 'eng'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('OCR timeout')), 6000))
+      ]);
+      const text = ocrResult?.data?.text || '';
+      if (text) {
+        const utrMatch =
+          text.match(/UTR[:\s#-]*([A-Z0-9]{10,25})/i) ||
+          text.match(/Transaction\s*ID[:\s#-]*([A-Z0-9]{10,30})/i) ||
+          text.match(/\b(\d{12})\b/);
+        if (utrMatch) {
+          utrNumber = utrMatch[1].trim();
+        }
+        if (!extractedAmount) {
+          const explicitAmt = text.match(/(?:₹|Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+          if (explicitAmt) {
+            extractedAmount = parseFloat(explicitAmt[1].replace(/,/g, '')) || 0;
+          } else {
+            const fallbackAmt = text.match(/\b([0-9,]+\.[0-9]{2})\b/) || text.match(/\b([0-9]{1,3}(?:,[0-9]{3})+)\b/);
+            if (fallbackAmt) {
+              let rawNum = fallbackAmt[1].replace(/,/g, '');
+              // Tesseract eng often misreads the ₹ glyph as a leading '2' (e.g. ₹103.84 -> 2103.84)
+              if (/^2\d{3,}\.\d{2}$/.test(rawNum)) {
+                rawNum = rawNum.slice(1);
+              }
+              extractedAmount = parseFloat(rawNum) || 0;
+            }
+          }
+        }
+      }
+    } catch (ocrErr) {
+      logger.warn('Local Tesseract OCR warning:', ocrErr.message);
+    }
+
+    // Link to session lead or latest lead for this phone
+    let leadId = msg.session_lead_id || null;
+    if (!leadId && cleanPhone !== 'unknown') {
+      const [leadRows] = await pool.query(
+        'SELECT lead_id FROM leads WHERE phone_number LIKE ? ORDER BY lead_id DESC LIMIT 1',
+        [`%${cleanPhone}%`]
+      );
+      leadId = leadRows[0]?.lead_id || null;
+    }
+
+    await pool.query('ALTER TABLE lead_advances ADD COLUMN IF NOT EXISTS utr_number VARCHAR(100) NULL').catch(() => {});
+    if (leadId) {
+      await pool.query(
+        `INSERT INTO lead_advances (lead_id, amount, payment_mode, utr_number, screenshot_url, status, created_at)
+         VALUES (?, ?, 'UPI', ?, ?, 'pending', NOW())`,
+        [leadId, extractedAmount, utrNumber, proofKey]
+      );
+    }
+
+    await pool.query('ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_payment_proof TINYINT(1) DEFAULT 0').catch(() => {});
+    await pool.query('ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS payment_proof_key VARCHAR(500) NULL').catch(() => {});
+    await pool.query('UPDATE chat_messages SET is_payment_proof = 1, payment_proof_key = ? WHERE chat_id = ?', [proofKey, chatId]).catch(() => {});
+
+    res.json({
+      success: true,
+      proofKey,
+      leadId,
+      utr_number: utrNumber,
+      amount: extractedAmount
+    });
+  } catch (err) {
+    logger.error('markMessageAsPaymentProof error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+const unmarkMessageAsPaymentProof = async (req, res) => {
+  try {
+    const { chatId } = req.params;
+    const [rows] = await pool.query('SELECT payment_proof_key FROM chat_messages WHERE chat_id = ?', [chatId]).catch(() => [[]]);
+    const proofKey = rows[0]?.payment_proof_key;
+    if (proofKey) {
+      const storageService = require('../services/storage.service');
+      await storageService.deleteObject({ key: proofKey }).catch(e => logger.warn('R2 deleteObject warning:', e.message));
+      await pool.query('DELETE FROM lead_advances WHERE screenshot_url = ?', [proofKey]).catch(() => {});
+    }
+    await pool.query('UPDATE chat_messages SET is_payment_proof = 0, payment_proof_key = NULL WHERE chat_id = ?', [chatId]).catch(() => {});
+    res.json({ success: true, message: 'Payment proof unmarked and removed from R2' });
+  } catch (err) {
+    logger.error('unmarkMessageAsPaymentProof error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 module.exports = {
   verifyWebhook,
   receiveMessage,
@@ -1025,5 +1179,7 @@ module.exports = {
   getPendingPaymentSummary,
   getFavorites,
   toggleFavorite,
-  sendReaction
+  sendReaction,
+  markMessageAsPaymentProof,
+  unmarkMessageAsPaymentProof
 };

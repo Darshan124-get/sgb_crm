@@ -4,6 +4,7 @@ import '../../../whatsapp/whatsapp_navigation_helper.dart';
 import '../../data/lead_service.dart';
 import '../../domain/models/lead_model.dart';
 import 'crm_order_conversion_wizard.dart';
+import 'lead_payment_proofs_section.dart';
 
 class LeadDetailBottomSheet extends StatefulWidget {
   final LeadModel lead;
@@ -1094,6 +1095,8 @@ class _LeadDetailBottomSheetState extends State<LeadDetailBottomSheet> {
 
                     const SizedBox(height: 20),
 
+                    LeadPaymentProofsSection(leadId: widget.lead.id),
+                    const SizedBox(height: 12),
                     // 8. View Complete Lead Details & Timeline Button
                     ElevatedButton(
                       onPressed: _handleViewCompleteDetails,

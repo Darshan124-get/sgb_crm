@@ -3194,6 +3194,11 @@ async function populateLeadDetails(leadId) {
             // ── Render Blade Protector Delivery Details Card ──
             renderBladeDeliveryCard(lead.blade_delivery, lead);
 
+            // ── Render Payment Proofs Card ──
+            if (typeof renderLeadPaymentProofsCard === 'function') {
+                renderLeadPaymentProofsCard(lead.payment_proofs || []);
+            }
+
             // ── Hide Change Assignee for Telecaller Role ──
             const user = window.getCurrentUser();
             const role = (user.role || '').toLowerCase();
@@ -3207,6 +3212,82 @@ async function populateLeadDetails(leadId) {
             }
         }
     } catch (err) { console.error('Lead detail error:', err); }
+}
+
+// ─── Payment Proofs Card & Lightbox ────────────────────────────────
+window.openPaymentProofLightbox = function (imgUrl) {
+    let modal = document.getElementById('payment-proof-lightbox');
+    if (modal) modal.remove();
+    modal = document.createElement('div');
+    modal.id = 'payment-proof-lightbox';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.85);display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;';
+    modal.onclick = () => modal.remove();
+    modal.innerHTML = `
+        <div style="position:relative;max-width:92vw;max-height:90vh;display:flex;flex-direction:column;align-items:center;" onclick="event.stopPropagation()">
+            <button onclick="document.getElementById('payment-proof-lightbox').remove()" style="position:absolute;top:-14px;right:-14px;width:34px;height:34px;border-radius:50%;border:none;background:#fff;color:#0f172a;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.3);">✕</button>
+            <img src="${imgUrl}" alt="Payment Proof" style="max-width:90vw;max-height:86vh;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.45);object-fit:contain;background:#fff;">
+        </div>`;
+    document.body.appendChild(modal);
+};
+
+function renderLeadPaymentProofsCard(proofs) {
+    const existing = document.getElementById('lead-payment-proofs-card');
+    if (existing) existing.remove();
+    const list = Array.isArray(proofs) ? proofs : [];
+
+    const chatbotContainer = document.getElementById('chatbotSummaryContainer');
+    const anchor =
+        document.getElementById('bladeDeliveryCard') ||
+        (chatbotContainer ? chatbotContainer.parentElement : null);
+    if (!anchor || !anchor.parentElement) return;
+
+    const baseUrl = (window.API_URL || '').replace(/\/api\/?$/, '');
+    const rows = list.length === 0
+        ? '<tr><td colspan="5" style="padding:12px;text-align:center;color:#94a3b8;font-size:12px;">No payment proofs marked yet.</td></tr>'
+        : list.map(p => {
+            const imgUrl = p.screenshot_url
+                ? (p.screenshot_url.startsWith('http') ? p.screenshot_url : `${baseUrl}/api/media/${encodeURIComponent(p.screenshot_url)}`)
+                : '';
+            const dateStr = p.created_at ? new Date(p.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+            const statusColor = (p.status || '').toLowerCase() === 'verified' ? '#16a34a' : '#ea580c';
+            const statusBg = (p.status || '').toLowerCase() === 'verified' ? '#dcfce7' : '#ffedd5';
+            return `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:8px 6px;">
+                        ${imgUrl ? `<img src="${imgUrl}" onclick="window.openPaymentProofLightbox('${imgUrl}')" title="Click to view full screenshot" style="width:42px;height:42px;object-fit:cover;border-radius:8px;border:1.5px solid #f97316;cursor:zoom-in;">` : '<span style="color:#94a3b8;">-</span>'}
+                    </td>
+                    <td style="padding:8px 6px;font-size:12px;color:#475569;">${dateStr}</td>
+                    <td style="padding:8px 6px;font-family:monospace;font-size:12px;font-weight:700;color:#0f172a;">${p.utr_number || 'N/A'}</td>
+                    <td style="padding:8px 6px;font-weight:800;color:#059669;">₹${Number(p.amount || 0).toLocaleString()}</td>
+                    <td style="padding:8px 6px;">
+                        <span style="background:${statusBg};color:${statusColor};padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase;">${p.status || 'pending'}</span>
+                    </td>
+                </tr>`;
+        }).join('');
+
+    const card = document.createElement('div');
+    card.id = 'lead-payment-proofs-card';
+    card.className = 'detail-card';
+    card.style.cssText = 'margin-top:16px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;';
+    card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-size:13px;font-weight:800;color:#0f172a;"><i class="fas fa-receipt" style="color:#f97316;margin-right:6px;"></i>PAYMENT PROOFS (${list.length})</span>
+        </div>
+        <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:12.5px;text-align:left;">
+                <thead>
+                    <tr style="border-bottom:1px solid #e2e8f0;color:#64748b;font-size:11px;text-transform:uppercase;">
+                        <th style="padding:6px;">Proof</th>
+                        <th style="padding:6px;">Date</th>
+                        <th style="padding:6px;">UTR #</th>
+                        <th style="padding:6px;">Amount</th>
+                        <th style="padding:6px;">Status</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>`;
+    anchor.parentElement.insertBefore(card, anchor.nextSibling);
 }
 
 // ─── Chatbot Summary Renderer ────────────────────────────────────

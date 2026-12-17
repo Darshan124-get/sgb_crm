@@ -289,7 +289,9 @@
         z-index: 999999 !important;
     }
 
-    .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange {
+    .flatpickr-day.selected,
+    .flatpickr-day.startRange,
+    .flatpickr-day.endRange {
         background: #10b981 !important;
         border-color: #10b981 !important;
         color: #fff !important;
@@ -306,7 +308,9 @@
         background: #f1f5f9 !important;
     }
 
-    .flatpickr-day.selected:hover, .flatpickr-day.startRange:hover, .flatpickr-day.endRange:hover {
+    .flatpickr-day.selected:hover,
+    .flatpickr-day.startRange:hover,
+    .flatpickr-day.endRange:hover {
         background: #059669 !important;
         border-color: #059669 !important;
     }
@@ -471,18 +475,26 @@
         </div>
         <div class="filter-group">
             <span class="filter-label"><i class="fa-solid fa-bullhorn"></i> CAMPAIGN</span>
-            <select id="leadCampaignFilter" class="date-input">
-                <option value="all">All Campaigns</option>
+            <select id="leadCampaignFilter" class="date-input" style="max-width: 185px;">
+                <option value="all">Active Campaigns (All)</option>
                 <option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>
+            </select>
+            <select id="leadCampaignInactiveFilter" class="date-input" style="max-width: 185px;">
+                <option value="all">Inactive Campaigns (All)</option>
             </select>
         </div>
         <div class="filter-group">
-            <label for="leadDateFilter" class="filter-label" style="cursor: pointer;"><i class="fa-solid fa-calendar-days"></i> DATE</label>
-            <input type="text" id="leadDateFilter" class="date-input" placeholder="Select date range..." readonly style="min-width: 200px; cursor: pointer; background: #fff;">
+            <label for="leadDateFilter" class="filter-label" style="cursor: pointer;"><i
+                    class="fa-solid fa-calendar-days"></i> DATE</label>
+            <input type="text" id="leadDateFilter" class="date-input" placeholder="Select date range..." readonly
+                style="width: 155px; min-width: 145px; cursor: pointer; background: #fff;">
             <button id="btnFilterAll" class="btn-filter-secondary">ALL</button>
-            <span id="dateFilterTotalBadge" style="display: none; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;"></span>
+            <span id="dateFilterTotalBadge"
+                style="display: none; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;"></span>
         </div>
-        <button id="btnExportExcel" class="btn-filter-secondary" style="background: #10b981; color: white; border-color: #10b981; display: flex; align-items: center; gap: 0.5rem;" onclick="exportLeadsToExcel()">
+        <button id="btnExportExcel" class="btn-filter-secondary"
+            style="background: #10b981; color: white; border-color: #10b981; display: flex; align-items: center; gap: 0.5rem;"
+            onclick="exportLeadsToExcel()">
             <i class="fas fa-file-excel"></i> Export Excel
         </button>
     </div>
@@ -531,8 +543,8 @@
             </colgroup>
             <thead>
                 <tr>
-                    <th style="width: 38px; text-align: center; padding: 0.5rem 0.25rem;"><input type="checkbox" id="selectAllLeads"
-                            class="form-checkbox"></th>
+                    <th style="width: 38px; text-align: center; padding: 0.5rem 0.25rem;"><input type="checkbox"
+                            id="selectAllLeads" class="form-checkbox"></th>
                     <th style="text-align: center;">SL No</th>
                     <th>Farmer Name</th>
                     <th style="text-align: center;">Status</th>
@@ -550,7 +562,8 @@
             <tbody id="leadsTableBody">
                 <tr id="leadsLoadingRow">
                     <td colspan="13" class="loading-state">
-                        <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem;"></i>
+                        <i class="fa-solid fa-circle-notch fa-spin"
+                            style="font-size: 1.5rem; margin-bottom: 0.5rem;"></i>
                         <p>Loading leads...</p>
                     </td>
                 </tr>

@@ -252,7 +252,7 @@ window.copyToClipboard = function (text) {
     document.head.appendChild(style);
 })();
 
-window.initAcefoneCallHud = function() {
+window.initAcefoneCallHud = function () {
     let hud = document.getElementById('acefoneGlobalCallHud');
     if (!hud) {
         hud = document.createElement('div');
@@ -305,7 +305,7 @@ window.currentHudCallId = null;
 window.hudLiveInterval = null;
 window.hudLiveSeconds = 0;
 
-window.showAcefoneCallHud = function({ callId, agentName, customerPhone, customerName }) {
+window.showAcefoneCallHud = function ({ callId, agentName, customerPhone, customerName }) {
     window.initAcefoneCallHud();
     const hud = document.getElementById('acefoneGlobalCallHud');
     if (!hud) return;
@@ -335,7 +335,7 @@ window.showAcefoneCallHud = function({ callId, agentName, customerPhone, custome
 
 window.hudCurrentStageIndex = 0;
 
-window.setAcefoneCallHudStateProgressive = function(targetState, extraData = {}) {
+window.setAcefoneCallHudStateProgressive = function (targetState, extraData = {}) {
     const stageMap = {
         'INITIATING': 1,
         'AGENT_RINGING': 1,
@@ -371,7 +371,7 @@ window.setAcefoneCallHudStateProgressive = function(targetState, extraData = {})
     }, 400);
 };
 
-window.updateAcefoneCallHudState = function(state, extraData = {}) {
+window.updateAcefoneCallHudState = function (state, extraData = {}) {
     const hud = document.getElementById('acefoneGlobalCallHud');
     if (!hud) return;
 
@@ -508,12 +508,12 @@ window.updateAcefoneCallHudState = function(state, extraData = {}) {
     }
 };
 
-window.toggleAcefoneHudMinimize = function() {
+window.toggleAcefoneHudMinimize = function () {
     const hud = document.getElementById('acefoneGlobalCallHud');
     if (hud) hud.classList.toggle('hud-minimized');
 };
 
-window.closeAcefoneHud = function() {
+window.closeAcefoneHud = function () {
     sessionStorage.removeItem('acefone_active_call');
     const hud = document.getElementById('acefoneGlobalCallHud');
     if (hud) hud.style.display = 'none';
@@ -523,7 +523,7 @@ window.closeAcefoneHud = function() {
     }
 };
 
-window.cancelAcefoneHudCall = async function() {
+window.cancelAcefoneHudCall = async function () {
     const btnText = document.getElementById('hudCancelBtnText');
     const cancelBtn = document.getElementById('hudCancelBtn');
 
@@ -583,7 +583,7 @@ window.cancelAcefoneHudCall = async function() {
     }
 };
 
-window.playCallRecordingMock = function(callId) {
+window.playCallRecordingMock = function (callId) {
     if (window.showAlert) {
         window.showAlert("Playing Call Recording 🎵", `Streaming call recording audio for Call #${callId}...`, "info");
     } else {
@@ -591,7 +591,7 @@ window.playCallRecordingMock = function(callId) {
     }
 };
 
-window.restoreAcefoneActiveCallSession = async function() {
+window.restoreAcefoneActiveCallSession = async function () {
     try {
         const savedCallStr = sessionStorage.getItem('acefone_active_call');
         if (!savedCallStr) return;
@@ -618,7 +618,7 @@ window.restoreAcefoneActiveCallSession = async function() {
 };
 
 // Global Call Status Monitor to capture asynchronous webhook updates & drive Global HUD
-window.monitorCallStatus = function(callId, destinationPhone, customerName) {
+window.monitorCallStatus = function (callId, destinationPhone, customerName) {
     if (!callId) return;
 
     window.currentHudCallId = callId;
@@ -1668,6 +1668,8 @@ function initLeadNav() {
                     if (timeSlotF) timeSlotF.value = 'all';
                     if (staffF) staffF.value = 'all';
                     if (campaignF) campaignF.value = 'all';
+                    const campaignInactiveFReset = document.getElementById('leadCampaignInactiveFilter');
+                    if (campaignInactiveFReset) campaignInactiveFReset.value = 'all';
                     if (dateF) {
                         dateF.value = '';
                         if (dateF._flatpickr) dateF._flatpickr.clear();
@@ -1957,16 +1959,49 @@ async function initLeadList(filters = {}, page = 1) {
     }
 
     const campaignF = document.getElementById('leadCampaignFilter');
+    const campaignInactiveF = document.getElementById('leadCampaignInactiveFilter');
+
+    const renderCampaignFilterOptions = () => {
+        if (!Array.isArray(window._cachedCampaignsList)) return;
+
+        const formatOpt = (c) => {
+            const tag = c.tag_line || '';
+            return `<option value="${c.id}">${c.campaign_id} - ${tag.substring(0, 30)}${tag.length > 30 ? '...' : ''}</option>`;
+        };
+
+        const activeCampaigns = window._cachedCampaignsList.filter(c => (c.status || '').toLowerCase() === 'active');
+        const inactiveCampaigns = window._cachedCampaignsList.filter(c => (c.status || '').toLowerCase() !== 'active');
+
+        if (campaignF) {
+            const prevActive = campaignF.value;
+            let activeHtml = '<option value="all">Active Campaigns (All)</option>';
+            activeHtml += '<option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>';
+            activeHtml += activeCampaigns.map(formatOpt).join('');
+            campaignF.innerHTML = activeHtml;
+            campaignF.value = Array.from(campaignF.options).some(o => o.value === prevActive) ? prevActive : 'all';
+        }
+
+        if (campaignInactiveF) {
+            const prevInactive = campaignInactiveF.value;
+            let inactiveHtml = '<option value="all">Inactive Campaigns (All)</option>';
+            inactiveHtml += inactiveCampaigns.map(formatOpt).join('');
+            campaignInactiveF.innerHTML = inactiveHtml;
+            campaignInactiveF.value = Array.from(campaignInactiveF.options).some(o => o.value === prevInactive) ? prevInactive : 'all';
+        }
+    };
+
     if (campaignF && !campaignF.dataset.listenerSet) {
         campaignF.dataset.listenerSet = 'true';
-        campaignF.onchange = () => initLeadList(window.currentBaseFilters);
+        campaignF.onchange = () => {
+            if (campaignF.value !== 'all' && campaignInactiveF) {
+                campaignInactiveF.value = 'all';
+            }
+            initLeadList(window.currentBaseFilters);
+        };
 
-        if (window._cachedCampaignHtml) {
-            const val = campaignF.value;
-            campaignF.innerHTML = window._cachedCampaignHtml;
-            campaignF.value = val;
+        if (window._cachedCampaignsList) {
+            renderCampaignFilterOptions();
         } else {
-            // Fetch campaign list and populate options
             (async () => {
                 try {
                     const token = localStorage.getItem('token');
@@ -1974,21 +2009,26 @@ async function initLeadList(filters = {}, page = 1) {
                         headers: { 'Authorization': `Bearer ${token}` }
                     });
                     if (response.ok) {
-                        const campaigns = await response.json();
-                        const val = campaignF.value;
-                        let html = '<option value="all">All Campaigns</option>';
-                        html += '<option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>';
-                        campaigns.forEach(c => {
-                            html += `<option value="${c.id}">${c.campaign_id} - ${c.tag_line.substring(0, 30)}${c.tag_line.length > 30 ? '...' : ''}</option>`;
-                        });
-                        window._cachedCampaignHtml = html;
-                        campaignF.innerHTML = html;
-                        campaignF.value = val;
+                        window._cachedCampaignsList = await response.json();
+                        renderCampaignFilterOptions();
                     }
                 } catch (err) {
                     console.error('Failed to load campaigns list for filter:', err);
                 }
             })();
+        }
+    }
+
+    if (campaignInactiveF && !campaignInactiveF.dataset.listenerSet) {
+        campaignInactiveF.dataset.listenerSet = 'true';
+        campaignInactiveF.onchange = () => {
+            if (campaignInactiveF.value !== 'all' && campaignF) {
+                campaignF.value = 'all';
+            }
+            initLeadList(window.currentBaseFilters);
+        };
+        if (window._cachedCampaignsList) {
+            renderCampaignFilterOptions();
         }
     }
 
@@ -3048,7 +3088,7 @@ async function populateLeadDetails(leadId) {
             }
 
             // ── Global Lead Click-to-Call Handler ──
-            window.initiateLeadClickToCall = async function(customPhone, customLeadId) {
+            window.initiateLeadClickToCall = async function (customPhone, customLeadId) {
                 const leadData = window.currentLeadData || {};
                 const leadId = customLeadId || leadData.lead_id || null;
                 const phoneEl = document.getElementById('leadDetailPhone');
@@ -3918,9 +3958,9 @@ async function loadLeadTimeline(leadId) {
                 const hrs = Math.floor(durSec / 3600);
                 const mins = Math.floor((durSec % 3600) / 60);
                 const secs = durSec % 60;
-                const formattedDuration = hrs > 0 
-                    ? `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`
-                    : `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+                const formattedDuration = hrs > 0
+                    ? `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+                    : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
                 let statusBg = '#dcfce7';
                 let statusFg = '#166534';
@@ -4320,7 +4360,8 @@ window.exportLeadsToExcel = async function () {
             if (scoreF && scoreF.value !== 'all') params.set('score', scoreF.value);
             if (priorityF && priorityF.value !== 'all') params.set('priority', priorityF.value);
             if (timeSlotF && timeSlotF.value !== 'all') params.set('time_slot', timeSlotF.value);
-            if (campaignF && campaignF.value !== 'all') params.set('campaign_id', campaignF.value);
+            const activeCampVal = (campaignF && campaignF.value !== 'all') ? campaignF.value : (campaignInactiveF && campaignInactiveF.value !== 'all' ? campaignInactiveF.value : 'all');
+        if (activeCampVal !== 'all') params.set('campaign_id', activeCampVal);
             if (staffF && staffF.value !== 'all') {
                 if (staffF.value === 'unassigned') {
                     params.set('is_unassigned', 'true');
@@ -4458,7 +4499,7 @@ try {
     sessionStorage.removeItem('dismissed_human_alerts');
     sessionStorage.removeItem('dismissed_payment_order_ids');
     sessionStorage.removeItem('dismissed_payment_order_id');
-} catch (e) {}
+} catch (e) { }
 
 // Helper to manage temporary snoozed human alert IDs (45s default snooze)
 function getDismissedAlerts() {
@@ -4483,16 +4524,16 @@ function markAlertAsDismissed(identifier, durationMs = 45000) {
         const snoozed = JSON.parse(sessionStorage.getItem('snoozed_human_alerts') || '{}');
         snoozed[String(identifier)] = Date.now() + durationMs;
         sessionStorage.setItem('snoozed_human_alerts', JSON.stringify(snoozed));
-    } catch (e) {}
+    } catch (e) { }
 }
 
-window.unmarkAlertAsDismissed = function(identifier) {
+window.unmarkAlertAsDismissed = function (identifier) {
     if (!identifier) return;
     try {
         const snoozed = JSON.parse(sessionStorage.getItem('snoozed_human_alerts') || '{}');
         delete snoozed[String(identifier)];
         sessionStorage.setItem('snoozed_human_alerts', JSON.stringify(snoozed));
-    } catch (e) {}
+    } catch (e) { }
 };
 
 window.retriggerBotFlow = async function (sessionIdOrPhone) {
@@ -4641,7 +4682,7 @@ window.fetchPendingHumanAlerts = async function () {
                     alerts = [];
                 }
             }
-        } catch (e) {}
+        } catch (e) { }
 
         const dismissedList = getDismissedAlerts();
         const activeAlerts = alerts.filter(a =>
@@ -5193,7 +5234,7 @@ window.openPasswordResetOtpModal = function (options = {}) {
 };
 
 // Helper function to make dialer modal smoothly draggable across screen
-window.makeDialerDraggable = function(modalEl, handleEl) {
+window.makeDialerDraggable = function (modalEl, handleEl) {
     if (!modalEl || !handleEl) return;
     let isDragging = false;
     let startX = 0, startY = 0, initialLeft = 0, initialTop = 0;
@@ -5264,7 +5305,7 @@ window.makeDialerDraggable = function(modalEl, handleEl) {
 // ============================================================
 // GLOBAL CLICK-TO-CALL PHONE DIALER WIDGET
 // ============================================================
-window.initGlobalPhoneDialer = function() {
+window.initGlobalPhoneDialer = function () {
     if (document.getElementById('globalPhoneDialerModal')) return;
 
     // 0. Inject Dialing CSS Styles dynamically into head
@@ -5571,7 +5612,7 @@ window.initGlobalPhoneDialer = function() {
 };
 
 // Toggle Dialer Modal
-window.toggleGlobalDialer = function(phoneToPreload) {
+window.toggleGlobalDialer = function (phoneToPreload) {
     const modal = document.getElementById('globalPhoneDialerModal');
     if (!modal) {
         window.initGlobalPhoneDialer();
@@ -5592,7 +5633,7 @@ window.toggleGlobalDialer = function(phoneToPreload) {
 };
 
 // Keypad digit press
-window.dialerPressDigit = function(digit) {
+window.dialerPressDigit = function (digit) {
     const numInput = document.getElementById('globalDialerNumberInput');
     if (!numInput) return;
     numInput.value += digit;
@@ -5600,7 +5641,7 @@ window.dialerPressDigit = function(digit) {
 };
 
 // Backspace
-window.dialerPressBackspace = function() {
+window.dialerPressBackspace = function () {
     const numInput = document.getElementById('globalDialerNumberInput');
     if (!numInput) return;
     numInput.value = numInput.value.slice(0, -1);
@@ -5608,7 +5649,7 @@ window.dialerPressBackspace = function() {
 };
 
 // Reset dialer UI
-window.resetGlobalDialerCall = function() {
+window.resetGlobalDialerCall = function () {
     const numInput = document.getElementById('globalDialerNumberInput');
     if (numInput) numInput.value = '';
     const banner = document.getElementById('globalDialerStatusBanner');
@@ -5621,7 +5662,7 @@ window.resetGlobalDialerCall = function() {
 };
 
 // Trigger Call
-window.triggerGlobalDialerCall = async function() {
+window.triggerGlobalDialerCall = async function () {
     const numInput = document.getElementById('globalDialerNumberInput');
     const phone = numInput ? numInput.value.trim() : '';
 
@@ -6280,7 +6321,7 @@ function playWebAudioChime() {
         }
 
         const now = ctx.currentTime;
-        
+
         // 2-tone melodic notification chime: D5 (587.33Hz) -> A5 (880Hz)
         const osc1 = ctx.createOscillator();
         const gain1 = ctx.createGain();
@@ -6314,7 +6355,7 @@ function isPaymentOrderDismissed(orderId) {
         const snoozed = JSON.parse(sessionStorage.getItem('snoozed_payment_orders') || '{}');
         const exp = snoozed[String(orderId)];
         if (exp && Date.now() < exp) return true;
-    } catch (e) {}
+    } catch (e) { }
     return false;
 }
 
@@ -6324,7 +6365,7 @@ function snoozePaymentOrder(orderId, durationMs = 45000) {
         const snoozed = JSON.parse(sessionStorage.getItem('snoozed_payment_orders') || '{}');
         snoozed[String(orderId)] = Date.now() + durationMs;
         sessionStorage.setItem('snoozed_payment_orders', JSON.stringify(snoozed));
-    } catch (e) {}
+    } catch (e) { }
 }
 
 function unmarkPaymentOrderDismissed(orderId) {
@@ -6333,11 +6374,11 @@ function unmarkPaymentOrderDismissed(orderId) {
         const snoozed = JSON.parse(sessionStorage.getItem('snoozed_payment_orders') || '{}');
         delete snoozed[String(orderId)];
         sessionStorage.setItem('snoozed_payment_orders', JSON.stringify(snoozed));
-    } catch (e) {}
+    } catch (e) { }
     try {
         sessionStorage.removeItem('dismissed_payment_order_id');
         sessionStorage.removeItem('dismissed_payment_order_ids');
-    } catch (e) {}
+    } catch (e) { }
 }
 
 // Floating Alert Renderer
@@ -6558,7 +6599,7 @@ window.viewPaymentScreenshotModal = function (imageUrl, encodedData) {
     let data = {};
     try {
         if (encodedData) data = JSON.parse(decodeURIComponent(encodedData));
-    } catch (e) {}
+    } catch (e) { }
 
     const orderId = data.order_id || '';
     const orderNumber = data.order_number || (orderId ? `SGB-${orderId}` : '');
@@ -6891,8 +6932,8 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
                 'Authorization': `Bearer ${token}`
             },
             body: JSON.stringify({ action, entity_type, entity_id, details, metadata })
-        }).catch(() => {});
-    } catch (e) {}
+        }).catch(() => { });
+    } catch (e) { }
 };
 
 // ─── Collapsible / Mini Sidebar (Icons Only) ───────────────────────

@@ -577,11 +577,15 @@
                         </h4>
 
                         <!-- Existing Dealer Selection or Fill New -->
-                        <div>
-                            <label style="font-size:0.8rem;font-weight:700;color:#475569;display:block;margin-bottom:4px;">Auto-fill from Existing Dealer (Optional)</label>
-                            <select id="nvDealerSelect" class="filter-select" style="width:100%;" onchange="autoFillDealerInfo(this.value)">
-                                <option value="">-- Select an Existing Dealer or Fill New Details Below --</option>
-                            </select>
+                        <div style="position:relative;">
+                            <label style="font-size:0.8rem;font-weight:700;color:#475569;display:block;margin-bottom:4px;">Search Existing Dealer (Optional)</label>
+                            <div style="position:relative;">
+                                <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:0.85rem;top:50%;transform:translateY(-50%);color:#94a3b8;font-size:0.82rem;pointer-events:none;"></i>
+                                <input type="text" id="nvDealerSearchInput" autocomplete="off" placeholder="Search dealer by name, phone, or city..." oninput="filterNvDealerSearch()" onfocus="filterNvDealerSearch()" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:0.6rem 2.2rem 0.6rem 2.25rem;font-size:0.85rem;outline:none;background:#fff;">
+                                <button type="button" id="nvDealerSearchClear" onclick="clearNvDealerSearch()" title="Clear selected dealer" style="display:none;position:absolute;right:0.6rem;top:50%;transform:translateY(-50%);background:none;border:none;color:#94a3b8;cursor:pointer;font-size:1.1rem;line-height:1;">&times;</button>
+                            </div>
+                            <input type="hidden" id="nvDealerSelect" value="">
+                            <div id="nvDealerSearchResults" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 25px rgba(0,0,0,0.12);max-height:220px;overflow-y:auto;z-index:50;"></div>
                         </div>
 
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">

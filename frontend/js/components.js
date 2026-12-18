@@ -2152,7 +2152,8 @@ async function initLeadList(filters = {}, page = 1) {
     if (scoreF && scoreF.value !== 'all') params.set('score', scoreF.value);
     if (priorityF && priorityF.value !== 'all') params.set('priority', priorityF.value);
     if (timeSlotF && timeSlotF.value !== 'all') params.set('time_slot', timeSlotF.value);
-    if (campaignF && campaignF.value !== 'all') params.set('campaign_id', campaignF.value);
+    const activeCampVal = (campaignF && campaignF.value !== 'all') ? campaignF.value : (campaignInactiveF && campaignInactiveF.value !== 'all' ? campaignInactiveF.value : 'all');
+    if (activeCampVal !== 'all') params.set('campaign_id', activeCampVal);
 
     if (staffF && staffF.value !== 'all') {
         if (staffF.value === 'unassigned') {

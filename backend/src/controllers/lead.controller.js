@@ -104,6 +104,18 @@ exports.getLeads = async (req, res) => {
                     SELECT 1 FROM campaigns c
                     WHERE TRIM(REPLACE(REPLACE(c.tag_line, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', ''))
                 )`;
+            } else if (req.query.campaign_id === 'all_active') {
+                query += ` AND EXISTS (
+                    SELECT 1 FROM campaigns c
+                    WHERE LOWER(c.status) = 'active'
+                      AND TRIM(REPLACE(REPLACE(c.tag_line, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', ''))
+                )`;
+            } else if (req.query.campaign_id === 'all_inactive') {
+                query += ` AND EXISTS (
+                    SELECT 1 FROM campaigns c
+                    WHERE LOWER(c.status) != 'active'
+                      AND TRIM(REPLACE(REPLACE(c.tag_line, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', ''))
+                )`;
             } else {
                 const [[campaign]] = await pool.query('SELECT id, tag_line FROM campaigns WHERE id = ? OR campaign_id = ?', [req.query.campaign_id, req.query.campaign_id]);
                 if (campaign) {

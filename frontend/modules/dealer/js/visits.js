@@ -124,13 +124,79 @@ function populateDealerDropdowns(dealers) {
     }
 }
 
+// Searchable Existing Dealer Picker
+window.filterNvDealerSearch = function () {
+    const input = document.getElementById('nvDealerSearchInput');
+    const resultsEl = document.getElementById('nvDealerSearchResults');
+    const clearBtn = document.getElementById('nvDealerSearchClear');
+    if (!input || !resultsEl) return;
+
+    const q = (input.value || '').trim().toLowerCase();
+    if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+
+    const matches = (allDealers || []).filter(d => {
+        if (!q) return true;
+        const name = (d.dealer_name || '').toLowerCase();
+        const contact = (d.contact_person || '').toLowerCase();
+        const phone = (d.phone || d.contact_number || '').toLowerCase();
+        const loc = [d.town_village || d.city, d.district].filter(Boolean).join(', ').toLowerCase();
+        return name.includes(q) || contact.includes(q) || phone.includes(q) || loc.includes(q);
+    }).slice(0, 40);
+
+    if (!matches.length) {
+        resultsEl.innerHTML = '<div style="padding:0.75rem 1rem;color:#94a3b8;font-size:0.82rem;text-align:center;">No matching dealers found.</div>';
+    } else {
+        resultsEl.innerHTML = matches.map(d => {
+            const loc = [d.town_village || d.city, d.district].filter(Boolean).join(', ');
+            const hasOrders = dealerPurchasedProductsMap.has(String(d.dealer_id));
+            return `
+                <div onclick="selectNvDealerFromSearch('${d.dealer_id}')" style="padding:0.6rem 0.9rem;cursor:pointer;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#ffffff'">
+                    <div>
+                        <div style="font-weight:700;font-size:0.84rem;color:#0f172a;">${d.dealer_name || ''}</div>
+                        <div style="font-size:0.74rem;color:#64748b;">${d.phone || d.contact_number || ''}${loc ? ' • ' + loc : ''}</div>
+                    </div>
+                    ${hasOrders ? '<span style="font-size:0.68rem;font-weight:700;background:#ecfdf5;color:#059669;padding:2px 6px;border-radius:999px;white-space:nowrap;">Purchased</span>' : ''}
+                </div>
+            `;
+        }).join('');
+    }
+    resultsEl.style.display = 'block';
+};
+
+window.selectNvDealerFromSearch = function (dealerId) {
+    const resultsEl = document.getElementById('nvDealerSearchResults');
+    if (resultsEl) resultsEl.style.display = 'none';
+    autoFillDealerInfo(dealerId);
+};
+
+window.clearNvDealerSearch = function () {
+    const resultsEl = document.getElementById('nvDealerSearchResults');
+    if (resultsEl) resultsEl.style.display = 'none';
+    autoFillDealerInfo('');
+};
+
+document.addEventListener('click', (e) => {
+    const resultsEl = document.getElementById('nvDealerSearchResults');
+    const searchInput = document.getElementById('nvDealerSearchInput');
+    if (resultsEl && !resultsEl.contains(e.target) && e.target !== searchInput) {
+        resultsEl.style.display = 'none';
+    }
+});
+
 // Auto-fill Dealer Info & Display Question 11 ONLY for Dealers with Prior Purchases
 function autoFillDealerInfo(dealerId) {
+    const hiddenSelect = document.getElementById('nvDealerSelect');
+    const searchInput = document.getElementById('nvDealerSearchInput');
+    const clearBtn = document.getElementById('nvDealerSearchClear');
+    if (hiddenSelect) hiddenSelect.value = dealerId || '';
+
     const stockContainer = document.getElementById('sectionCurrentStockContainer');
     const stockTbody = document.getElementById('visitCurrentStockTbody');
     const outcomeSection = document.getElementById('visitOutcomeSectionContainer');
 
     if (!dealerId) {
+        if (searchInput) searchInput.value = '';
+        if (clearBtn) clearBtn.style.display = 'none';
         // New dealer creation mode -> SHOW Visit Status / Dealer Conversion cards
         if (outcomeSection) outcomeSection.style.display = 'block';
         selectVisitOutcome('converted');
@@ -156,6 +222,8 @@ function autoFillDealerInfo(dealerId) {
 
     const dealer = allDealers.find(d => String(d.dealer_id) === String(dealerId));
     if (dealer) {
+        if (searchInput) searchInput.value = dealer.dealer_name || '';
+        if (clearBtn) clearBtn.style.display = 'block';
         const firmInput = document.getElementById('nvFirmName');
         const nameInput = document.getElementById('nvDealerName');
         const contactInput = document.getElementById('nvContact');

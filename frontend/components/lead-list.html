@@ -475,12 +475,15 @@
         </div>
         <div class="filter-group">
             <span class="filter-label"><i class="fa-solid fa-bullhorn"></i> CAMPAIGN</span>
-            <select id="leadCampaignFilter" class="date-input" style="max-width: 185px;">
+            <button id="btnCampaignAll" class="btn-filter-secondary" type="button">ALL</button>
+            <select id="leadCampaignFilter" class="date-input" style="max-width: 175px;">
                 <option value="all">Active Campaigns (All)</option>
+                <option value="all_active">All Active Campaigns Only</option>
                 <option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>
             </select>
             <select id="leadCampaignInactiveFilter" class="date-input" style="max-width: 185px;">
                 <option value="all">Inactive Campaigns (All)</option>
+                <option value="all_inactive">All Inactive Campaigns Only</option>
             </select>
         </div>
         <div class="filter-group">

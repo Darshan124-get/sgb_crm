@@ -1940,7 +1940,10 @@ async function initLeadList(filters = {}, page = 1) {
                     });
                     if (response.ok) {
                         const allUsers = await response.json();
-                        const users = allUsers.filter(u => u.role_name && (u.role_name.includes('executive') || u.role_name.includes('sales') || u.role_name.includes('manager') || u.role_name.includes('telecaller') || u.role_name.includes('dealer') || u.role_name === 'viewer' || u.role_name === 'sales'));
+                        const users = allUsers.filter(u => {
+                            const r = (u.role_name || '').toLowerCase();
+                            return r.includes('sales') || r.includes('telecaller') || r.includes('dealer');
+                        });
 
                         const val = staffF.value;
                         let html = '<option value="all">All Staff</option><option value="unassigned">Unassigned</option>';
@@ -1960,6 +1963,16 @@ async function initLeadList(filters = {}, page = 1) {
 
     const campaignF = document.getElementById('leadCampaignFilter');
     const campaignInactiveF = document.getElementById('leadCampaignInactiveFilter');
+    const btnCampaignAll = document.getElementById('btnCampaignAll');
+
+    if (btnCampaignAll && !btnCampaignAll.dataset.listenerSet) {
+        btnCampaignAll.dataset.listenerSet = 'true';
+        btnCampaignAll.onclick = () => {
+            if (campaignF) campaignF.value = 'all';
+            if (campaignInactiveF) campaignInactiveF.value = 'all';
+            initLeadList(window.currentBaseFilters);
+        };
+    }
 
     const renderCampaignFilterOptions = () => {
         if (!Array.isArray(window._cachedCampaignsList)) return;
@@ -1975,6 +1988,7 @@ async function initLeadList(filters = {}, page = 1) {
         if (campaignF) {
             const prevActive = campaignF.value;
             let activeHtml = '<option value="all">Active Campaigns (All)</option>';
+            activeHtml += '<option value="all_active">All Active Campaigns Only</option>';
             activeHtml += '<option value="direct_whatsapp">Direct WhatsApp / No Campaign (Hi, Hello, etc.)</option>';
             activeHtml += activeCampaigns.map(formatOpt).join('');
             campaignF.innerHTML = activeHtml;
@@ -1984,6 +1998,7 @@ async function initLeadList(filters = {}, page = 1) {
         if (campaignInactiveF) {
             const prevInactive = campaignInactiveF.value;
             let inactiveHtml = '<option value="all">Inactive Campaigns (All)</option>';
+            inactiveHtml += '<option value="all_inactive">All Inactive Campaigns Only</option>';
             inactiveHtml += inactiveCampaigns.map(formatOpt).join('');
             campaignInactiveF.innerHTML = inactiveHtml;
             campaignInactiveF.value = Array.from(campaignInactiveF.options).some(o => o.value === prevInactive) ? prevInactive : 'all';
@@ -2721,12 +2736,15 @@ window.openBulkAssignModal = async function () {
 
                 ${warningHtml}
 
-                <div class="form-group" style="margin-bottom: 1.5rem;">
+                <div class="form-group" style="margin-bottom: 1.5rem; position: relative;">
                     <label style="display: block; margin-bottom: 0.5rem; color: #475569; font-weight: 700; font-size: 0.85rem;">SELECT TEAM MEMBER</label>
-                    <select id="bulkStaffSelect" class="form-control-premium" style="width: 100%; border: 1px solid #cbd5e1; padding: 0.6rem; border-radius: 8px;">
-                        <option value="">Choose a staff member...</option>
-                        ${users.map(u => `<option value="${u.user_id}">${u.name} — ${u.language || 'General'}</option>`).join('')}
-                    </select>
+                    <div style="position: relative;">
+                        <i class="fas fa-search" style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.85rem; pointer-events: none;"></i>
+                        <input type="text" id="bulkStaffSearchInput" autocomplete="off" placeholder="Type staff name or language to search..." oninput="window.filterBulkStaffSearch()" style="width: 100%; border: 1px solid #cbd5e1; padding: 0.6rem 2.2rem 0.6rem 2.25rem; border-radius: 8px; font-size: 0.9rem; outline: none;">
+                        <button type="button" id="bulkStaffSearchClear" onclick="window.clearBulkStaffSearch()" style="display: none; position: absolute; right: 0.6rem; top: 50%; transform: translateY(-50%); background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 1.1rem; line-height: 1;">&times;</button>
+                    </div>
+                    <input type="hidden" id="bulkStaffSelect" value="">
+                    <div id="bulkStaffSearchResults" style="display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); max-height: 220px; overflow-y: auto; z-index: 100;"></div>
                 </div>
 
                 <div style="display: flex; gap: 0.75rem;">
@@ -2737,10 +2755,71 @@ window.openBulkAssignModal = async function () {
                 </div>
             </div>
         `;
+        window._bulkAssignUsersList = users;
         window.showModal({ title: 'Manual Multi-Assignment', content, hideFooter: true });
     } catch (err) {
         window.showAlert("Error", "Failed to load staff list. Please try again.", "error");
     }
+};
+
+window.filterBulkStaffSearch = function () {
+    const input = document.getElementById('bulkStaffSearchInput');
+    const resultsEl = document.getElementById('bulkStaffSearchResults');
+    const clearBtn = document.getElementById('bulkStaffSearchClear');
+    const hiddenEl = document.getElementById('bulkStaffSelect');
+    if (!input || !resultsEl) return;
+
+    const q = (input.value || '').trim().toLowerCase();
+    if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+    if (hiddenEl) hiddenEl.value = '';
+
+    if (!q) {
+        resultsEl.style.display = 'none';
+        resultsEl.innerHTML = '';
+        return;
+    }
+
+    const matches = (window._bulkAssignUsersList || []).filter(u => {
+        const name = (u.name || '').toLowerCase();
+        const lang = (u.language || 'General').toLowerCase();
+        return name.includes(q) || lang.includes(q);
+    });
+
+    if (!matches.length) {
+        resultsEl.innerHTML = '<div style="padding: 0.75rem 1rem; color: #94a3b8; font-size: 0.85rem; text-align: center;">No matching staff found.</div>';
+    } else {
+        resultsEl.innerHTML = matches.map(u => `
+            <div onclick="window.selectBulkStaff('${u.user_id}', '${(u.name || '').replace(/'/g, "\\'")} — ${(u.language || 'General').replace(/'/g, "\\'")}')" style="padding: 0.65rem 0.9rem; cursor: pointer; border-bottom: 1px solid #f1f5f9; font-size: 0.88rem; color: #0f172a;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='#ffffff'">
+                <strong>${u.name}</strong> <span style="color: #64748b;">— ${u.language || 'General'}</span>
+            </div>
+        `).join('');
+    }
+    resultsEl.style.display = 'block';
+};
+
+window.selectBulkStaff = function (userId, label) {
+    const input = document.getElementById('bulkStaffSearchInput');
+    const resultsEl = document.getElementById('bulkStaffSearchResults');
+    const clearBtn = document.getElementById('bulkStaffSearchClear');
+    const hiddenEl = document.getElementById('bulkStaffSelect');
+    if (hiddenEl) hiddenEl.value = userId;
+    if (input) input.value = label;
+    if (clearBtn) clearBtn.style.display = 'block';
+    if (resultsEl) resultsEl.style.display = 'none';
+};
+
+window.clearBulkStaffSearch = function () {
+    const input = document.getElementById('bulkStaffSearchInput');
+    const resultsEl = document.getElementById('bulkStaffSearchResults');
+    const clearBtn = document.getElementById('bulkStaffSearchClear');
+    const hiddenEl = document.getElementById('bulkStaffSelect');
+    if (hiddenEl) hiddenEl.value = '';
+    if (input) {
+        input.value = '';
+        input.focus();
+    }
+    if (clearBtn) clearBtn.style.display = 'none';
+    if (resultsEl) resultsEl.style.display = 'none';
 };
 
 window.autoAssignSelected = async function () {

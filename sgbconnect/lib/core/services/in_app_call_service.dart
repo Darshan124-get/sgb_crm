@@ -137,6 +137,13 @@ class InAppCallService {
       answerCall();
     }
 
+    if (status == InAppCallStatus.ringing &&
+        isIncoming &&
+        !_wasAutoAnsweredOutbound &&
+        phone.isNotEmpty) {
+      _resolveIncomingCallerFromBackend(phone);
+    }
+
     if (status == InAppCallStatus.active && _callActiveAt == null) {
       _callActiveAt = DateTime.now();
     }
@@ -223,6 +230,31 @@ class InAppCallService {
   static Future<void> requestCallPermissions() async {
     try {
       await _channel.invokeMethod('requestCallPermissions');
+    } catch (_) {}
+  }
+
+  static Future<void> _resolveIncomingCallerFromBackend(String didPhone) async {
+    try {
+      final res = await ApiClient.get(
+        '/telephony/active-incoming?did=${Uri.encodeComponent(didPhone)}',
+      );
+      final data = res.data?['data'];
+      if (data is Map) {
+        final realPhone = (data['customer_phone'] ?? '').toString();
+        final realName = (data['customer_name'] ?? '').toString();
+        final leadIdStr = (data['lead_id'] ?? '').toString();
+        if (realPhone.isNotEmpty) {
+          final cur = callState.value;
+          callState.value = InAppCallInfo(
+            status: cur.status,
+            phone: realPhone,
+            callerName: realName.isNotEmpty ? realName : cur.callerName,
+            isIncoming: cur.isIncoming,
+            leadId: leadIdStr.isNotEmpty ? leadIdStr : cur.leadId,
+            lead: cur.lead,
+          );
+        }
+      }
     } catch (_) {}
   }
 

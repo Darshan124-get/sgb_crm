@@ -13,15 +13,15 @@ class ApiConfig {
   /// Production host
   static const String productionUrl = 'https://paleturquoise-elk-361855.hostingersite.com/api';
 
-  /// Default local backend URL
-  static String get defaultBaseUrl => localUrl;
+  /// Default production backend URL
+  static String get defaultBaseUrl => productionUrl;
 
-  /// Candidate hosts (local)
+  /// Candidate hosts (production)
   static List<String> get candidateHosts => const [
-        localUrl,
+        productionUrl,
       ];
 
-  static String _activeBaseUrl = localUrl;
+  static String _activeBaseUrl = productionUrl;
 
   static String get baseUrl {
     if (_activeBaseUrl.isNotEmpty) return _activeBaseUrl;

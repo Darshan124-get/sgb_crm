@@ -5,6 +5,9 @@ const AcefoneProviderService = require('./acefone_provider.service');
 const storageService = require('./storage.service');
 const axios = require('axios');
 
+// In-memory store for active inbound calls (DID/Agent -> Customer & Lead)
+const activeInboundCalls = new Map();
+
 class TelephonyService {
     /**
      * Get active telephony integration & connection state
@@ -1030,6 +1033,84 @@ class TelephonyService {
     /**
      * Webhook Ingestion & Idempotency Pipeline with Resilient Deadlock Retry
      */
+    static async trackInboundWebhook(payload, integrationId) {
+        const rawDir = String(payload.direction || payload.call_type || payload.type || '').toLowerCase();
+        const customerRaw = payload.caller_id_number || payload.caller_id || payload.from || payload.customer_number || payload.call_from_number || '';
+        const didRaw = payload.dialed_did || payload.did || payload.virtual_number || payload.call_to_number || '';
+        const custDigits = String(customerRaw).replace(/\D/g, '').slice(-10);
+        const didDigits = String(didRaw).replace(/\D/g, '').slice(-10);
+
+        if (!custDigits || custDigits.length < 8) return;
+        // Only track if explicitly inbound or if we have a caller_id_number + dialed_did
+        const isInbound = rawDir.includes('inbound') || rawDir.includes('incoming') || Boolean(payload.caller_id_number || payload.dialed_did);
+        if (!isInbound) return;
+
+        const statusStr = String(payload.status || payload.call_status || payload.event || '').toLowerCase();
+        const isEnded = statusStr.includes('hangup') || statusStr.includes('end') || statusStr.includes('miss') || statusStr.includes('complete');
+
+        if (isEnded) {
+            if (didDigits) activeInboundCalls.delete(`did:${didDigits}`);
+            return;
+        }
+
+        let lead = null;
+        try {
+            const [leads] = await pool.query(
+                `SELECT id, name, phone, status, score FROM leads WHERE phone LIKE ? ORDER BY id DESC LIMIT 1`,
+                [`%${custDigits}`]
+            );
+            if (leads.length > 0) lead = leads[0];
+        } catch (e) {}
+
+        const entry = {
+            customer_phone: customerRaw.toString(),
+            customer_digits: custDigits,
+            customer_name: lead?.name || null,
+            lead_id: lead?.id || null,
+            lead_status: lead?.status || null,
+            lead_score: lead?.score || null,
+            did: didRaw.toString(),
+            did_digits: didDigits,
+            timestamp: Date.now(),
+        };
+
+        if (didDigits) activeInboundCalls.set(`did:${didDigits}`, entry);
+        activeInboundCalls.set('latest', entry);
+
+        // Also map to agent user_id if agent number/extension is in payload
+        const agentRaw = payload.agent_number || payload.answered_agent_number || payload.agent || payload.extension || '';
+        const agentDigits = String(agentRaw).replace(/\D/g, '').slice(-10);
+        if (agentDigits) {
+            try {
+                const [agents] = await pool.query(
+                    `SELECT crm_user_id FROM telephony_agents WHERE integration_id = ? AND (agent_phone LIKE ? OR acefone_agent_id = ?) LIMIT 1`,
+                    [integrationId, `%${agentDigits}`, String(agentRaw)]
+                );
+                if (agents.length > 0 && agents[0].crm_user_id) {
+                    activeInboundCalls.set(`user:${agents[0].crm_user_id}`, entry);
+                }
+            } catch (e) {}
+        }
+    }
+
+    static getActiveIncomingCall({ userId, did }) {
+        const now = Date.now();
+        const maxAgeMs = 90 * 1000;
+        const didDigits = String(did || '').replace(/\D/g, '').slice(-10);
+
+        const candidates = [];
+        if (userId) candidates.push(activeInboundCalls.get(`user:${userId}`));
+        if (didDigits) candidates.push(activeInboundCalls.get(`did:${didDigits}`));
+        candidates.push(activeInboundCalls.get('latest'));
+
+        for (const item of candidates) {
+            if (item && (now - item.timestamp) <= maxAgeMs) {
+                return item;
+            }
+        }
+        return null;
+    }
+
     static async processWebhook({ headers, payload, endpoint }) {
         const integration = await this.getIntegration();
         if (!integration) return { status: 404, message: 'Integration not found' };
@@ -1050,6 +1131,11 @@ class TelephonyService {
                 headers_json, payload_json, http_status, received_at
             ) VALUES (?, ?, ?, 'POST', ?, ?, ?, 200, NOW())
         `, [integration.id, requestId, providerEventId, endpoint || '/api/integrations/acefone/webhook', JSON.stringify(sanitizedHeaders), JSON.stringify(payload)]);
+
+        // Track active inbound calls for real-time Caller ID resolution on mobile
+        await this.trackInboundWebhook(payload, integration.id).catch(e => {
+            console.warn('[INBOUND TRACK WARN]', e.message);
+        });
 
         // Compute Canonical Hash
         const eventHash = this.computeCanonicalEventHash(integration.id, payload);

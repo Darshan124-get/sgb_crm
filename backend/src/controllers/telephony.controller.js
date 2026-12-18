@@ -175,6 +175,17 @@ class TelephonyController {
         }
     }
 
+    static async getActiveIncomingCall(req, res) {
+        try {
+            const userId = req.user?.id || null;
+            const did = req.query?.did || '';
+            const data = TelephonyService.getActiveIncomingCall({ userId, did });
+            return res.json({ success: true, data });
+        } catch (err) {
+            return res.status(500).json({ success: false, message: err.message });
+        }
+    }
+
     static async handleWebhook(req, res) {
         try {
             const result = await TelephonyService.processWebhook({

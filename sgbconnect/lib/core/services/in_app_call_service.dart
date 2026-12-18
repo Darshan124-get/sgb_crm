@@ -246,7 +246,10 @@ class InAppCallService {
   static Future<void> endCall() async {
     try {
       await _channel.invokeMethod('endCall');
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      callState.value = const InAppCallInfo(status: InAppCallStatus.disconnected);
+    }
   }
 
   static Future<void> setMute(bool muted) async {

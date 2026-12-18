@@ -16,12 +16,9 @@ class ApiConfig {
   /// Default local backend URL
   static String get defaultBaseUrl => localUrl;
 
-  /// Candidate hosts prioritizing local backend
+  /// Candidate hosts (local)
   static List<String> get candidateHosts => const [
         localUrl,
-        altLocalUrl,
-        'http://10.0.2.2:5000/api',
-        hotspotUrl,
       ];
 
   static String _activeBaseUrl = localUrl;

@@ -1773,10 +1773,18 @@ class _LeadsPageState extends State<LeadsPage> with WidgetsBindingObserver {
                                                 duration: const Duration(seconds: 2),
                                               ),
                                             );
-                                            TelephonyService.initiateClickToCall(
+                                            final res = await TelephonyService.initiateClickToCall(
                                               destinationPhone: lead.phone,
                                               leadId: lead.id,
                                             );
+                                            if (mounted && !res.success) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(
+                                                  content: Text('Acefone Error: ${res.message}'),
+                                                  backgroundColor: const Color(0xFFDC2626),
+                                                ),
+                                              );
+                                            }
                                           }
                                         } else if (direction == DismissDirection.endToStart) {
                                           WhatsAppNavigationHelper.openChatForLead(

@@ -166,10 +166,13 @@ class FlowEngine {
                     // Collect all valid trigger strings from both keywords and campaignTagline
                     const triggerList = [];
                     if (config.keywords) {
+                        const kwStr = String(config.keywords).trim().toLowerCase();
+                        if (kwStr) triggerList.push(kwStr);
                         triggerList.push(...String(config.keywords).split(/,|\n/).map(w => w.trim().toLowerCase()).filter(Boolean));
                     }
                     if (config.campaignTagline) {
-                        triggerList.push(...String(config.campaignTagline).split(/,|\n/).map(w => w.trim().toLowerCase()).filter(Boolean));
+                        const fullTagline = String(config.campaignTagline).trim().toLowerCase();
+                        if (fullTagline) triggerList.push(fullTagline);
                     }
 
                     if (triggerList.length > 0) {

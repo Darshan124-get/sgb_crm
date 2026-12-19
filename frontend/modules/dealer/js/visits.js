@@ -41,6 +41,7 @@ async function loadVisitData() {
         await loadDealerOrdersAndPurchasedProducts();
 
         populateDealerDropdowns(allDealers);
+        await fetchDbVisits();
         compileVisitRecords(allDealers);
         populateStaffDropdown(allVisits);
         updateKPIs(allVisits);
@@ -286,9 +287,91 @@ function selectVisitOutcome(outcome) {
     }
 }
 
-// Compile all visit records (from official dealers & local prospect logs)
+let dbVisitsCache = [];
+
+async function fetchDbVisits() {
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/dealers/visits`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.success && Array.isArray(data.visits)) {
+                dbVisitsCache = data.visits;
+            }
+        }
+    } catch (e) {
+        console.warn('Could not fetch DB visits:', e.message);
+    }
+}
+
+async function saveVisitToDb(visitObj) {
+    try {
+        const token = localStorage.getItem('token');
+        await fetch(`${API_URL}/dealers/visits`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(visitObj)
+        });
+    } catch (e) {
+        console.warn('Could not save visit to DB:', e.message);
+    }
+}
+
+async function deleteVisitFromDb(visitId) {
+    try {
+        const token = localStorage.getItem('token');
+        await fetch(`${API_URL}/dealers/visits/${encodeURIComponent(visitId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+    } catch (e) {
+        console.warn('Could not delete visit from DB:', e.message);
+    }
+}
+
+// Compile all visit records (from official dealers, DB & local prospect logs)
 function compileVisitRecords(dealers) {
     allVisits = [];
+    const seenIds = new Set();
+    dbVisitsCache.forEach(v => {
+        const vId = String(v.id || '');
+        if (vId && !seenIds.has(vId)) {
+            seenIds.add(vId);
+            const rawFd = v.formData || (v.survey_data && Object.keys(v.survey_data).length ? v.survey_data : null);
+            let normalizedFd = rawFd;
+            if (rawFd && !rawFd.req && rawFd.q1 !== undefined) {
+                const q8Str = String(rawFd.q8 || '');
+                const staffMatch = q8Str.match(/Staff:\s*([^|]+)/i);
+                const ageMatch = q8Str.match(/Business Age:\s*([^|]+?)(?:\s*years)?(?:\||$)/i);
+                const modeMatch = q8Str.match(/Mode:\s*(.+)$/i);
+                normalizedFd = {
+                    ...rawFd,
+                    req: rawFd.q1 || '',
+                    crops: rawFd.q2 || '',
+                    topProducts: rawFd.q3 || '',
+                    brushCuttersQty: String(rawFd.q4 || '').replace(/\s*units\s*\/\s*year/i, '').trim(),
+                    brushCuttersBrands: rawFd.q5 || '',
+                    competitors: rawFd.q6 || '',
+                    branches: rawFd.q7 || '',
+                    staffCount: staffMatch ? staffMatch[1].trim() : '',
+                    businessYears: ageMatch ? ageMatch[1].replace(/years/i, '').trim() : '',
+                    salesType: modeMatch ? modeMatch[1].trim() : 'B2B'
+                };
+            }
+            allVisits.push({
+                ...v,
+                dealer_name: v.dealer_name || v.firm_name || 'Dealer',
+                town_village: v.town_village || v.location || '',
+                formData: normalizedFd,
+                is_converted: v.visit_outcome !== 'prospect'
+            });
+        }
+    });
     let deletedVisitIds = [];
     try {
         deletedVisitIds = JSON.parse(localStorage.getItem('sgb_deleted_visit_ids')) || [];
@@ -778,7 +861,7 @@ function renderVisitsTable(visits) {
                             </button>
                         ` : `
                             <button class="btn-outline-card" onclick="viewVisitDetail('${v.id}')" style="padding:0.45rem 0.85rem;font-size:0.8rem;">
-                                <i class="fa-solid fa-circle-info"></i> Log Info
+                                <i class="fa-solid fa-eye"></i> View
                             </button>
                         `}
                     </div>

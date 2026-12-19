@@ -5,6 +5,9 @@ const orderController = require('../controllers/order.controller');
 const { authenticateToken, isAdmin, isAdminOrSales } = require('../middleware/auth.middleware');
 
 // Specific routes FIRST
+router.get('/visits', authenticateToken, dealerController.getDealerVisits);
+router.post('/visits', authenticateToken, dealerController.saveDealerVisit);
+router.delete('/visits/:visitId', authenticateToken, dealerController.deleteDealerVisit);
 router.get('/orders', authenticateToken, dealerController.getDealerOrders);
 router.get('/orders/:orderId/payments', authenticateToken, dealerController.getOrderPaymentHistory);
 router.put('/orders/:orderId', authenticateToken, isAdminOrSales, dealerController.updateDealerOrder);

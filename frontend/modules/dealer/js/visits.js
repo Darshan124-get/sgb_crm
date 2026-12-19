@@ -643,12 +643,27 @@ function removeVisitFromStorage(visitId) {
     } catch (e) {}
 }
 
+function isVisitAdminUser() {
+    try {
+        const u = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : JSON.parse(localStorage.getItem('user') || '{}');
+        const r = (u.role || '').toLowerCase();
+        return r === 'admin' || r === 'super-admin';
+    } catch (e) {
+        return false;
+    }
+}
+
 // Delete Single Visit Record
 async function deleteSingleVisit(visitId) {
+    if (!isVisitAdminUser()) {
+        if (window.showAlert) window.showAlert('Access Denied', 'Only Admin can delete visit records.', 'error');
+        return;
+    }
     const visit = allVisits.find(v => String(v.id) === String(visitId));
     const name = visit ? (visit.dealer_name || 'this record') : 'this record';
     if (!confirm(`Are you sure you want to delete the visit record for "${name}"?`)) return;
 
+    await deleteVisitFromDb(visitId);
     removeVisitFromStorage(visitId);
     selectedVisitIds.delete(String(visitId));
 
@@ -780,6 +795,19 @@ async function handleEditVisitSubmit(e) {
         }
     }
 
+    await saveVisitToDb({
+        visit_id: visit.id,
+        dealer_id: visit.dealer_id || null,
+        firm_name: firmName,
+        contact_person: dealerName,
+        phone: contact,
+        location: location,
+        visited_date: visitedDate,
+        visited_by: visitedBy,
+        visit_outcome: visit.is_converted ? 'converted' : 'prospect',
+        survey_data: visit.formData
+    });
+
     if (window.showAlert) {
         window.showAlert('Success', `Visit record for "${firmName}" updated successfully.`, 'success');
     } else {
@@ -852,9 +880,11 @@ function renderVisitsTable(visits) {
                         <button class="action-btn-square" title="Edit Visit Log" onclick="openEditVisitModal('${v.id}')" style="color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:0.45rem 0.65rem;border-radius:6px;cursor:pointer;font-size:0.8rem;font-weight:600;transition:all 0.15s ease;" onmouseover="this.style.background='#e0f2fe';" onmouseout="this.style.background='#f0f9ff';">
                             <i class="fa-regular fa-pen-to-square"></i>
                         </button>
+                        ${isVisitAdminUser() ? `
                         <button class="action-btn-square" title="Delete Visit Log" onclick="deleteSingleVisit('${v.id}')" style="color:#ef4444;background:#fef2f2;border:1px solid #fecaca;padding:0.45rem 0.65rem;border-radius:6px;cursor:pointer;font-size:0.8rem;font-weight:600;transition:all 0.15s ease;" onmouseover="this.style.background='#fee2e2';" onmouseout="this.style.background='#fef2f2';">
                             <i class="fa-regular fa-trash-can"></i>
                         </button>
+                        ` : ''}
                         ${hasQnA ? `
                             <button class="btn-amber" onclick="viewVisitDetail('${v.id}')" style="padding:0.45rem 0.85rem;font-size:0.8rem;">
                                 <i class="fa-solid fa-eye"></i> View Q&A
@@ -1184,8 +1214,20 @@ async function handleNewVisitSubmit(e) {
             try { localVisits = JSON.parse(localStorage.getItem(visitsKey)) || []; } catch (e) { localVisits = []; }
             localVisits.unshift(visitRecord);
             localStorage.setItem(visitsKey, JSON.stringify(localVisits));
+            await saveVisitToDb({
+                visit_id: newVisitId,
+                dealer_id: existingDealerId,
+                firm_name: firmName,
+                contact_person: dealerName,
+                phone: contact,
+                location: location,
+                visited_date: visitedDate,
+                visited_by: visitedBy,
+                visit_outcome: 'converted',
+                survey_data: formData
+            });
 
-            if (window.showAlert) {
+    if (window.showAlert) {
                 window.showAlert('Success', `Visit recorded for ${firmName}!`, 'success');
             }
 
@@ -1237,8 +1279,20 @@ async function handleNewVisitSubmit(e) {
             try { localVisits = JSON.parse(localStorage.getItem(visitsKey)) || []; } catch (e) { localVisits = []; }
             localVisits.unshift(visitRecord);
             localStorage.setItem(visitsKey, JSON.stringify(localVisits));
+            await saveVisitToDb({
+                visit_id: newVisitId,
+                dealer_id: newDealerId,
+                firm_name: firmName,
+                contact_person: dealerName,
+                phone: contact,
+                location: location,
+                visited_date: visitedDate,
+                visited_by: visitedBy,
+                visit_outcome: 'converted',
+                survey_data: formData
+            });
 
-            if (window.showAlert) {
+    if (window.showAlert) {
                 window.showAlert('Success', `Visit recorded and ${firmName} added to official Dealers List!`, 'success');
             }
 
@@ -1262,8 +1316,20 @@ async function handleNewVisitSubmit(e) {
             try { prospectVisits = JSON.parse(localStorage.getItem('sgb_prospect_visits')) || []; } catch (e) { prospectVisits = []; }
             prospectVisits.unshift(visitRecord);
             localStorage.setItem('sgb_prospect_visits', JSON.stringify(prospectVisits));
+            await saveVisitToDb({
+                visit_id: newVisitId,
+                dealer_id: null,
+                firm_name: firmName,
+                contact_person: dealerName,
+                phone: contact,
+                location: location,
+                visited_date: visitedDate,
+                visited_by: visitedBy,
+                visit_outcome: 'prospect',
+                survey_data: formData
+            });
 
-            if (window.showAlert) {
+    if (window.showAlert) {
                 window.showAlert('Success', `Field visit log recorded as Prospect (Dealer not added to Dealers list).`, 'success');
             }
         }
@@ -1388,7 +1454,7 @@ async function convertProspectToDealer(visitId) {
         localVisits.unshift(visitRecord);
         localStorage.setItem(visitsKey, JSON.stringify(localVisits));
 
-        if (window.showAlert) {
+    if (window.showAlert) {
             window.showAlert('Success', `"${visit.dealer_name}" successfully added to Dealers List!`, 'success');
         } else {
             alert(`"${visit.dealer_name}" successfully added to Dealers List!`);

@@ -2321,6 +2321,7 @@ async function loadChatHistory(phone, isPolling = false, forceScrollToBottom = f
 
 // Global State
 let selectedFile = null;
+let selectedFiles = [];
 
 // UI Elements
 const mediaPreviewModal = document.getElementById('media-preview-modal');
@@ -2352,22 +2353,31 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function handleSendMedia() {
-    if (!selectedFile || !activeCustomer) return;
+    const filesToSend = (selectedFiles && selectedFiles.length) ? [...selectedFiles] : (selectedFile ? [selectedFile] : []);
+    if (!filesToSend.length || !activeCustomer) return;
 
-    // Capture variables needed for background upload
-    const file = selectedFile;
     const phone = activeCustomer.phone;
     const caption = previewCaption.value.trim();
-    const mimeType = file.type;
-    const fileName = file.name;
 
     // 1. Immediately close the modal to prevent blocking the UI
     mediaPreviewModal.classList.remove('active');
     document.body.classList.remove('modal-open');
     selectedFile = null;
+    selectedFiles = [];
+
+    for (let idx = 0; idx < filesToSend.length; idx++) {
+        const file = filesToSend[idx];
+        const fileCaption = idx === 0 ? caption : '';
+        await sendSingleMediaFile(file, phone, fileCaption, idx);
+    }
+}
+
+async function sendSingleMediaFile(file, phone, caption, idx = 0) {
+    const mimeType = file.type;
+    const fileName = file.name;
 
     // 2. Optimistic UI update - Add uploading message to the chat
-    const msgId = 'upload-' + Date.now();
+    const msgId = 'upload-' + Date.now() + '-' + idx;
     const msgEl = document.createElement('div');
     msgEl.className = `message message-outgoing`;
     msgEl.id = msgId;
@@ -3712,42 +3722,57 @@ async function handleSend() {
 }
 
 function handleMediaSelect(e) {
-    const file = e.target.files[0];
-    if (!file || !activeCustomer) return;
+    const files = Array.from(e.target.files || []);
+    if (!files.length || !activeCustomer) return;
 
-    // Enforce Meta file size limits
-    const fileSizeMB = file.size / (1024 * 1024);
-    let maxLimit = 16; // default 16MB for audio/video
-    let typeLabel = 'File';
-    
-    if (file.type.startsWith('image/')) {
-        maxLimit = 5;
-        typeLabel = 'Image';
-    } else if (file.type.startsWith('audio/')) {
-        maxLimit = 16;
-        typeLabel = 'Audio';
-    } else if (file.type.startsWith('video/')) {
-        maxLimit = 16;
-        typeLabel = 'Video';
-    } else {
-        maxLimit = 100; // documents
-        typeLabel = 'Document';
+    const validFiles = [];
+    for (const file of files) {
+        const fileSizeMB = file.size / (1024 * 1024);
+        let maxLimit = 16;
+        let typeLabel = 'File';
+
+        if (file.type.startsWith('image/')) {
+            maxLimit = 5;
+            typeLabel = 'Image';
+        } else if (file.type.startsWith('audio/')) {
+            maxLimit = 16;
+            typeLabel = 'Audio';
+        } else if (file.type.startsWith('video/')) {
+            maxLimit = 16;
+            typeLabel = 'Video';
+        } else {
+            maxLimit = 100;
+            typeLabel = 'Document';
+        }
+
+        if (fileSizeMB > maxLimit) {
+            window.showAlert('Error', `${file.name}: ${typeLabel} is too large. Max limit is ${maxLimit}MB.`, 'error');
+            continue;
+        }
+        validFiles.push(file);
     }
 
-    if (fileSizeMB > maxLimit) {
-        window.showAlert('Error', `${typeLabel} is too large. Max limit is ${maxLimit}MB.`, 'error');
+    if (!validFiles.length) {
         e.target.value = '';
         return;
     }
 
-    selectedFile = file;
+    selectedFiles = validFiles;
+    selectedFile = validFiles[0];
 
-    if (file.type.startsWith('image/')) {
-        previewImg.src = URL.createObjectURL(file);
-        document.getElementById('image-preview-container').classList.remove('hidden');
-        document.getElementById('file-preview-container').classList.add('hidden');
+    if (validFiles.length === 1) {
+        const file = validFiles[0];
+        if (file.type.startsWith('image/')) {
+            previewImg.src = URL.createObjectURL(file);
+            document.getElementById('image-preview-container').classList.remove('hidden');
+            document.getElementById('file-preview-container').classList.add('hidden');
+        } else {
+            previewFileName.innerText = file.name;
+            document.getElementById('image-preview-container').classList.add('hidden');
+            document.getElementById('file-preview-container').classList.remove('hidden');
+        }
     } else {
-        previewFileName.innerText = file.name;
+        previewFileName.innerText = `${validFiles.length} files selected (${validFiles.map(f => f.name).join(', ')})`;
         document.getElementById('image-preview-container').classList.add('hidden');
         document.getElementById('file-preview-container').classList.remove('hidden');
     }

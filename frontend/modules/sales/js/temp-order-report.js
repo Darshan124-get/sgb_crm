@@ -603,6 +603,39 @@ function renderRecordsTable(records) {
             </td>
         </tr>`;
     }).join('');
+
+    // Render Telecaller-wise Breakdown for Daily Records
+    const tcSection = document.getElementById('dailyTcBreakdownSection');
+    const tcBody = document.getElementById('dailyTcBody');
+    if (tcSection && tcBody) {
+        if (!records || !records.length) {
+            tcSection.style.display = 'none';
+            tcBody.innerHTML = '';
+        } else {
+            const tcMap = new Map();
+            records.forEach(r => {
+                const name = r.telecaller_name || 'Unknown';
+                if (!tcMap.has(name)) {
+                    tcMap.set(name, { name, count: 0, qty: 0, amount: 0 });
+                }
+                const entry = tcMap.get(name);
+                entry.count += 1;
+                entry.qty += parseInt(r.quantity || 0, 10);
+                entry.amount += parseFloat(r.final_amount || 0);
+            });
+            const tcList = Array.from(tcMap.values()).sort((a, b) => b.amount - a.amount);
+            tcSection.style.display = '';
+            tcBody.innerHTML = tcList.map((t, i) => `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td><strong>${escHtml(t.name)}</strong></td>
+                    <td>${t.count}</td>
+                    <td>${t.qty}</td>
+                    <td><strong>₹${formatNum(t.amount)}</strong></td>
+                </tr>
+            `).join('');
+        }
+    }
 }
 
 // ── Filters ───────────────────────────────────────────────────

@@ -1288,3 +1288,180 @@ exports.recordDealerClientActivity = async (req, res) => {
     }
 };
 
+// GET /api/dealers/visits
+exports.getDealerVisits = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT id, visit_id, dealer_id, firm_name, contact_person, phone, location,
+                   DATE_FORMAT(visited_date, '%Y-%m-%d') AS visited_date,
+                   visited_by, visit_outcome, requirements, top_products, survey_data, created_at
+            FROM dealer_visits
+            ORDER BY visited_date DESC, id DESC
+        `);
+        const visits = rows.map(r => {
+            let survey = {};
+            try {
+                survey = typeof r.survey_data === 'string' ? JSON.parse(r.survey_data) : (r.survey_data || {});
+            } catch (e) {}
+            return {
+                id: r.visit_id,
+                dealer_id: r.dealer_id,
+                firm_name: r.firm_name,
+                contact_person: r.contact_person,
+                phone: r.phone,
+                location: r.location,
+                visited_date: r.visited_date,
+                visited_by: r.visited_by,
+                visit_outcome: r.visit_outcome || 'converted',
+                requirements: r.requirements || survey.q1 || '',
+                top_products: r.top_products || survey.q2 || '',
+                survey_data: survey,
+                created_at: r.created_at
+            };
+        });
+        res.json({ success: true, visits });
+    } catch (err) {
+        console.error('getDealerVisits Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch dealer visits' });
+    }
+};
+
+// POST /api/dealers/visits
+exports.saveDealerVisit = async (req, res) => {
+    try {
+        const {
+            id, visit_id, dealer_id, firm_name, contact_person, phone, location,
+            visited_date, visited_by, visit_outcome, requirements, top_products, survey_data
+        } = req.body;
+
+        const finalVisitId = visit_id || id || `VISIT-${Date.now()}`;
+        const surveyJson = JSON.stringify(survey_data || {});
+        const reqText = requirements || (survey_data && survey_data.q1) || '';
+        const topText = top_products || (survey_data && survey_data.q2) || '';
+        const createdBy = req.user ? (req.user.id || req.user.user_id || null) : null;
+
+        await pool.query(`
+            INSERT INTO dealer_visits (visit_id, dealer_id, firm_name, contact_person, phone, location, visited_date, visited_by, visit_outcome, requirements, top_products, survey_data, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                dealer_id = VALUES(dealer_id),
+                firm_name = VALUES(firm_name),
+                contact_person = VALUES(contact_person),
+                phone = VALUES(phone),
+                location = VALUES(location),
+                visited_date = VALUES(visited_date),
+                visited_by = VALUES(visited_by),
+                visit_outcome = VALUES(visit_outcome),
+                requirements = VALUES(requirements),
+                top_products = VALUES(top_products),
+                survey_data = VALUES(survey_data)
+        `, [
+            finalVisitId, dealer_id || null, firm_name || '', contact_person || '',
+            phone || '', location || '', visited_date, visited_by || '',
+            visit_outcome || 'converted', reqText, topText, surveyJson, createdBy
+        ]);
+
+        res.json({ success: true, visit_id: finalVisitId });
+    } catch (err) {
+        console.error('saveDealerVisit Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to save dealer visit' });
+    }
+};
+
+// DELETE /api/dealers/visits/:visitId
+exports.deleteDealerVisit = async (req, res) => {
+    try {
+        await pool.query('DELETE FROM dealer_visits WHERE visit_id = ?', [req.params.visitId]);
+        res.json({ success: true, message: 'Dealer visit deleted' });
+    } catch (err) {
+        console.error('deleteDealerVisit Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to delete dealer visit' });
+    }
+};
+
+// GET /api/dealers/reviews
+exports.getDealerReviews = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT id, review_id, dealer_id, name_org, contact_number, district, taluk,
+                   q5_product_quality, q6_demand, q7_training, q8_credit_facility,
+                   q9_stock_issues, q10_pricing, q11_competitors, q12_other,
+                   reviewed_by, DATE_FORMAT(review_date, '%Y-%m-%d') AS review_date, created_at
+            FROM dealer_reviews
+            ORDER BY COALESCE(review_date, DATE(created_at)) DESC, id DESC
+        `);
+        res.json({ success: true, reviews: rows });
+    } catch (err) {
+        console.error('getDealerReviews Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch dealer reviews' });
+    }
+};
+
+// POST /api/dealers/reviews
+exports.saveDealerReview = async (req, res) => {
+    try {
+        const {
+            review_id, dealer_id, name_org, contact_number, district, taluk,
+            q5_product_quality, q6_demand, q7_training, q8_credit_facility,
+            q9_stock_issues, q10_pricing, q11_competitors, q12_other,
+            reviewed_by, review_date
+        } = req.body;
+
+        if (!name_org || !String(name_org).trim()) {
+            return res.status(400).json({ success: false, message: 'Name / Organization is required' });
+        }
+
+        const finalReviewId = review_id || `REV-${Date.now()}`;
+        const createdBy = req.user ? (req.user.id || req.user.user_id || null) : null;
+        const reviewer = reviewed_by || (req.user ? (req.user.name || 'Staff') : 'Staff');
+        const revDate = review_date || new Date().toISOString().slice(0, 10);
+
+        await pool.query(`
+            INSERT INTO dealer_reviews (
+                review_id, dealer_id, name_org, contact_number, district, taluk,
+                q5_product_quality, q6_demand, q7_training, q8_credit_facility,
+                q9_stock_issues, q10_pricing, q11_competitors, q12_other,
+                reviewed_by, review_date, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                dealer_id = VALUES(dealer_id),
+                name_org = VALUES(name_org),
+                contact_number = VALUES(contact_number),
+                district = VALUES(district),
+                taluk = VALUES(taluk),
+                q5_product_quality = VALUES(q5_product_quality),
+                q6_demand = VALUES(q6_demand),
+                q7_training = VALUES(q7_training),
+                q8_credit_facility = VALUES(q8_credit_facility),
+                q9_stock_issues = VALUES(q9_stock_issues),
+                q10_pricing = VALUES(q10_pricing),
+                q11_competitors = VALUES(q11_competitors),
+                q12_other = VALUES(q12_other),
+                reviewed_by = VALUES(reviewed_by),
+                review_date = VALUES(review_date)
+        `, [
+            finalReviewId, dealer_id || null, String(name_org).trim(), contact_number || '',
+            district || '', taluk || '', q5_product_quality || '', q6_demand || '',
+            q7_training || '', q8_credit_facility || '', q9_stock_issues || '',
+            q10_pricing || '', q11_competitors || '', q12_other || '',
+            reviewer, revDate, createdBy
+        ]);
+
+        res.json({ success: true, review_id: finalReviewId });
+    } catch (err) {
+        console.error('saveDealerReview Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to save dealer review' });
+    }
+};
+
+// DELETE /api/dealers/reviews/:reviewId
+exports.deleteDealerReview = async (req, res) => {
+    try {
+        await pool.query('DELETE FROM dealer_reviews WHERE review_id = ?', [req.params.reviewId]);
+        res.json({ success: true, message: 'Dealer review deleted' });
+    } catch (err) {
+        console.error('deleteDealerReview Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to delete dealer review' });
+    }
+};
+

@@ -41,6 +41,7 @@ async function loadVisitData() {
         await loadDealerOrdersAndPurchasedProducts();
 
         populateDealerDropdowns(allDealers);
+        await fetchDbVisits();
         compileVisitRecords(allDealers);
         populateStaffDropdown(allVisits);
         updateKPIs(allVisits);
@@ -286,9 +287,91 @@ function selectVisitOutcome(outcome) {
     }
 }
 
-// Compile all visit records (from official dealers & local prospect logs)
+let dbVisitsCache = [];
+
+async function fetchDbVisits() {
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/dealers/visits`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.success && Array.isArray(data.visits)) {
+                dbVisitsCache = data.visits;
+            }
+        }
+    } catch (e) {
+        console.warn('Could not fetch DB visits:', e.message);
+    }
+}
+
+async function saveVisitToDb(visitObj) {
+    try {
+        const token = localStorage.getItem('token');
+        await fetch(`${API_URL}/dealers/visits`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(visitObj)
+        });
+    } catch (e) {
+        console.warn('Could not save visit to DB:', e.message);
+    }
+}
+
+async function deleteVisitFromDb(visitId) {
+    try {
+        const token = localStorage.getItem('token');
+        await fetch(`${API_URL}/dealers/visits/${encodeURIComponent(visitId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+    } catch (e) {
+        console.warn('Could not delete visit from DB:', e.message);
+    }
+}
+
+// Compile all visit records (from official dealers, DB & local prospect logs)
 function compileVisitRecords(dealers) {
     allVisits = [];
+    const seenIds = new Set();
+    dbVisitsCache.forEach(v => {
+        const vId = String(v.id || '');
+        if (vId && !seenIds.has(vId)) {
+            seenIds.add(vId);
+            const rawFd = v.formData || (v.survey_data && Object.keys(v.survey_data).length ? v.survey_data : null);
+            let normalizedFd = rawFd;
+            if (rawFd && !rawFd.req && rawFd.q1 !== undefined) {
+                const q8Str = String(rawFd.q8 || '');
+                const staffMatch = q8Str.match(/Staff:\s*([^|]+)/i);
+                const ageMatch = q8Str.match(/Business Age:\s*([^|]+?)(?:\s*years)?(?:\||$)/i);
+                const modeMatch = q8Str.match(/Mode:\s*(.+)$/i);
+                normalizedFd = {
+                    ...rawFd,
+                    req: rawFd.q1 || '',
+                    crops: rawFd.q2 || '',
+                    topProducts: rawFd.q3 || '',
+                    brushCuttersQty: String(rawFd.q4 || '').replace(/\s*units\s*\/\s*year/i, '').trim(),
+                    brushCuttersBrands: rawFd.q5 || '',
+                    competitors: rawFd.q6 || '',
+                    branches: rawFd.q7 || '',
+                    staffCount: staffMatch ? staffMatch[1].trim() : '',
+                    businessYears: ageMatch ? ageMatch[1].replace(/years/i, '').trim() : '',
+                    salesType: modeMatch ? modeMatch[1].trim() : 'B2B'
+                };
+            }
+            allVisits.push({
+                ...v,
+                dealer_name: v.dealer_name || v.firm_name || 'Dealer',
+                town_village: v.town_village || v.location || '',
+                formData: normalizedFd,
+                is_converted: v.visit_outcome !== 'prospect'
+            });
+        }
+    });
     let deletedVisitIds = [];
     try {
         deletedVisitIds = JSON.parse(localStorage.getItem('sgb_deleted_visit_ids')) || [];
@@ -560,12 +643,27 @@ function removeVisitFromStorage(visitId) {
     } catch (e) {}
 }
 
+function isVisitAdminUser() {
+    try {
+        const u = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : JSON.parse(localStorage.getItem('user') || '{}');
+        const r = (u.role || '').toLowerCase();
+        return r === 'admin' || r === 'super-admin';
+    } catch (e) {
+        return false;
+    }
+}
+
 // Delete Single Visit Record
 async function deleteSingleVisit(visitId) {
+    if (!isVisitAdminUser()) {
+        if (window.showAlert) window.showAlert('Access Denied', 'Only Admin can delete visit records.', 'error');
+        return;
+    }
     const visit = allVisits.find(v => String(v.id) === String(visitId));
     const name = visit ? (visit.dealer_name || 'this record') : 'this record';
     if (!confirm(`Are you sure you want to delete the visit record for "${name}"?`)) return;
 
+    await deleteVisitFromDb(visitId);
     removeVisitFromStorage(visitId);
     selectedVisitIds.delete(String(visitId));
 
@@ -697,6 +795,19 @@ async function handleEditVisitSubmit(e) {
         }
     }
 
+    await saveVisitToDb({
+        visit_id: visit.id,
+        dealer_id: visit.dealer_id || null,
+        firm_name: firmName,
+        contact_person: dealerName,
+        phone: contact,
+        location: location,
+        visited_date: visitedDate,
+        visited_by: visitedBy,
+        visit_outcome: visit.is_converted ? 'converted' : 'prospect',
+        survey_data: visit.formData
+    });
+
     if (window.showAlert) {
         window.showAlert('Success', `Visit record for "${firmName}" updated successfully.`, 'success');
     } else {
@@ -769,16 +880,18 @@ function renderVisitsTable(visits) {
                         <button class="action-btn-square" title="Edit Visit Log" onclick="openEditVisitModal('${v.id}')" style="color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:0.45rem 0.65rem;border-radius:6px;cursor:pointer;font-size:0.8rem;font-weight:600;transition:all 0.15s ease;" onmouseover="this.style.background='#e0f2fe';" onmouseout="this.style.background='#f0f9ff';">
                             <i class="fa-regular fa-pen-to-square"></i>
                         </button>
+                        ${isVisitAdminUser() ? `
                         <button class="action-btn-square" title="Delete Visit Log" onclick="deleteSingleVisit('${v.id}')" style="color:#ef4444;background:#fef2f2;border:1px solid #fecaca;padding:0.45rem 0.65rem;border-radius:6px;cursor:pointer;font-size:0.8rem;font-weight:600;transition:all 0.15s ease;" onmouseover="this.style.background='#fee2e2';" onmouseout="this.style.background='#fef2f2';">
                             <i class="fa-regular fa-trash-can"></i>
                         </button>
+                        ` : ''}
                         ${hasQnA ? `
                             <button class="btn-amber" onclick="viewVisitDetail('${v.id}')" style="padding:0.45rem 0.85rem;font-size:0.8rem;">
                                 <i class="fa-solid fa-eye"></i> View Q&A
                             </button>
                         ` : `
                             <button class="btn-outline-card" onclick="viewVisitDetail('${v.id}')" style="padding:0.45rem 0.85rem;font-size:0.8rem;">
-                                <i class="fa-solid fa-circle-info"></i> Log Info
+                                <i class="fa-solid fa-eye"></i> View
                             </button>
                         `}
                     </div>
@@ -875,38 +988,44 @@ function viewVisitDetail(visitId) {
 
                     <div class="visit-qna-grid">
                         <div class="qna-box">
-                            <div class="qna-label">1. Major Requirements from SGB Agro</div>
+                            <div class="qna-label">1. What are your main requirements from SGB Agro?</div>
                             <div class="qna-ans">${fd.req || '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">2. Main Crops Grown & Focus Items</div>
+                            <div class="qna-label">2. What major crops do you grow/sell in your area?</div>
                             <div class="qna-ans">${fd.crops || '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">3. Top Selling Products</div>
+                            <div class="qna-label">3. Which products do you sell the most?</div>
                             <div class="qna-ans">${fd.topProducts || '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">4. Monthly Brush Cutters Volume</div>
+                            <div class="qna-label">4. Approximately how many brush cutters do you sell per year?</div>
                             <div class="qna-ans">${fd.brushCuttersQty ? `${fd.brushCuttersQty} units / year` : '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">5. Brands Currently Stocked</div>
+                            <div class="qna-label">5. Which companies/brands of brush cutters do you currently sell?</div>
                             <div class="qna-ans">${fd.brushCuttersBrands || '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">6. Key Competitors & Market Dynamics</div>
+                            <div class="qna-label">6. Who are your major competitors?</div>
                             <div class="qna-ans">${fd.competitors || '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">7. Branches / Sub-Dealers</div>
+                            <div class="qna-label">7. How many branches do you have and where are they located?</div>
                             <div class="qna-ans">${fd.branches || '—'}</div>
                         </div>
                         <div class="qna-box">
-                            <div class="qna-label">8. Counter Staff & Business Years</div>
-                            <div class="qna-ans">
-                                Staff: <strong>${fd.staffCount || '—'}</strong> | Business Age: <strong>${fd.businessYears ? `${fd.businessYears} years` : '—'}</strong> | Mode: <strong>${fd.salesType || 'B2B'}</strong>
-                            </div>
+                            <div class="qna-label">8. How many people are working in your business?</div>
+                            <div class="qna-ans">${fd.staffCount || '—'}</div>
+                        </div>
+                        <div class="qna-box">
+                            <div class="qna-label">9. How do you mainly sell your products?</div>
+                            <div class="qna-ans">${fd.salesType || 'B2B – Business to Business'}</div>
+                        </div>
+                        <div class="qna-box">
+                            <div class="qna-label">10. How many years has your shop/business been running?</div>
+                            <div class="qna-ans">${fd.businessYears ? `${fd.businessYears} years` : '—'}</div>
                         </div>
                         ${customQuestionsHtml}
                     </div>
@@ -1101,8 +1220,20 @@ async function handleNewVisitSubmit(e) {
             try { localVisits = JSON.parse(localStorage.getItem(visitsKey)) || []; } catch (e) { localVisits = []; }
             localVisits.unshift(visitRecord);
             localStorage.setItem(visitsKey, JSON.stringify(localVisits));
+            await saveVisitToDb({
+                visit_id: newVisitId,
+                dealer_id: existingDealerId,
+                firm_name: firmName,
+                contact_person: dealerName,
+                phone: contact,
+                location: location,
+                visited_date: visitedDate,
+                visited_by: visitedBy,
+                visit_outcome: 'converted',
+                survey_data: formData
+            });
 
-            if (window.showAlert) {
+    if (window.showAlert) {
                 window.showAlert('Success', `Visit recorded for ${firmName}!`, 'success');
             }
 
@@ -1154,8 +1285,20 @@ async function handleNewVisitSubmit(e) {
             try { localVisits = JSON.parse(localStorage.getItem(visitsKey)) || []; } catch (e) { localVisits = []; }
             localVisits.unshift(visitRecord);
             localStorage.setItem(visitsKey, JSON.stringify(localVisits));
+            await saveVisitToDb({
+                visit_id: newVisitId,
+                dealer_id: newDealerId,
+                firm_name: firmName,
+                contact_person: dealerName,
+                phone: contact,
+                location: location,
+                visited_date: visitedDate,
+                visited_by: visitedBy,
+                visit_outcome: 'converted',
+                survey_data: formData
+            });
 
-            if (window.showAlert) {
+    if (window.showAlert) {
                 window.showAlert('Success', `Visit recorded and ${firmName} added to official Dealers List!`, 'success');
             }
 
@@ -1179,8 +1322,20 @@ async function handleNewVisitSubmit(e) {
             try { prospectVisits = JSON.parse(localStorage.getItem('sgb_prospect_visits')) || []; } catch (e) { prospectVisits = []; }
             prospectVisits.unshift(visitRecord);
             localStorage.setItem('sgb_prospect_visits', JSON.stringify(prospectVisits));
+            await saveVisitToDb({
+                visit_id: newVisitId,
+                dealer_id: null,
+                firm_name: firmName,
+                contact_person: dealerName,
+                phone: contact,
+                location: location,
+                visited_date: visitedDate,
+                visited_by: visitedBy,
+                visit_outcome: 'prospect',
+                survey_data: formData
+            });
 
-            if (window.showAlert) {
+    if (window.showAlert) {
                 window.showAlert('Success', `Field visit log recorded as Prospect (Dealer not added to Dealers list).`, 'success');
             }
         }
@@ -1305,7 +1460,7 @@ async function convertProspectToDealer(visitId) {
         localVisits.unshift(visitRecord);
         localStorage.setItem(visitsKey, JSON.stringify(localVisits));
 
-        if (window.showAlert) {
+    if (window.showAlert) {
             window.showAlert('Success', `"${visit.dealer_name}" successfully added to Dealers List!`, 'success');
         } else {
             alert(`"${visit.dealer_name}" successfully added to Dealers List!`);
@@ -1343,3 +1498,302 @@ window.openEditVisitModal = openEditVisitModal;
 window.closeEditVisitModal = closeEditVisitModal;
 window.handleEditVisitSubmit = handleEditVisitSubmit;
 window.convertProspectToDealer = convertProspectToDealer;
+
+// ==============================================================
+// DEALER REVIEWS TAB & CRUD LOGIC
+// ==============================================================
+let allDealerReviews = [];
+
+window.switchVisitInfoTab = function (tab) {
+    const visitsPanel = document.getElementById('visitRecordsTabPanel');
+    const reviewsPanel = document.getElementById('dealerReviewsTabPanel');
+    const btnVisits = document.getElementById('tabBtnVisitRecords');
+    const btnReviews = document.getElementById('tabBtnDealerReviews');
+
+    if (tab === 'reviews') {
+        if (visitsPanel) visitsPanel.style.display = 'none';
+        if (reviewsPanel) reviewsPanel.style.display = 'block';
+        if (btnReviews) {
+            btnReviews.style.borderColor = '#f59e0b';
+            btnReviews.style.background = '#fffbeb';
+            btnReviews.style.color = '#b45309';
+            btnReviews.style.fontWeight = '700';
+        }
+        if (btnVisits) {
+            btnVisits.style.borderColor = '#cbd5e1';
+            btnVisits.style.background = '#ffffff';
+            btnVisits.style.color = '#475569';
+            btnVisits.style.fontWeight = '600';
+        }
+        loadDealerReviews();
+    } else {
+        if (visitsPanel) visitsPanel.style.display = 'block';
+        if (reviewsPanel) reviewsPanel.style.display = 'none';
+        if (btnVisits) {
+            btnVisits.style.borderColor = '#f59e0b';
+            btnVisits.style.background = '#fffbeb';
+            btnVisits.style.color = '#b45309';
+            btnVisits.style.fontWeight = '700';
+        }
+        if (btnReviews) {
+            btnReviews.style.borderColor = '#cbd5e1';
+            btnReviews.style.background = '#ffffff';
+            btnReviews.style.color = '#475569';
+            btnReviews.style.fontWeight = '600';
+        }
+    }
+};
+
+window.loadDealerReviews = async function () {
+    const tbody = document.getElementById('dealerReviewsTableBody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="padding:2rem;text-align:center;color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> Loading dealer reviews...</td></tr>';
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/dealers/reviews`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.reviews)) {
+            allDealerReviews = data.reviews;
+            filterDealerReviews();
+        } else {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="padding:2rem;text-align:center;color:#ef4444;">Failed to load dealer reviews.</td></tr>';
+        }
+    } catch (e) {
+        console.error('loadDealerReviews error:', e);
+        if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="padding:2rem;text-align:center;color:#ef4444;">Error loading dealer reviews.</td></tr>';
+    }
+};
+
+window.filterDealerReviews = function () {
+    const q = (document.getElementById('reviewSearchInput')?.value || '').trim().toLowerCase();
+    const filtered = allDealerReviews.filter(r => {
+        if (!q) return true;
+        return (r.name_org || '').toLowerCase().includes(q)
+            || (r.contact_number || '').toLowerCase().includes(q)
+            || (r.district || '').toLowerCase().includes(q)
+            || (r.taluk || '').toLowerCase().includes(q)
+            || (r.reviewed_by || '').toLowerCase().includes(q);
+    });
+    renderDealerReviewsTable(filtered);
+};
+
+function renderDealerReviewsTable(reviews) {
+    const tbody = document.getElementById('dealerReviewsTableBody');
+    const badge = document.getElementById('reviewCountBadge');
+    if (badge) badge.textContent = `${reviews.length} of ${allDealerReviews.length} records`;
+    if (!tbody) return;
+
+    if (!reviews.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:2.5rem;text-align:center;color:#94a3b8;">No dealer reviews recorded yet.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = reviews.map(r => `
+        <tr style="border-bottom:1px solid #f1f5f9;">
+            <td style="padding:0.9rem 1.25rem;font-weight:700;color:#0f172a;">${r.name_org || '—'}</td>
+            <td style="padding:0.9rem 1.25rem;color:#475569;">${r.contact_number || '—'}</td>
+            <td style="padding:0.9rem 1.25rem;color:#475569;">${[r.district, r.taluk].filter(Boolean).join(', ') || '—'}</td>
+            <td style="padding:0.9rem 1.25rem;color:#475569;">${r.review_date || '—'}</td>
+            <td style="padding:0.9rem 1.25rem;color:#475569;">${r.reviewed_by || '—'}</td>
+            <td style="padding:0.9rem 1.25rem;text-align:right;white-space:nowrap;">
+                <div style="display:inline-flex;align-items:center;gap:6px;">
+                    <button class="action-btn-square" title="Edit Review" onclick="openDealerReviewModal('${r.review_id}')" style="color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:0.4rem 0.6rem;border-radius:6px;cursor:pointer;">
+                        <i class="fa-regular fa-pen-to-square"></i>
+                    </button>
+                    ${isVisitAdminUser() ? `
+                    <button class="action-btn-square" title="Delete Review" onclick="deleteDealerReview('${r.review_id}')" style="color:#ef4444;background:#fef2f2;border:1px solid #fecaca;padding:0.4rem 0.6rem;border-radius:6px;cursor:pointer;">
+                        <i class="fa-regular fa-trash-can"></i>
+                    </button>
+                    ` : ''}
+                    <button class="btn-amber" onclick="viewDealerReview('${r.review_id}')" style="padding:0.4rem 0.8rem;font-size:0.78rem;">
+                        <i class="fa-solid fa-eye"></i> View
+                    </button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+window.filterRevDealerSearch = function () {
+    const input = document.getElementById('revDealerSearchInput');
+    const resultsEl = document.getElementById('revDealerSearchResults');
+    const clearBtn = document.getElementById('revDealerSearchClear');
+    if (!input || !resultsEl) return;
+
+    const q = (input.value || '').trim().toLowerCase();
+    if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+
+    const matches = (allDealers || []).filter(d => {
+        if (!q) return true;
+        return (d.dealer_name || '').toLowerCase().includes(q)
+            || (d.phone || d.contact_number || '').toLowerCase().includes(q)
+            || (d.district || '').toLowerCase().includes(q)
+            || (d.town_village || d.city || '').toLowerCase().includes(q);
+    }).slice(0, 35);
+
+    if (!matches.length) {
+        resultsEl.innerHTML = '<div style="padding:0.75rem;color:#94a3b8;font-size:0.82rem;text-align:center;">No matching dealers found.</div>';
+    } else {
+        resultsEl.innerHTML = matches.map(d => `
+            <div onclick="selectRevDealer('${d.dealer_id}')" style="padding:0.55rem 0.85rem;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#ffffff'">
+                <div style="font-weight:700;font-size:0.83rem;color:#0f172a;">${d.dealer_name || ''}</div>
+                <div style="font-size:0.74rem;color:#64748b;">${d.phone || d.contact_number || ''} ${d.district ? '• ' + d.district : ''}</div>
+            </div>
+        `).join('');
+    }
+    resultsEl.style.display = 'block';
+};
+
+window.selectRevDealer = function (dealerId) {
+    const dealer = (allDealers || []).find(d => String(d.dealer_id) === String(dealerId));
+    const resultsEl = document.getElementById('revDealerSearchResults');
+    if (resultsEl) resultsEl.style.display = 'none';
+    if (!dealer) return;
+
+    document.getElementById('revDealerId').value = dealer.dealer_id;
+    document.getElementById('revDealerSearchInput').value = dealer.dealer_name || '';
+    document.getElementById('revDealerSearchClear').style.display = 'block';
+    document.getElementById('revNameOrg').value = dealer.dealer_name || '';
+    document.getElementById('revContact').value = dealer.phone || dealer.contact_number || '';
+    document.getElementById('revDistrict').value = dealer.district || '';
+    document.getElementById('revTaluk').value = dealer.town_village || dealer.city || '';
+};
+
+window.clearRevDealerSearch = function () {
+    document.getElementById('revDealerId').value = '';
+    document.getElementById('revDealerSearchInput').value = '';
+    document.getElementById('revDealerSearchClear').style.display = 'none';
+    const resultsEl = document.getElementById('revDealerSearchResults');
+    if (resultsEl) resultsEl.style.display = 'none';
+};
+
+window.openDealerReviewModal = function (reviewId = null) {
+    const modal = document.getElementById('dealerReviewModal');
+    const titleEl = document.getElementById('dealerReviewModalTitle');
+    clearRevDealerSearch();
+
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    if (reviewId) {
+        const rev = allDealerReviews.find(r => r.review_id === reviewId);
+        if (!rev) return;
+        if (titleEl) titleEl.textContent = 'Edit Dealer Review';
+        setVal('revId', rev.review_id);
+        setVal('revDealerId', rev.dealer_id);
+        setVal('revNameOrg', rev.name_org);
+        setVal('revContact', rev.contact_number);
+        setVal('revDistrict', rev.district);
+        setVal('revTaluk', rev.taluk);
+        setVal('revQ5', rev.q5_product_quality);
+        setVal('revQ6', rev.q6_demand);
+        setVal('revQ7', rev.q7_training);
+        setVal('revQ8', rev.q8_credit_facility);
+        setVal('revQ9', rev.q9_stock_issues);
+        setVal('revQ10', rev.q10_pricing);
+        setVal('revQ11', rev.q11_competitors);
+        setVal('revQ12', rev.q12_other);
+    } else {
+        if (titleEl) titleEl.textContent = 'Record Dealer Review';
+        ['revId', 'revDealerId', 'revNameOrg', 'revContact', 'revDistrict', 'revTaluk',
+         'revQ5', 'revQ6', 'revQ7', 'revQ8', 'revQ9', 'revQ10', 'revQ11', 'revQ12'].forEach(id => setVal(id, ''));
+    }
+    if (modal) modal.classList.add('active');
+};
+
+window.closeDealerReviewModal = function () {
+    const modal = document.getElementById('dealerReviewModal');
+    if (modal) modal.classList.remove('active');
+};
+
+window.handleDealerReviewSubmit = async function (e) {
+    e.preventDefault();
+    const payload = {
+        review_id: document.getElementById('revId').value || undefined,
+        dealer_id: document.getElementById('revDealerId').value || null,
+        name_org: document.getElementById('revNameOrg').value.trim(),
+        contact_number: document.getElementById('revContact').value.trim(),
+        district: document.getElementById('revDistrict').value.trim(),
+        taluk: document.getElementById('revTaluk').value.trim(),
+        q5_product_quality: document.getElementById('revQ5').value.trim(),
+        q6_demand: document.getElementById('revQ6').value.trim(),
+        q7_training: document.getElementById('revQ7').value.trim(),
+        q8_credit_facility: document.getElementById('revQ8').value.trim(),
+        q9_stock_issues: document.getElementById('revQ9').value.trim(),
+        q10_pricing: document.getElementById('revQ10').value.trim(),
+        q11_competitors: document.getElementById('revQ11').value.trim(),
+        q12_other: document.getElementById('revQ12').value.trim()
+    };
+
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/dealers/reviews`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+            closeDealerReviewModal();
+            if (window.showAlert) window.showAlert('Saved', 'Dealer review saved successfully.', 'success');
+            loadDealerReviews();
+        } else {
+            alert(data.message || 'Failed to save dealer review');
+        }
+    } catch (err) {
+        console.error('handleDealerReviewSubmit error:', err);
+        alert('Failed to save dealer review');
+    }
+};
+
+window.deleteDealerReview = async function (reviewId) {
+    if (!isVisitAdminUser()) return;
+    if (!confirm('Are you sure you want to delete this dealer review?')) return;
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/dealers/reviews/${encodeURIComponent(reviewId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (data.success) {
+            if (window.showAlert) window.showAlert('Deleted', 'Dealer review deleted.', 'success');
+            loadDealerReviews();
+        }
+    } catch (err) {
+        console.error('deleteDealerReview error:', err);
+    }
+};
+
+window.viewDealerReview = function (reviewId) {
+    const rev = allDealerReviews.find(r => r.review_id === reviewId);
+    if (!rev) return;
+    document.getElementById('viewRevTitle').textContent = `${rev.name_org} — Dealer Review`;
+    document.getElementById('viewRevSubtitle').textContent = `Reviewed on ${rev.review_date || 'N/A'} by ${rev.reviewed_by || 'Staff'}`;
+
+    const qna = [
+        ['1. Name / Organization (ಹೆಸರು / ಸಂಸ್ಥೆಯ ಹೆಸರು)', rev.name_org],
+        ['2. Contact Number (ಸಂಪರ್ಕ ಸಂಖ್ಯೆ)', rev.contact_number],
+        ['3. District (ಜಿಲ್ಲೆ)', rev.district],
+        ['4. Taluk (ತಾಲ್ಲೂಕು)', rev.taluk],
+        ['5. Product quality concerns/queries (ಉತ್ಪನ್ನದ ಗುಣಮಟ್ಟ)', rev.q5_product_quality],
+        ['6. Current demand in area (ಬೇಡಿಕೆ ಹೇಗಿದೆ?)', rev.q6_demand],
+        ['7. Training required? (ತರಬೇತಿಯ ಅವಶ್ಯಕತೆ)', rev.q7_training],
+        ['8. Credit facility required? (ಸಾಲ ಸೌಲಭ್ಯ)', rev.q8_credit_facility],
+        ['9. Stock-related issues (ಸ್ಟಾಕ್ ಸಮಸ್ಯೆಗಳು)', rev.q9_stock_issues],
+        ['10. Pricing concerns/queries (ಬೆಲೆ ಬಗ್ಗೆ)', rev.q10_pricing],
+        ['11. Competitors concerns/queries (ಸ್ಪರ್ಧಿ ಕಂಪನಿಗಳು)', rev.q11_competitors],
+        ['12. Other queries or suggestions (ಇತರೆ ಸಲಹೆಗಳು)', rev.q12_other]
+    ];
+
+    document.getElementById('viewRevBody').innerHTML = `
+        <div class="visit-qna-grid">
+            ${qna.map(([label, ans]) => `
+                <div class="qna-box">
+                    <div class="qna-label">${label}</div>
+                    <div class="qna-ans">${ans || '—'}</div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+    document.getElementById('viewDealerReviewModal').classList.add('active');
+};

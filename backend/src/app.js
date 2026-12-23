@@ -129,11 +129,9 @@ if (!fs.existsSync(uploadsDir)) {
 }
 app.use('/uploads', express.static(uploadsDir));
 
-// Serve static frontend files (maxAge 0 for development fresh code fetching)
-app.use(express.static(path.join(__dirname, '../../frontend'), {
-    maxAge: 0,
-    etag: true
-}));
+app.get('/', (req, res) => {
+    res.type('text/plain').send('SGB Agro CRM Backend API - Securely Connected');
+});
 
 // Cloudflare R2 Public Media Streamer Route with 3-tier Fallback (R2 -> Disk -> DB BLOB)
 const storageService = require('./services/storage.service');

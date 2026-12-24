@@ -141,6 +141,113 @@ const loggedUser = JSON.parse(localStorage.getItem('user') || '{}');
 const normRole = (loggedUser.role_name || loggedUser.role || '').replace(/[-_]/g, ' ').toLowerCase();
 const isManager = loggedUser.is_manager || normRole.includes('manager') || normRole.includes('admin') || normRole.includes('super');
 const isTelecallerUser = normRole.includes('telecaller') || normRole.includes('telecom') || (!isManager && (normRole.includes('sales') || normRole.includes('executive')));
+const isAdminOrSuperAdmin = normRole === 'admin' || normRole === 'super admin' || normRole === 'superadmin';
+const exportChatBtn = document.getElementById('export-chat-btn');
+if (exportChatBtn && isAdminOrSuperAdmin) {
+    exportChatBtn.style.display = 'inline-flex';
+}
+const menuBulkExport = document.getElementById('menu-bulk-export');
+if (menuBulkExport && isAdminOrSuperAdmin) {
+    menuBulkExport.style.display = 'block';
+    menuBulkExport.addEventListener('click', (e) => {
+        e.preventDefault();
+        window.toggleBulkExportMode(true);
+    });
+}
+
+let bulkExportMode = false;
+const selectedExportPhones = new Set();
+
+window.toggleBulkExportMode = function (enable) {
+    if (!isAdminOrSuperAdmin) return;
+    bulkExportMode = Boolean(enable);
+    if (!bulkExportMode) selectedExportPhones.clear();
+    const bar = document.getElementById('bulk-export-bar');
+    if (bar) bar.style.display = bulkExportMode ? 'flex' : 'none';
+    const countEl = document.getElementById('bulk-export-count');
+    if (countEl) countEl.textContent = `${selectedExportPhones.size} selected`;
+    if (typeof renderCustomerList === 'function') renderCustomerList(false);
+};
+
+window.toggleExportPhone = function (phone, checkbox, event) {
+    event.stopPropagation();
+    if (checkbox.checked) selectedExportPhones.add(phone);
+    else selectedExportPhones.delete(phone);
+    const countEl = document.getElementById('bulk-export-count');
+    if (countEl) countEl.textContent = `${selectedExportPhones.size} selected`;
+};
+
+window.selectAllExportPhones = function () {
+    if (!isAdminOrSuperAdmin) return;
+    document.querySelectorAll('.customer-item').forEach(el => {
+        const phone = el.dataset.phone;
+        if (phone) selectedExportPhones.add(phone);
+        const cb = el.querySelector('.export-select-cb');
+        if (cb) cb.checked = true;
+    });
+    const countEl = document.getElementById('bulk-export-count');
+    if (countEl) countEl.textContent = `${selectedExportPhones.size} selected`;
+};
+
+window.downloadBulkExport = async function () {
+    if (!isAdminOrSuperAdmin || selectedExportPhones.size === 0) {
+        if (typeof window.showAlert === 'function') window.showAlert('No Contacts Selected', 'Please select at least one contact.', 'warning');
+        return;
+    }
+    try {
+        const res = await fetch(`${API_BASE}/export-bulk`, {
+            method: 'POST',
+            headers: { ...getAuthHeader(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phones: Array.from(selectedExportPhones) })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Failed to export chats');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'chat_export_bulk.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        window.toggleBulkExportMode(false);
+    } catch (err) {
+        if (typeof window.showAlert === 'function') window.showAlert('Export Failed', err.message, 'error');
+    }
+};
+
+window.exportCurrentChat = async function () {
+    if (!isAdminOrSuperAdmin) return;
+    const phone = activeCustomer?.phone;
+    if (!phone) {
+        if (typeof window.showAlert === 'function') window.showAlert('No Chat Selected', 'Please select a conversation first.', 'warning');
+        return;
+    }
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_BASE}/export/${encodeURIComponent(phone)}`, {
+            headers: getAuthHeader()
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Failed to export chat');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'chat_export.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        if (typeof window.showAlert === 'function') window.showAlert('Export Failed', err.message, 'error');
+    }
+};
 
 if (isTelecallerUser && transferBtnEl) {
     transferBtnEl.style.setProperty('display', 'none', 'important');
@@ -933,7 +1040,7 @@ window.resolveHandoffChat = async function(phoneParam) {
         }
 
         if (typeof window.showAlert === 'function') {
-            window.showAlert('Handoff Resolved', 'Conversation started! Chat moved to standard conversations list.', 'success');
+            window.showAlert('Handoff Resolved', 'Conversation started! Chat moved to standard conversations list.', 'success', 'bottom-right');
         }
 
         // Re-render customer list (removes from handoff tab, shows in All tab)
@@ -1550,7 +1657,12 @@ function renderCustomerList(shouldResetLimit = true) {
         const snippetDisplay = formatCustomerMessageSnippet(lastMsg, customer);
         const isFav = isCustomerFavorite(customer.phone) || Boolean(customer.is_favorite);
 
+        const exportCheckboxHtml = bulkExportMode
+            ? `<input type="checkbox" class="export-select-cb" ${selectedExportPhones.has(customer.phone) ? 'checked' : ''} onclick="window.toggleExportPhone('${customer.phone}', this, event)" style="width: 16px; height: 16px; margin-right: 8px; cursor: pointer; accent-color: #10b981; flex-shrink: 0;">`
+            : '';
+
         item.innerHTML = `
+            ${exportCheckboxHtml}
             <div class="avatar-wrap">
                 <div class="avatar" style="background-color: ${color}">${initials}</div>
                 ${windowBadge}
@@ -3721,6 +3833,64 @@ async function handleSend() {
     }
 }
 
+let activePreviewIdx = 0;
+
+function renderMultiMediaPreview(idx = 0) {
+    if (!selectedFiles.length) return;
+    activePreviewIdx = Math.max(0, Math.min(idx, selectedFiles.length - 1));
+    const file = selectedFiles[activePreviewIdx];
+    const imgCont = document.getElementById('image-preview-container');
+    const fileCont = document.getElementById('file-preview-container');
+
+    if (file.type.startsWith('image/')) {
+        previewImg.src = URL.createObjectURL(file);
+        imgCont.classList.remove('hidden');
+        fileCont.classList.add('hidden');
+    } else {
+        previewFileName.innerText = file.name;
+        imgCont.classList.add('hidden');
+        fileCont.classList.remove('hidden');
+    }
+
+    // Create or update WhatsApp-style bottom thumbnail strip
+    let strip = document.getElementById('wa-multi-thumb-strip');
+    if (!strip) {
+        strip = document.createElement('div');
+        strip.id = 'wa-multi-thumb-strip';
+        strip.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;overflow-x:auto;border-top:1px solid rgba(255,255,255,0.1);margin-top:8px;';
+        const footer = document.querySelector('#media-preview-modal .modal-footer, #media-preview-modal .preview-footer') || previewCaption.parentElement;
+        if (footer && footer.parentElement) {
+            footer.parentElement.insertBefore(strip, footer.nextSibling);
+        }
+    }
+
+    if (selectedFiles.length > 0) {
+        strip.style.display = 'flex';
+        strip.innerHTML = selectedFiles.map((f, i) => {
+            const isActive = i === activePreviewIdx;
+            const border = isActive ? '2px solid #25D366' : '1px solid rgba(255,255,255,0.25)';
+            const url = URL.createObjectURL(f);
+            if (f.type.startsWith('image/')) {
+                return `<div onclick="window.selectPreviewThumb(${i})" style="width:48px;height:48px;border-radius:6px;overflow:hidden;border:${border};cursor:pointer;flex-shrink:0;position:relative;">
+                    <img src="${url}" style="width:100%;height:100%;object-fit:cover;display:block;">
+                </div>`;
+            } else {
+                return `<div onclick="window.selectPreviewThumb(${i})" style="width:48px;height:48px;border-radius:6px;border:${border};cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);color:#25D366;">
+                    <i class="fas fa-file-alt"></i>
+                </div>`;
+            }
+        }).join('') + `
+            <button type="button" onclick="document.getElementById('media-input').click()" title="Add more files" style="width:48px;height:48px;border-radius:6px;border:1px dashed rgba(255,255,255,0.35);background:transparent;color:#e2e8f0;font-size:1.2rem;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;">+</button>
+        `;
+    } else {
+        strip.style.display = 'none';
+    }
+}
+
+window.selectPreviewThumb = function (i) {
+    renderMultiMediaPreview(i);
+};
+
 function handleMediaSelect(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length || !activeCustomer) return;
@@ -3757,26 +3927,16 @@ function handleMediaSelect(e) {
         return;
     }
 
-    selectedFiles = validFiles;
-    selectedFile = validFiles[0];
-
-    if (validFiles.length === 1) {
-        const file = validFiles[0];
-        if (file.type.startsWith('image/')) {
-            previewImg.src = URL.createObjectURL(file);
-            document.getElementById('image-preview-container').classList.remove('hidden');
-            document.getElementById('file-preview-container').classList.add('hidden');
-        } else {
-            previewFileName.innerText = file.name;
-            document.getElementById('image-preview-container').classList.add('hidden');
-            document.getElementById('file-preview-container').classList.remove('hidden');
-        }
+    // Append if modal is already open, otherwise replace
+    if (mediaPreviewModal.classList.contains('active') && selectedFiles.length > 0) {
+        selectedFiles = [...selectedFiles, ...validFiles];
     } else {
-        previewFileName.innerText = `${validFiles.length} files selected (${validFiles.map(f => f.name).join(', ')})`;
-        document.getElementById('image-preview-container').classList.add('hidden');
-        document.getElementById('file-preview-container').classList.remove('hidden');
+        selectedFiles = validFiles;
+        previewCaption.value = '';
     }
-    previewCaption.value = '';
+    selectedFile = selectedFiles[0];
+
+    renderMultiMediaPreview(0);
     mediaPreviewModal.classList.remove('hidden');
     mediaPreviewModal.classList.add('active');
     document.body.classList.add('modal-open');

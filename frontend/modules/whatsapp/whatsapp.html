@@ -177,7 +177,25 @@
                             " onmouseover="this.style.backgroundColor='var(--whatsapp-header)'"
                                             onmouseout="this.style.backgroundColor='transparent'">Manage Quick
                                             Replies</a>
+                                        <a href="#" id="menu-bulk-export" style="
+                                display: none; 
+                                padding: 10px 20px; 
+                                color: var(--whatsapp-text); 
+                                text-decoration: none; 
+                                font-size: 0.9rem; 
+                                transition: background 0.2s;
+                            " onmouseover="this.style.backgroundColor='var(--whatsapp-header)'"
+                                            onmouseout="this.style.backgroundColor='transparent'">Export Multiple
+                                            Chats</a>
                                     </div>
+                                </div>
+                            </div>
+                            <div id="bulk-export-bar" style="display: none; margin-top: 10px; padding: 8px 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; align-items: center; justify-content: space-between; gap: 8px;">
+                                <span id="bulk-export-count" style="font-size: 0.85rem; font-weight: 600; color: #065f46;">0 selected</span>
+                                <div style="display: flex; gap: 6px;">
+                                    <button type="button" onclick="window.selectAllExportPhones()" style="background: #fff; color: #065f46; border: 1px solid #a7f3d0; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">Select All</button>
+                                    <button type="button" onclick="window.downloadBulkExport()" style="background: #10b981; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">Export</button>
+                                    <button type="button" onclick="window.toggleBulkExportMode(false)" style="background: #fff; color: #374151; border: 1px solid #d1d5db; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; cursor: pointer;">Cancel</button>
                                 </div>
                             </div>
                             <div class="search-box" style="margin-top: 15px; position: relative;">
@@ -316,6 +334,11 @@
                                             <i class="fa-solid fa-times-circle"></i> Reject
                                         </button>
                                     </div>
+                                    <button type="button" id="export-chat-btn"
+                                        onclick="window.exportCurrentChat()" class="action-link-btn"
+                                        title="Export Chat (Text Only)" style="margin-right: 6px; display: none; align-items: center; gap: 6px;">
+                                        <i data-lucide="download" style="width: 16px; height: 16px;"></i> Export
+                                    </button>
                                     <button type="button" id="toggle-right-sidebar"
                                         onclick="window.toggleRightSidebar()" class="action-link-btn"
                                         title="Toggle Details Panel" style="margin-right: 6px; display: inline-flex; align-items: center; gap: 6px;">

@@ -15,7 +15,7 @@ class FlowEngine {
         try {
             const metaMsgId = sendRes?.messages?.[0]?.id;
             if (!metaMsgId) {
-                await new Promise(resolve => setTimeout(resolve, 1500));
+                await new Promise(resolve => setTimeout(resolve, 300));
                 return;
             }
 
@@ -30,12 +30,12 @@ class FlowEngine {
 
                 deliveryNotifier.once(`delivered:${metaMsgId}`, onDelivered);
 
-                // Fallback timeout (max 3.5s) so downstream nodes (Product cards) execute quickly
+                // Fallback timeout (max 500ms) so downstream nodes execute quickly
                 timeoutId = setTimeout(() => {
                     deliveryNotifier.removeListener(`delivered:${metaMsgId}`, onDelivered);
-                    console.log(`[FlowEngine] Delivery wait timeout (3.5s) reached for ${metaMsgId}. Proceeding to next node...`);
+                    console.log(`[FlowEngine] Delivery wait timeout (500ms) reached for ${metaMsgId}. Proceeding to next node...`);
                     resolve();
-                }, 3500);
+                }, 500);
             });
         } catch (e) {
             console.error('[FlowEngine] waitForMediaDelivery error:', e.message);
@@ -422,7 +422,6 @@ class FlowEngine {
                 if (promptText.includes('interested to speak with our customer care agent')) {
                     const ansLower = String(answerValue || '').trim().toLowerCase();
                     if (ansLower === 'yes') {
-                        session.status = 'paused_for_human';
                         session.variables._force_score = 'hot';
                         session.variables.is_call_support = true;
                         session.variables.call_support_requested = true;

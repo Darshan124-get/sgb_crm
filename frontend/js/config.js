@@ -303,11 +303,13 @@ window.doLogout = function () {
 };
 
 // ─── Global Notification Helper ─────────────────────────────
-window.showAlert = function (title, message, type = 'info') {
-    let overlay = document.querySelector('.alert-overlay');
+window.showAlert = function (title, message, type = 'info', position = 'top-right') {
+    const isBottom = position === 'bottom-right';
+    const selector = isBottom ? '.alert-overlay.alert-overlay-bottom' : '.alert-overlay:not(.alert-overlay-bottom)';
+    let overlay = document.querySelector(selector);
     if (!overlay) {
         overlay = document.createElement('div');
-        overlay.className = 'alert-overlay';
+        overlay.className = isBottom ? 'alert-overlay alert-overlay-bottom' : 'alert-overlay';
         document.body.appendChild(overlay);
     }
 

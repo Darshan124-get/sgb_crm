@@ -118,14 +118,25 @@ class InAppCallService {
     };
 
     final lead = _pendingLeadContext;
+    final preserveResolvedIncoming =
+        !_wasAutoAnsweredOutbound &&
+        prev.isIncoming &&
+        prev.phone.isNotEmpty &&
+        (status == InAppCallStatus.connecting || status == InAppCallStatus.active);
     callState.value = InAppCallInfo(
       status: status,
-      phone: phone.isNotEmpty ? phone : (lead?.phone ?? callState.value.phone),
-      callerName: callerName.isNotEmpty
-          ? callerName
-          : (lead?.name ?? callState.value.callerName),
+      phone: preserveResolvedIncoming
+          ? prev.phone
+          : (phone.isNotEmpty ? phone : (lead?.phone ?? callState.value.phone)),
+      callerName: preserveResolvedIncoming
+          ? prev.callerName
+          : (callerName.isNotEmpty
+              ? callerName
+              : (lead?.name ?? callState.value.callerName)),
       isIncoming: isIncoming,
-      leadId: lead?.id ?? callState.value.leadId,
+      leadId: preserveResolvedIncoming
+          ? prev.leadId
+          : (lead?.id ?? callState.value.leadId),
       lead: lead ?? callState.value.lead,
     );
 
@@ -234,28 +245,35 @@ class InAppCallService {
   }
 
   static Future<void> _resolveIncomingCallerFromBackend(String didPhone) async {
-    try {
-      final res = await ApiClient.get(
-        '/telephony/active-incoming?did=${Uri.encodeComponent(didPhone)}',
-      );
-      final data = res.data?['data'];
-      if (data is Map) {
-        final realPhone = (data['customer_phone'] ?? '').toString();
-        final realName = (data['customer_name'] ?? '').toString();
-        final leadIdStr = (data['lead_id'] ?? '').toString();
-        if (realPhone.isNotEmpty) {
-          final cur = callState.value;
-          callState.value = InAppCallInfo(
-            status: cur.status,
-            phone: realPhone,
-            callerName: realName.isNotEmpty ? realName : cur.callerName,
-            isIncoming: cur.isIncoming,
-            leadId: leadIdStr.isNotEmpty ? leadIdStr : cur.leadId,
-            lead: cur.lead,
-          );
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final res = await ApiClient.get(
+          '/telephony/active-incoming?did=${Uri.encodeComponent(didPhone)}',
+        );
+        final raw = res.data;
+        final data = (raw is Map && raw['data'] is Map) ? raw['data'] : raw;
+        if (data is Map) {
+          final realPhone = (data['customer_phone'] ?? '').toString();
+          final realName = (data['customer_name'] ?? '').toString();
+          final leadIdStr = (data['lead_id'] ?? '').toString();
+          if (realPhone.isNotEmpty) {
+            final cur = callState.value;
+            callState.value = InAppCallInfo(
+              status: cur.status,
+              phone: realPhone,
+              callerName: realName.isNotEmpty ? realName : cur.callerName,
+              isIncoming: cur.isIncoming,
+              leadId: leadIdStr.isNotEmpty ? leadIdStr : cur.leadId,
+              lead: cur.lead,
+            );
+            return;
+          }
         }
+      } catch (_) {}
+      if (attempt < 2) {
+        await Future.delayed(const Duration(milliseconds: 800));
       }
-    } catch (_) {}
+    }
   }
 
   static Future<void> ensurePermissionsAndDefaultDialer() async {

@@ -502,12 +502,19 @@ exports.createDealerOrder = async (req, res) => {
 
         if (Array.isArray(items) && items.length > 0) {
             for (const item of items) {
+                let validProductId = item.product_id || null;
+                if (validProductId && !item.is_bundle) {
+                    const [prodRows] = await connection.query('SELECT product_id FROM products WHERE product_id = ? LIMIT 1', [validProductId]);
+                    if (prodRows.length === 0) validProductId = null;
+                } else if (item.is_bundle) {
+                    validProductId = null;
+                }
                 await connection.query(
                     `INSERT INTO order_items (order_id, product_id, quantity, price, total_price)
                      VALUES (?, ?, ?, ?, ?)`,
                     [
                         newOrderId,
-                        item.product_id || null,
+                        validProductId,
                         parseInt(item.quantity, 10) || 1,
                         parseFloat(item.price || 0),
                         parseFloat(item.total_price || (item.price * item.quantity))

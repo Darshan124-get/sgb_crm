@@ -1195,7 +1195,99 @@ const unmarkMessageAsPaymentProof = async (req, res) => {
   }
 };
 
+/**
+ * Export text-only chat messages for a phone number (Admin & Super Admin only)
+ * Format:
+ * customer : <message>
+ * sgb : <message>
+ */
+const exportChat = async (req, res) => {
+  try {
+    const role = (req.user?.role_name || req.user?.role || '').replace(/[-_]/g, ' ').toLowerCase().trim();
+    if (role !== 'admin' && role !== 'super admin' && role !== 'superadmin') {
+      return res.status(403).json({ error: 'Only Admin and Super Admin can export chats.' });
+    }
+
+    const phone = String(req.params.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phone) {
+      return res.status(400).json({ error: 'Valid phone number is required.' });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT cm.sender_type, cm.message
+       FROM chat_messages cm
+       JOIN chat_sessions cs ON cm.session_id = cs.session_id
+       JOIN leads l ON cs.lead_id = l.lead_id
+       WHERE l.phone_number LIKE ?
+         AND cm.message_type = 'text'
+         AND cm.message IS NOT NULL
+         AND TRIM(cm.message) != ''
+       ORDER BY cm.timestamp ASC`,
+      [`%${phone}`]
+    );
+
+    const lines = rows.map(r => `${r.sender_type === 'user' ? 'customer' : 'sgb'} : ${r.message}`);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="chat_export.txt"');
+    return res.send(lines.join('\n'));
+  } catch (err) {
+    console.error('[exportChat Error]', err);
+    return res.status(500).json({ error: 'Failed to export chat.' });
+  }
+};
+
+const exportBulkChats = async (req, res) => {
+  try {
+    const role = (req.user?.role_name || req.user?.role || '').replace(/[-_]/g, ' ').toLowerCase().trim();
+    if (role !== 'admin' && role !== 'super admin' && role !== 'superadmin') {
+      return res.status(403).json({ error: 'Only Admin and Super Admin can export chats.' });
+    }
+
+    const phones = Array.isArray(req.body?.phones) ? req.body.phones : [];
+    const cleanPhones = [...new Set(phones.map(p => String(p || '').replace(/\D/g, '').slice(-10)).filter(Boolean))];
+    if (cleanPhones.length === 0) {
+      return res.status(400).json({ error: 'Select at least one contact to export.' });
+    }
+
+    const phoneVariants = [];
+    for (const p of cleanPhones) {
+      phoneVariants.push(p, `91${p}`, `+91${p}`);
+    }
+
+    const [rows] = await pool.query(
+      `SELECT RIGHT(l.phone_number, 10) AS phone10, cm.sender_type, cm.message
+       FROM chat_messages cm
+       JOIN chat_sessions cs ON cm.session_id = cs.session_id
+       JOIN leads l ON cs.lead_id = l.lead_id
+       WHERE l.phone_number IN (?)
+         AND cm.message_type = 'text'
+         AND cm.message IS NOT NULL
+         AND TRIM(cm.message) != ''
+       ORDER BY cm.timestamp ASC`,
+      [phoneVariants]
+    );
+
+    const grouped = new Map();
+    for (const p of cleanPhones) grouped.set(p, []);
+    for (const r of rows) {
+      const arr = grouped.get(r.phone10);
+      if (arr) arr.push(`${r.sender_type === 'user' ? 'customer' : 'sgb'} : ${r.message}`);
+    }
+
+    const sections = cleanPhones.map((p, i) => `=== Chat ${i + 1} ===\n${(grouped.get(p) || []).join('\n')}`);
+
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="chat_export_bulk.txt"');
+    return res.send(sections.join('\n\n'));
+  } catch (err) {
+    console.error('[exportBulkChats Error]', err);
+    return res.status(500).json({ error: 'Failed to export chats.' });
+  }
+};
+
 module.exports = {
+  exportChat,
+  exportBulkChats,
   verifyWebhook,
   receiveMessage,
   getCustomers,

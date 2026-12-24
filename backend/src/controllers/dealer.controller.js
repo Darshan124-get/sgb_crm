@@ -472,16 +472,15 @@ exports.createDealerOrder = async (req, res) => {
         const dealerName = dealer.dealer_name || dealer.firm_name || 'Dealer Store';
         const [orderRes] = await connection.query(
             `INSERT INTO orders (
-                order_source, dealer_id, customer_name, phone, address, city, state,
+                order_source, dealer_id, customer_name, phone, address, state,
                 pincode, village, taluk, district, customer_type, company_name,
                 delivery_type, order_status, total_amount, advance_amount, balance_amount, created_by, created_at
-            ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'business', ?, ?, 'ordered', ?, ?, ?, ?, ?)`,
+            ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'business', ?, ?, 'ordered', ?, ?, ?, ?, ?)`,
             [
                 dealerId,
                 dealerName,
                 dealer.phone || '',
                 dealer.address || '',
-                dealer.city || '',
                 dealer.state || 'Karnataka',
                 dealer.pincode || null,
                 dealer.town_village || null,

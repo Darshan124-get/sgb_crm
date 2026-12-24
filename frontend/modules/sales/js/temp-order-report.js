@@ -616,24 +616,33 @@ function renderRecordsTable(records) {
             records.forEach(r => {
                 const name = r.telecaller_name || 'Unknown';
                 if (!tcMap.has(name)) {
-                    tcMap.set(name, { name, count: 0, qty: 0, amount: 0 });
+                    tcMap.set(name, { name, count: 0, qty: 0, amount: 0, products: new Map() });
                 }
                 const entry = tcMap.get(name);
+                const q = parseInt(r.quantity || 0, 10);
+                const prodName = r.product_name || 'Unknown';
                 entry.count += 1;
-                entry.qty += parseInt(r.quantity || 0, 10);
+                entry.qty += q;
                 entry.amount += parseFloat(r.final_amount || 0);
+                entry.products.set(prodName, (entry.products.get(prodName) || 0) + q);
             });
             const tcList = Array.from(tcMap.values()).sort((a, b) => b.amount - a.amount);
             tcSection.style.display = '';
-            tcBody.innerHTML = tcList.map((t, i) => `
+            tcBody.innerHTML = tcList.map((t, i) => {
+                const prodHtml = Array.from(t.products.entries())
+                    .map(([p, q]) => `<span style="display:inline-block; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; padding:2px 8px; font-size:0.78rem; margin:2px 4px 2px 0;">${escHtml(p)} <strong>(${q})</strong></span>`)
+                    .join('');
+                return `
                 <tr>
                     <td>${i + 1}</td>
                     <td><strong>${escHtml(t.name)}</strong></td>
+                    <td>${prodHtml || '—'}</td>
                     <td>${t.count}</td>
                     <td>${t.qty}</td>
                     <td><strong>₹${formatNum(t.amount)}</strong></td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
         }
     }
 }

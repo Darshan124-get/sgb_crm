@@ -61,9 +61,14 @@
                     </div>
                     <div class="info-item">
                         <label>Phone Number</label>
-                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.2rem;">
-                            <p id="leadDetailPhone" class="view-item" style="margin: 0; font-weight: 800; font-size: 1.05rem; color: #0f172a;">-</p>
-                            <button id="callFarmerInlineBtn" onclick="window.initiateLeadClickToCall()" class="view-item" style="background: #2563eb; color: white; border: none; border-radius: 6px; padding: 0.3rem 0.65rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;" title="Click to Call via Acefone">
+                        <div
+                            style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.2rem;">
+                            <p id="leadDetailPhone" class="view-item"
+                                style="margin: 0; font-weight: 800; font-size: 1.05rem; color: #0f172a;">-</p>
+                            <button id="callFarmerInlineBtn" onclick="window.initiateLeadClickToCall()"
+                                class="view-item"
+                                style="background: #2563eb; color: white; border: none; border-radius: 6px; padding: 0.3rem 0.65rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;"
+                                title="Click to Call via Acefone">
                                 <i class="fas fa-phone-alt"></i> Click to Call
                             </button>
                         </div>
@@ -72,17 +77,20 @@
                     <div class="info-item" style="grid-column: span 2;">
                         <label>Delivery Address</label>
                         <p id="leadDetailAddress" class="view-item" style="color: #1e293b; font-weight: 600;">-</p>
-                        <input type="text" id="editAddress" class="edit-item form-control-premium" style="display:none" placeholder="Enter full delivery address">
+                        <input type="text" id="editAddress" class="edit-item form-control-premium" style="display:none"
+                            placeholder="Enter full delivery address">
                     </div>
                     <div class="info-item">
                         <label>Village</label>
                         <p id="leadDetailVillage" class="view-item">-</p>
-                        <input type="text" id="editVillage" class="edit-item form-control-premium" style="display:none" placeholder="Enter village">
+                        <input type="text" id="editVillage" class="edit-item form-control-premium" style="display:none"
+                            placeholder="Enter village">
                     </div>
                     <div class="info-item">
                         <label>Taluk</label>
                         <p id="leadDetailTaluk" class="view-item">-</p>
-                        <input type="text" id="editTaluk" class="edit-item form-control-premium" style="display:none" placeholder="Enter taluk">
+                        <input type="text" id="editTaluk" class="edit-item form-control-premium" style="display:none"
+                            placeholder="Enter taluk">
                     </div>
                     <div class="info-item">
                         <label>State</label>
@@ -133,7 +141,8 @@
                             style="display:none">
                     </div>
                     <div class="info-item">
-                        <label><i class="fa-solid fa-clock" style="color: #6366f1; margin-right: 4px;"></i> Preferred Call Time</label>
+                        <label><i class="fa-solid fa-clock" style="color: #6366f1; margin-right: 4px;"></i> Preferred
+                            Call Time</label>
                         <div id="leadDetailTimeSlot" class="view-item" style="margin-top: 0.25rem;">-</div>
                         <select id="editTimeSlot" class="edit-item form-control-premium" style="display:none">
                             <option value="">Anytime / Not Set</option>
@@ -259,14 +268,19 @@
                     </div>
                     <div>
                         <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 2px;">
-                            <span style="background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; font-size: 0.6rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; text-transform: uppercase;">To</span>
-                            <p id="leadDetailAssigned" style="font-weight: 700; color: #166534; margin: 0; font-size: 0.9rem;">
+                            <span
+                                style="background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; font-size: 0.6rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; text-transform: uppercase;">To</span>
+                            <p id="leadDetailAssigned"
+                                style="font-weight: 700; color: #166534; margin: 0; font-size: 0.9rem;">
                                 Unassigned
                             </p>
                         </div>
-                        <div id="leadDetailAssignedByWrapper" style="display: none; align-items: center; gap: 4px; margin-top: 4px;">
-                            <span style="background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; font-size: 0.6rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; text-transform: uppercase;">By</span>
-                            <span style="font-size: 0.8rem; color: #ea580c; font-weight: 600;" id="leadDetailAssignedBy">-</span>
+                        <div id="leadDetailAssignedByWrapper"
+                            style="display: none; align-items: center; gap: 4px; margin-top: 4px;">
+                            <span
+                                style="background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; font-size: 0.6rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; text-transform: uppercase;">By</span>
+                            <span style="font-size: 0.8rem; color: #ea580c; font-weight: 600;"
+                                id="leadDetailAssignedBy">-</span>
                         </div>
                     </div>
                 </div>
@@ -316,7 +330,8 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                     <h3
                         style="font-size: 0.75rem; text-transform: uppercase; color: #b45309; letter-spacing: 0.05em; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 0.45rem;">
-                        <i class="fas fa-truck-fast" style="font-size: 0.95rem; color: #d97706;"></i> Blade Protector Delivery Details
+                        <i class="fas fa-truck-fast" style="font-size: 0.95rem; color: #d97706;"></i> Blade Protector
+                        Delivery Details
                     </h3>
                     <span id="bladeDeliveryBadge" class="badge" style="display: none;">-</span>
                 </div>
@@ -394,17 +409,27 @@
                     <div class="form-group">
                         <label>State</label>
                         <div class="searchable-combobox-wrap" id="wrap-de-state" style="position:relative;">
-                            <input type="text" id="de-state" class="form-control-premium de-combobox-input" placeholder="Select or type State" autocomplete="off" style="color:#000; padding-right:2.2rem;">
-                            <i class="fas fa-chevron-down de-combobox-arrow" style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b; font-size:0.75rem;"></i>
-                            <div id="list-de-state" class="de-combobox-dropdown" style="display:none; position:absolute; top:calc(100% + 4px); left:0; right:0; max-height:220px; overflow-y:auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px -5px rgba(0,0,0,0.15); z-index:99999;"></div>
+                            <input type="text" id="de-state" class="form-control-premium de-combobox-input"
+                                placeholder="Select or type State" autocomplete="off"
+                                style="color:#000; padding-right:2.2rem;">
+                            <i class="fas fa-chevron-down de-combobox-arrow"
+                                style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b; font-size:0.75rem;"></i>
+                            <div id="list-de-state" class="de-combobox-dropdown"
+                                style="display:none; position:absolute; top:calc(100% + 4px); left:0; right:0; max-height:220px; overflow-y:auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px -5px rgba(0,0,0,0.15); z-index:99999;">
+                            </div>
                         </div>
                     </div>
                     <div class="form-group">
                         <label>District</label>
                         <div class="searchable-combobox-wrap" id="wrap-de-district" style="position:relative;">
-                            <input type="text" id="de-district" class="form-control-premium de-combobox-input" placeholder="Select or type District" autocomplete="off" style="color:#000; padding-right:2.2rem;">
-                            <i class="fas fa-chevron-down de-combobox-arrow" style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b; font-size:0.75rem;"></i>
-                            <div id="list-de-district" class="de-combobox-dropdown" style="display:none; position:absolute; top:calc(100% + 4px); left:0; right:0; max-height:220px; overflow-y:auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px -5px rgba(0,0,0,0.15); z-index:99999;"></div>
+                            <input type="text" id="de-district" class="form-control-premium de-combobox-input"
+                                placeholder="Select or type District" autocomplete="off"
+                                style="color:#000; padding-right:2.2rem;">
+                            <i class="fas fa-chevron-down de-combobox-arrow"
+                                style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b; font-size:0.75rem;"></i>
+                            <div id="list-de-district" class="de-combobox-dropdown"
+                                style="display:none; position:absolute; top:calc(100% + 4px); left:0; right:0; max-height:220px; overflow-y:auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px -5px rgba(0,0,0,0.15); z-index:99999;">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -412,9 +437,14 @@
                     <div class="form-group">
                         <label>Taluk / Sub-District</label>
                         <div class="searchable-combobox-wrap" id="wrap-de-taluk" style="position:relative;">
-                            <input type="text" id="de-taluk" class="form-control-premium de-combobox-input" placeholder="Select or type Taluk" autocomplete="off" style="color:#000; padding-right:2.2rem;">
-                            <i class="fas fa-chevron-down de-combobox-arrow" style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b; font-size:0.75rem;"></i>
-                            <div id="list-de-taluk" class="de-combobox-dropdown" style="display:none; position:absolute; top:calc(100% + 4px); left:0; right:0; max-height:220px; overflow-y:auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px -5px rgba(0,0,0,0.15); z-index:99999;"></div>
+                            <input type="text" id="de-taluk" class="form-control-premium de-combobox-input"
+                                placeholder="Select or type Taluk" autocomplete="off"
+                                style="color:#000; padding-right:2.2rem;">
+                            <i class="fas fa-chevron-down de-combobox-arrow"
+                                style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); pointer-events:none; color:#64748b; font-size:0.75rem;"></i>
+                            <div id="list-de-taluk" class="de-combobox-dropdown"
+                                style="display:none; position:absolute; top:calc(100% + 4px); left:0; right:0; max-height:220px; overflow-y:auto; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px -5px rgba(0,0,0,0.15); z-index:99999;">
+                            </div>
                         </div>
                     </div>
                     <div class="form-group">

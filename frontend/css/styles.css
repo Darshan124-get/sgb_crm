@@ -2621,6 +2621,11 @@ input[type=number] {
     pointer-events: none;
 }
 
+.alert-overlay.alert-overlay-bottom {
+    top: auto;
+    bottom: 2rem;
+}
+
 .alert-toast {
     min-width: 350px;
     background: white;

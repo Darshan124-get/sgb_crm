@@ -8,6 +8,8 @@ router.get('/customers', authenticateToken, whatsappController.getCustomers);
 router.put('/customers/:phone/read', authenticateToken, whatsappController.markRead);
 router.put('/customers/:phone/unread', authenticateToken, whatsappController.markUnread);
 router.get('/history/:phone', authenticateToken, whatsappController.getHistory);
+router.get('/export/:phone', authenticateToken, whatsappController.exportChat);
+router.post('/export-bulk', authenticateToken, whatsappController.exportBulkChats);
 router.post('/send', authenticateToken, whatsappController.sendReply);
 router.post('/react', authenticateToken, whatsappController.sendReaction);
 router.get('/media/:chatId', authenticateToken, whatsappController.getMedia);

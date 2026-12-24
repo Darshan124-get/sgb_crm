@@ -1775,6 +1775,14 @@ window.showLeadCampaignClicksModal = function (leadId) {
 
 window.initLeadList = initLeadList;
 async function initLeadList(filters = {}, page = 1) {
+    const _chatExportBtn = document.getElementById('btn-export-selected-chats');
+    if (_chatExportBtn) {
+        const _u = JSON.parse(localStorage.getItem('user') || '{}');
+        const _r = (_u.role_name || _u.role || '').replace(/[-_]/g, ' ').toLowerCase().trim();
+        if (_r === 'admin' || _r === 'super admin' || _r === 'superadmin') {
+            _chatExportBtn.style.display = 'inline-flex';
+        }
+    }
     const tbody = document.getElementById('leadsTableBody');
     if (!tbody) return;
 
@@ -4478,6 +4486,81 @@ window.submitQuickLead = async function () {
         submitBtn.disabled = false;
     }
 };
+
+// ─── Export Selected Leads' WhatsApp Chats (Admin & Super Admin Only) ──
+window.exportSelectedChats = async function () {
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const normRole = (user.role_name || user.role || '').replace(/[-_]/g, ' ').toLowerCase().trim();
+    if (normRole !== 'admin' && normRole !== 'super admin' && normRole !== 'superadmin') {
+        if (typeof window.showAlert === 'function') window.showAlert('Access Denied', 'Only Admin and Super Admin can export chats.', 'error');
+        return;
+    }
+
+    const currentById = new Map((window.currentLeadsList || []).map(l => [l.lead_id, l]));
+    const phones = (window.currentSelectedLeadIds || [])
+        .map(id => currentById.get(id) || (window.selectedLeadsCache && window.selectedLeadsCache[id]))
+        .filter(Boolean)
+        .map(l => l.phone_number || l.phone)
+        .filter(Boolean);
+
+    if (phones.length === 0) {
+        if (typeof window.showAlert === 'function') window.showAlert('No Leads Selected', 'Please select at least one lead.', 'warning');
+        else alert('Please select at least one lead.');
+        return;
+    }
+
+    const btn = document.getElementById('btn-export-selected-chats');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Exporting...';
+    }
+
+    try {
+        const token = localStorage.getItem('token');
+        const apiUrl = (typeof API_URL !== 'undefined' ? API_URL : window.API_URL);
+        const res = await fetch(`${apiUrl}/whatsapp/export-bulk`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phones })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Failed to export chats');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'chat_export_bulk.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        if (typeof window.showAlert === 'function') window.showAlert('Export Failed', err.message, 'error');
+        else alert('Export Failed: ' + err.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+};
+
+// Show Chat Export button only for Admin & Super Admin
+(function initChatExportBtnVisibility() {
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const normRole = (user.role_name || user.role || '').replace(/[-_]/g, ' ').toLowerCase().trim();
+    if (normRole === 'admin' || normRole === 'super admin' || normRole === 'superadmin') {
+        const checkBtn = () => {
+            const btn = document.getElementById('btn-export-selected-chats');
+            if (btn) btn.style.display = 'inline-flex';
+        };
+        checkBtn();
+        document.addEventListener('DOMContentLoaded', checkBtn);
+    }
+})();
 
 // ─── Export Leads to Excel (CSV) ──────────────────────────────
 window.exportLeadsToExcel = async function () {

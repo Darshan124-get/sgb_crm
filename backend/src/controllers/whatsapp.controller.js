@@ -885,9 +885,44 @@ const getPendingPaymentSummary = async (req, res) => {
       latest = pending.length > 0 ? pending[0] : null;
     }
 
+    // Also include verified/marked WhatsApp payment proofs from lead_advances
+    let advancesCount = 0;
+    try {
+      const [advRows] = await pool.query(`
+        SELECT la.advance_id, la.lead_id, la.amount, la.payment_mode, la.utr_number,
+               la.screenshot_url, la.status, la.created_at,
+               l.customer_name, l.phone_number
+        FROM lead_advances la
+        LEFT JOIN leads l ON la.lead_id = l.lead_id
+        ORDER BY la.created_at DESC
+        LIMIT 20
+      `);
+      advancesCount = advRows.length;
+      for (const adv of advRows) {
+        pending.push({
+          advance_id: adv.advance_id,
+          lead_id: adv.lead_id,
+          order_id: adv.lead_id,
+          order_number: `LEAD-${adv.lead_id}`,
+          customer_name: adv.customer_name || 'Lead Customer',
+          phone: adv.phone_number || '',
+          total_amount: parseFloat(adv.amount) || 0,
+          utr_number: adv.utr_number || null,
+          screenshot_url: adv.screenshot_url || null,
+          status: adv.status || 'verified',
+          source: 'lead_advances',
+          created_at: adv.created_at,
+          updated_at: adv.created_at
+        });
+      }
+      if (!latest && pending.length > 0) latest = pending[0];
+    } catch (advErr) {
+      logger.warn('lead_advances summary fetch skipped:', advErr.message);
+    }
+
     res.json({
       success: true,
-      count,
+      count: count + advancesCount,
       pending,
       latest
     });

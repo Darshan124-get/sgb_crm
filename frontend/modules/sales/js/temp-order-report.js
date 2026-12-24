@@ -92,7 +92,15 @@ async function loadTelecallers() {
         if (!res.ok) throw new Error('Failed to fetch users');
         const data = await res.json();
 
-        const users = Array.isArray(data) ? data : (data.users || []);
+        const users = (Array.isArray(data) ? data : (data.users || [])).filter(u => {
+            if (u.status !== undefined && u.status !== null) {
+                return String(u.status).toLowerCase() === 'active';
+            }
+            if (u.is_active !== undefined && u.is_active !== null) {
+                return Boolean(u.is_active);
+            }
+            return true;
+        });
 
         _allTelecallers = users.filter(u => {
             const r = (u.role_name || u.role || '').toLowerCase().replace(/[\s_-]+/g, '_');
@@ -459,15 +467,21 @@ async function loadWeeklySummary() {
         if (tcSection && tcBody) {
             if (tcs.length) {
                 tcSection.style.display = '';
-                tcBody.innerHTML = tcs.map((t, i) => `
+                tcBody.innerHTML = tcs.map((t, i) => {
+                    const prodHtml = (t.products || [])
+                        .map(p => `<span style="display:inline-block; background:#dcfce7; color:#064e3b; border:1px solid #4ade80; font-weight:600; border-radius:6px; padding:3px 9px; font-size:0.82rem; margin:2px 4px 2px 0;">${escHtml(p.product_name || 'Unknown')} <strong style="color:#022c22; font-weight:800;">(${p.total_qty})</strong></span>`)
+                        .join('');
+                    return `
                     <tr>
                         <td style="color:var(--tor-slate);font-size:0.78rem;">${i + 1}</td>
                         <td><span class="tc-chip"><i class="fas fa-headset"></i>${escHtml(t.telecaller_name)}</span></td>
+                        <td>${prodHtml || '—'}</td>
                         <td>${t.record_count}</td>
                         <td style="font-weight:700;">${t.total_qty}</td>
                         <td style="font-weight:700;color:var(--tor-emerald);">₹${formatNum(t.total_amount)}</td>
                     </tr>
-                `).join('');
+                `;
+                }).join('');
             } else {
                 tcSection.style.display = 'none';
             }
@@ -630,7 +644,7 @@ function renderRecordsTable(records) {
             tcSection.style.display = '';
             tcBody.innerHTML = tcList.map((t, i) => {
                 const prodHtml = Array.from(t.products.entries())
-                    .map(([p, q]) => `<span style="display:inline-block; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; padding:2px 8px; font-size:0.78rem; margin:2px 4px 2px 0;">${escHtml(p)} <strong>(${q})</strong></span>`)
+                    .map(([p, q]) => `<span style="display:inline-block; background:#dcfce7; color:#064e3b; border:1px solid #4ade80; font-weight:600; border-radius:6px; padding:3px 9px; font-size:0.82rem; margin:2px 4px 2px 0;">${escHtml(p)} <strong style="color:#022c22; font-weight:800;">(${q})</strong></span>`)
                     .join('');
                 return `
                 <tr>
@@ -745,7 +759,7 @@ async function loadSummary() {
             const tcBody = document.getElementById('summaryTcBody');
             tcBody.innerHTML = data.byTelecaller.map((r, i) => {
                 const prodHtml = (r.products || [])
-                    .map(p => `<span style="display:inline-block; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; padding:2px 8px; font-size:0.78rem; margin:2px 4px 2px 0;">${escHtml(p.product_name || 'Unknown')} <strong>(${p.total_qty})</strong></span>`)
+                    .map(p => `<span style="display:inline-block; background:#dcfce7; color:#064e3b; border:1px solid #4ade80; font-weight:600; border-radius:6px; padding:3px 9px; font-size:0.82rem; margin:2px 4px 2px 0;">${escHtml(p.product_name || 'Unknown')} <strong style="color:#022c22; font-weight:800;">(${p.total_qty})</strong></span>`)
                     .join('');
                 return `
                 <tr>

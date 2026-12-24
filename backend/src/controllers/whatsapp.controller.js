@@ -885,16 +885,19 @@ const getPendingPaymentSummary = async (req, res) => {
       latest = pending.length > 0 ? pending[0] : null;
     }
 
-    // Also include verified/marked WhatsApp payment proofs from lead_advances
+    // Also include verified/marked WhatsApp payment proofs from lead_advances (deduplicated by lead_id)
     let advancesCount = 0;
     try {
       const [advRows] = await pool.query(`
-        SELECT la.advance_id, la.lead_id, la.amount, la.payment_mode, la.utr_number,
-               la.screenshot_url, la.status, la.created_at,
+        SELECT MAX(la.advance_id) as advance_id, la.lead_id, MAX(la.amount) as amount,
+               MAX(la.payment_mode) as payment_mode, MAX(la.utr_number) as utr_number,
+               MAX(la.screenshot_url) as screenshot_url, MAX(la.status) as status,
+               MAX(la.created_at) as created_at,
                l.customer_name, l.phone_number
         FROM lead_advances la
         LEFT JOIN leads l ON la.lead_id = l.lead_id
-        ORDER BY la.created_at DESC
+        GROUP BY la.lead_id, l.customer_name, l.phone_number
+        ORDER BY created_at DESC
         LIMIT 20
       `);
       advancesCount = advRows.length;

@@ -743,15 +743,20 @@ async function loadSummary() {
         if (!tc && (data.byTelecaller || []).length > 0) {
             tcBreakdown.style.display = '';
             const tcBody = document.getElementById('summaryTcBody');
-            tcBody.innerHTML = data.byTelecaller.map((r, i) => `
+            tcBody.innerHTML = data.byTelecaller.map((r, i) => {
+                const prodHtml = (r.products || [])
+                    .map(p => `<span style="display:inline-block; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; padding:2px 8px; font-size:0.78rem; margin:2px 4px 2px 0;">${escHtml(p.product_name || 'Unknown')} <strong>(${p.total_qty})</strong></span>`)
+                    .join('');
+                return `
                 <tr>
                     <td style="color:var(--tor-slate);font-size:0.78rem;">${i+1}</td>
                     <td><span class="tc-chip"><i class="fas fa-headset"></i>${escHtml(r.telecaller_name)}</span></td>
+                    <td>${prodHtml || '—'}</td>
                     <td>${r.record_count}</td>
                     <td style="font-weight:700;">${r.total_qty}</td>
                     <td style="font-weight:700;color:var(--tor-emerald);">₹${formatNum(r.total_amount)}</td>
-                </tr>`
-            ).join('');
+                </tr>`;
+            }).join('');
         }
     } catch (err) {
         console.error('[TOR] loadSummary:', err);

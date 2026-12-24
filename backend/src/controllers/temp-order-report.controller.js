@@ -379,6 +379,20 @@ exports.getSummary = async (req, res) => {
             params
         );
 
+        const [tcProdRows] = await pool.query(
+            `SELECT telecaller_id, product_name, SUM(quantity) AS total_qty
+             FROM temp_order_report
+             ${whereClause}
+             GROUP BY telecaller_id, product_name
+             ORDER BY total_qty DESC`,
+            params
+        );
+        const tcProdMap = new Map();
+        for (const p of tcProdRows) {
+            if (!tcProdMap.has(p.telecaller_id)) tcProdMap.set(p.telecaller_id, []);
+            tcProdMap.get(p.telecaller_id).push({ product_name: p.product_name, total_qty: parseInt(p.total_qty || 0, 10) });
+        }
+
         // Grand totals
         const grandQty    = productRows.reduce((s, r) => s + (parseInt(r.total_qty) || 0), 0);
         const grandAmount = productRows.reduce((s, r) => s + parseFloat(r.total_amount || 0), 0);
@@ -408,6 +422,7 @@ exports.getSummary = async (req, res) => {
                 total_qty:    parseInt(r.total_qty),
                 total_amount: parseFloat(r.total_amount || 0).toFixed(2),
                 record_count: parseInt(r.record_count),
+                products:     tcProdMap.get(r.telecaller_id) || [],
             })),
         });
     } catch (err) {

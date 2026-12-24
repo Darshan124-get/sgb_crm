@@ -3596,8 +3596,48 @@ function createSingleMessageElement(msg, history = []) {
     return msgEl;
 }
 
+function updatePinnedPaymentProofBar(history) {
+    if (!messageContainerEl || !messageContainerEl.parentElement) return;
+    let bar = document.getElementById('pinned-payment-proof-bar');
+    const pinnedProof = Array.isArray(history) ? [...history].reverse().find(m => m && m.is_payment_proof) : null;
+
+    if (!pinnedProof) {
+        if (bar) bar.style.display = 'none';
+        return;
+    }
+
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'pinned-payment-proof-bar';
+        bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:#FFF7ED;border-bottom:1px solid #FDBA74;cursor:pointer;z-index:10;font-size:13px;color:#9A3412;';
+        messageContainerEl.parentElement.insertBefore(bar, messageContainerEl);
+    }
+
+    const amt = pinnedProof.payment_amount ? `₹${pinnedProof.payment_amount}` : 'Payment Proof';
+    const utr = pinnedProof.utr_number ? ` • UTR: ${pinnedProof.utr_number}` : '';
+    bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:8px;font-weight:600;">
+            <span>📌 Pinned Payment Proof</span>
+            <span style="background:#16A34A;color:#fff;padding:2px 8px;border-radius:999px;font-size:11px;">${amt}${utr}</span>
+        </div>
+        <span style="font-size:12px;font-weight:600;color:#EA580C;">View <i class="fa-solid fa-arrow-down"></i></span>
+    `;
+    bar.style.display = 'flex';
+    bar.onclick = () => {
+        const target = messageContainerEl.querySelector(`[data-chat-id="${pinnedProof.chat_id}"]`) ||
+                       Array.from(messageContainerEl.querySelectorAll('.payment-proof-verified, [data-payment-proof="true"]')).pop();
+        if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            target.style.transition = 'box-shadow 0.3s ease';
+            target.style.boxShadow = '0 0 0 4px rgba(249, 115, 22, 0.5)';
+            setTimeout(() => { target.style.boxShadow = ''; }, 1800);
+        }
+    };
+}
+
 function renderMessages(history, shouldResetLimit = true, forceScrollToBottom = false) {
     if (!messageContainerEl) return;
+    updatePinnedPaymentProofBar(history);
 
     if (shouldResetLimit) {
         displayedHistoryLimit = 40;

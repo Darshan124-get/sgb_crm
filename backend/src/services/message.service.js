@@ -464,7 +464,31 @@ const getAllChatCustomers = async (user = null, options = {}) => {
     const [unreadRows] = await db.execute(unreadQuery, unreadParams);
     const unreadCount = unreadRows[0] ? parseInt(unreadRows[0].total_unread) : 0;
     const handoffCount = handoffLeadIdSet.size;
-    const paymentCount = pendingOrders.length;
+    let paymentCount = pendingOrders.length;
+    try {
+      const [advRows] = await db.execute(`
+        SELECT la.advance_id, la.lead_id, la.amount, la.screenshot_url, la.created_at, l.phone_number
+        FROM lead_advances la
+        JOIN leads l ON la.lead_id = l.lead_id
+        ORDER BY la.created_at DESC
+      `);
+      for (const adv of advRows) {
+        const p10 = String(adv.phone_number || '').replace(/\D/g, '').slice(-10);
+        if (p10 && !orderMapByPhone10.has(p10)) {
+          orderMapByPhone10.set(p10, {
+            order_id: adv.lead_id,
+            phone: adv.phone_number,
+            total_amount: adv.amount,
+            screenshot_url: adv.screenshot_url,
+            created_at: adv.created_at,
+            source: 'lead_advances'
+          });
+          paymentCount++;
+        }
+      }
+    } catch (e) {
+      logger.warn('lead_advances lookup in message.service skipped:', e.message);
+    }
 
     // User Favorites Lookup
     const currentStaffUserId = user ? (user.id || user.user_id) : null;

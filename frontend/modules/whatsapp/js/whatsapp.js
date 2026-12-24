@@ -3629,6 +3629,30 @@ function updatePinnedPaymentProofBar(history) {
     `;
     bar.style.display = 'flex';
     bar.onclick = () => {
+        const rawMedia = pinnedProof.media_url || pinnedProof.payment_screenshot_url || '';
+        const imgUrl = typeof window.resolveMediaUrl === 'function' ? window.resolveMediaUrl(rawMedia) : rawMedia;
+        if (imgUrl) {
+            let modal = document.getElementById('pinned-proof-preview-modal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'pinned-proof-preview-modal';
+                modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;';
+                modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+                document.body.appendChild(modal);
+            }
+            modal.innerHTML = `
+                <div style="background:#fff;border-radius:14px;max-width:480px;width:100%;overflow:hidden;box-shadow:0 25px 50px rgba(0,0,0,0.4);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#101B30;color:#fff;">
+                        <span style="font-weight:700;font-size:14px;">📌 Verified Payment Proof (${amt}${utr})</span>
+                        <button onclick="document.getElementById('pinned-proof-preview-modal').style.display='none'" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button>
+                    </div>
+                    <div style="padding:12px;background:#f8fafc;text-align:center;">
+                        <img src="${imgUrl}" alt="Payment Proof" style="max-height:72vh;max-width:100%;border-radius:8px;object-fit:contain;margin:0 auto;">
+                    </div>
+                </div>
+            `;
+            modal.style.display = 'flex';
+        }
         const target = messageContainerEl.querySelector(`[data-chat-id="${pinnedProof.chat_id}"]`) ||
                        Array.from(messageContainerEl.querySelectorAll('.payment-proof-verified, [data-payment-proof="true"]')).pop();
         if (target) {

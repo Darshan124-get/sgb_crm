@@ -3606,6 +3606,11 @@ function updatePinnedPaymentProofBar(history) {
         return;
     }
 
+    const vBtn = document.getElementById('btn-verify-payment');
+    const rBtn = document.getElementById('btn-reject-payment');
+    if (vBtn) vBtn.style.display = 'none';
+    if (rBtn) rBtn.style.display = 'none';
+
     if (!bar) {
         bar = document.createElement('div');
         bar.id = 'pinned-payment-proof-bar';

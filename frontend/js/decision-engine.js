@@ -1571,9 +1571,9 @@ window.handleLeadConversionModal = function () {
     if (vilInp) vilInp.value = (village && village !== '-') ? village : '';
 
     // Reset progressive blocks & pills
-    document.getElementById('de-call-status').value = '';
-    document.getElementById('qc-interest').value = '';
-    document.getElementById('qc-prod-type').value = '';
+    const csEl = document.getElementById('de-call-status'); if (csEl) csEl.value = '';
+    const qiEl = document.getElementById('qc-interest'); if (qiEl) qiEl.value = '';
+    const qpEl = document.getElementById('qc-prod-type'); if (qpEl) qpEl.value = '';
     document.querySelectorAll('#qcWizardBody .status-pill').forEach(p => p.classList.remove('active'));
     const ib = document.getElementById('qc-block-interest'); if (ib) ib.style.display = 'none';
     const cb = document.getElementById('qc-block-customer'); if (cb) cb.style.display = 'none';

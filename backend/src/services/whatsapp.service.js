@@ -463,8 +463,17 @@ const sendFlow = async (to, headerText, bodyText, buttonText, flowId, screenId =
             flow_token: flowToken,
             flow_id: String(flowId),
             flow_cta: buttonText || 'Fill Delivery Details',
-            flow_action: String(flowToken).startsWith('lead_') ? 'data_exchange' : 'navigate',
-            ...(String(flowToken).startsWith('lead_') ? {} : { flow_action_payload: { screen: screenId } })
+            flow_action: 'navigate',
+            flow_action_payload: String(flowToken).startsWith('lead_')
+              ? {
+                  screen: screenId,
+                  data: {
+                    states: ['Karnataka', 'Telangana', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Kerala'].map(s => ({ id: s, title: s })),
+                    districts: ['Bengaluru Urban', 'Bengaluru Rural', 'Mysuru', 'Belagavi', 'Chikkamagaluru', 'Shivamogga', 'Tumakuru', 'Mandya', 'Hassan', 'Dakshina Kannada', 'Udupi', 'Ballari', 'Kalaburagi', 'Vijayapura'].map(d => ({ id: d, title: d })),
+                    taluks: []
+                  }
+                }
+              : { screen: screenId }
           }
         }
       }

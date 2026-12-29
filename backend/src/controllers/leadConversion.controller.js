@@ -258,7 +258,7 @@ const sendAddressWhatsAppForm = async (req, res) => {
 
         const flowId = process.env.WHATSAPP_ADDRESS_FLOW_ID || process.env.WHATSAPP_FLOW_ID;
         if (flowId && typeof whatsappService.sendFlow === 'function') {
-            await whatsappService.sendFlow(
+            const flowRes = await whatsappService.sendFlow(
                 phone,
                 'Delivery Address',
                 'Please fill in your billing & delivery address details below.',
@@ -268,6 +268,28 @@ const sendAddressWhatsAppForm = async (req, res) => {
                 `lead_${id}`,
                 req.user?.user_id || null
             );
+            if (!flowRes || flowRes.error || flowRes.success === false) {
+                // Fallback: 24h window closed -> send approved Template Message with Flow button
+                if (typeof whatsappService.sendTemplateMessage === 'function') {
+                    await whatsappService.sendTemplateMessage(
+                        phone,
+                        process.env.WHATSAPP_ADDRESS_TEMPLATE_NAME || 'sgb_delivery_address',
+                        'en',
+                        [{
+                            type: 'button',
+                            sub_type: 'flow',
+                            index: '0',
+                            parameters: [{ type: 'action', action: { flow_token: `lead_${id}` } }]
+                        }],
+                        req.user?.user_id || null
+                    );
+                } else {
+                    return res.status(400).json({
+                        success: false,
+                        message: flowRes?.error?.message || 'WhatsApp 24h window is closed and template fallback failed.'
+                    });
+                }
+            }
         } else {
             const msgText = `Please reply with your delivery address in this format:\n\nName - \nStreet - \nArea - \nNearest Landmark - \nTaluk - \nDistrict - \nState - \nPincode - \nMobile Number - `;
             if (typeof whatsappService.sendMessage === 'function') {

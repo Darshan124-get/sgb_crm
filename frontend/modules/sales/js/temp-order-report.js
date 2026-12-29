@@ -668,7 +668,12 @@ function filterChanged() {
         document.getElementById('flt_month').value = '';
         document.getElementById('flt_year').value  = '';
     }
-    loadRecords();
+    loadRecords().then(() => {
+        const prodCatEl = document.getElementById('filter_product_cat');
+        if (prodCatEl && prodCatEl.value && typeof applyProductCategoryFilter === 'function') {
+            applyProductCategoryFilter();
+        }
+    });
 }
 
 function clearFilters() {
@@ -676,6 +681,8 @@ function clearFilters() {
     document.getElementById('flt_month').value      = '';
     document.getElementById('flt_year').value       = '';
     document.getElementById('flt_telecaller').value = '';
+    const prodCatEl = document.getElementById('filter_product_cat');
+    if (prodCatEl) prodCatEl.value = '';
     loadRecords();
 }
 

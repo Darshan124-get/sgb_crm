@@ -1644,6 +1644,18 @@ window.handleLeadConversionModal = function () {
                 const btn = document.querySelector(`#qc-delivery-wrapper .status-pill[data-value="${st.delivery_type}"]`);
                 if (btn) qcSelectDeliveryType(st.delivery_type, btn);
             }
+            if (st.address && typeof st.address === 'object') {
+                const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+                setVal('qc-addr-name', st.address.name);
+                setVal('qc-addr-mobile', st.address.mobile_number);
+                setVal('qc-addr-street', st.address.street);
+                setVal('qc-addr-area', st.address.area);
+                setVal('qc-addr-landmark', st.address.landmark);
+                setVal('qc-addr-state', st.address.state);
+                setVal('qc-addr-district', st.address.district);
+                setVal('qc-addr-taluk', st.address.taluk);
+                setVal('qc-addr-pincode', st.address.pincode);
+            }
         }
     } catch (e) { /* ignore invalid draft JSON */ }
 };

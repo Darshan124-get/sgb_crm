@@ -120,11 +120,46 @@ const receiveMessage = async (req, res) => {
                   ? JSON.parse(interactive.nfm_reply.response_json)
                   : interactive.nfm_reply.response_json;
                 
-                const name = parsedFlowData.customer_name || '';
-                const addr = parsedFlowData.delivery_address || '';
+                const name = parsedFlowData.name || parsedFlowData.customer_name || '';
+                const addr = parsedFlowData.street
+                    ? [parsedFlowData.street, parsedFlowData.area, parsedFlowData.landmark, parsedFlowData.taluk].filter(Boolean).join(', ')
+                    : (parsedFlowData.delivery_address || '');
                 const pin = parsedFlowData.pincode || '';
                 inputText = `Name: ${name}\nAddress: ${addr}\nPIN: ${pin}\nConfirmed: Yes`;
                 logger.info(`Received native WhatsApp Flow submission for ${fromNumber}: ${name}, ${addr}, ${pin}`);
+
+                // Save structured address into leads + decision_engine_state
+                if (parsedFlowData.street || parsedFlowData.pincode) {
+                    const last10 = String(fromNumber).replace(/\D/g, '').slice(-10);
+                    pool.query(
+                        'SELECT lead_id, decision_engine_state FROM leads WHERE phone_number LIKE ? ORDER BY lead_id DESC LIMIT 1',
+                        [`%${last10}`]
+                    ).then(async ([[leadRow]]) => {
+                        if (!leadRow) return;
+                        let st = {};
+                        try { st = typeof leadRow.decision_engine_state === 'string' ? JSON.parse(leadRow.decision_engine_state || '{}') : (leadRow.decision_engine_state || {}); } catch (e) {}
+                        st.address = {
+                            name: parsedFlowData.name || '',
+                            mobile_number: parsedFlowData.mobile_number || last10,
+                            street: parsedFlowData.street || '',
+                            area: parsedFlowData.area || '',
+                            landmark: parsedFlowData.landmark || '',
+                            taluk: parsedFlowData.taluk || '',
+                            district: parsedFlowData.district || '',
+                            state: parsedFlowData.state || 'Karnataka',
+                            pincode: parsedFlowData.pincode || ''
+                        };
+                        await pool.query(
+                            `UPDATE leads SET customer_name = COALESCE(NULLIF(?, ''), customer_name),
+                             address = ?, state = COALESCE(NULLIF(?, ''), state),
+                             district = COALESCE(NULLIF(?, ''), district),
+                             taluk = COALESCE(NULLIF(?, ''), taluk),
+                             pincode = COALESCE(NULLIF(?, ''), pincode),
+                             decision_engine_state = ? WHERE lead_id = ?`,
+                            [name, addr, parsedFlowData.state || '', parsedFlowData.district || '', parsedFlowData.taluk || '', pin, JSON.stringify(st), leadRow.lead_id]
+                        );
+                    }).catch(err => logger.error('Failed to save Flow address to lead:', err.message));
+                }
               } catch (e) {
                 logger.error('Failed to parse Flow response_json:', e.message);
                 inputText = interactive.nfm_reply.body || 'Flow submitted';

@@ -6,6 +6,13 @@
     <link rel="stylesheet" href="../../css/styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; }
+        .kpi-card { border-radius: 14px !important; border: 1px solid #e2e8f0 !important; box-shadow: 0 4px 16px rgba(15,23,42,0.04) !important; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+        .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(15,23,42,0.08) !important; }
+        .premium-card { border-radius: 16px !important; border: 1px solid #e2e8f0 !important; box-shadow: 0 6px 24px rgba(15,23,42,0.04) !important; overflow: hidden; }
+        .order-row:hover { background: #f8fafc !important; }
+    </style>
 </head>
 <body>
 <div class="dashboard-wrapper">
@@ -77,6 +84,19 @@
                         <tr><td colspan="7" style="padding:3rem;text-align:center;color:#94a3b8;"><i class="fas fa-circle-notch fa-spin"></i> Loading orders...</td></tr>
                     </tbody>
                 </table>
+                <div id="ordersPaginationBar" style="display:flex; justify-content:space-between; align-items:center; padding:0.85rem 1.25rem; border-top:1px solid #e2e8f0; background:#f8fafc; flex-wrap:wrap; gap:0.75rem;">
+                    <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; color:#475569;">
+                        <span>Rows per page:</span>
+                        <select id="ordersPageSize" onchange="changeOrdersPageSize(this.value)" style="padding:0.3rem 0.5rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.82rem;">
+                            <option value="10" selected>10</option>
+                            <option value="20">20</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                        <span id="ordersPageInfo" style="margin-left:0.5rem;"></span>
+                    </div>
+                    <div id="ordersPageButtons" style="display:flex; align-items:center; gap:0.35rem;"></div>
+                </div>
             </div>
         </div>
     </main>

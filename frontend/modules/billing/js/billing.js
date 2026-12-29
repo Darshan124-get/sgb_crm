@@ -444,8 +444,8 @@ function renderZohoCustomerStep(data) {
     // Parse and cleanly separate address without duplication
     const parsedAddr = window.parseAndDeduplicateAddress(data);
     const stateName = parsedAddr.state || data.state || 'Karnataka';
-    const addressPart1 = parsedAddr.street1;
-    const addressPart2 = parsedAddr.street2;
+    const addressPart1 = [data.street, data.area].filter(Boolean).join(', ') || parsedAddr.street1;
+    const addressPart2 = [data.landmark, data.taluk].filter(Boolean).join(', ') || parsedAddr.street2;
     const city = parsedAddr.city;
     const pincode = parsedAddr.pincode || data.pincode || '';
 
@@ -951,14 +951,14 @@ function renderSalesOrderStep(data) {
 
     const bAddressStr = window.formatZohoDisplayAddress({
         address: data.address || data.village || '',
-        street2: data.street2 || data.taluk || '',
+        street2: data.street2 || [data.landmark, data.taluk].filter(Boolean).join(', ') || '',
         city: data.district || data.city || '',
         state: data.state || '',
         pincode: data.pincode || ''
     });
     const sAddressStr = window.formatZohoDisplayAddress({
         address: data.shipping_address || data.address || data.village || '',
-        street2: data.street2 || data.taluk || '',
+        street2: data.street2 || [data.landmark, data.taluk].filter(Boolean).join(', ') || '',
         city: data.shipping_city || data.district || data.city || '',
         state: data.shipping_state || data.state || '',
         pincode: data.shipping_pincode || data.pincode || ''

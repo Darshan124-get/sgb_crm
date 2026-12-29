@@ -1,4 +1,19 @@
-let currentOrders = [];
+function changeOrdersPageSize(size) {
+    ordersPageSize = parseInt(size, 10) || 10;
+    ordersCurrentPage = 1;
+    if (typeof renderOrders === 'function') renderOrders(currentOrders);
+}
+
+function goToOrdersPage(page) {
+    ordersCurrentPage = page;
+    if (typeof renderOrders === 'function') renderOrders(currentOrders);
+}
+let ordersCurrentPage = 1;
+let ordersPageSize = 10;
+
+window.addEventListener('focus', () => {
+    if (typeof fetchOrders === 'function') fetchOrders();
+});
 
 document.addEventListener('DOMContentLoaded', () => {
     if (!window.requireAuth(['sales', 'admin', 'manager', 'executive'])) return;
@@ -60,17 +75,38 @@ async function fetchOrders() {
             return;
         }
 
-        const statusColors = { 
-            draft:'#64748b', 
-            in_review:'#6366f1',
-            packed:'#8b5cf6', 
-            billed:'#f59e0b', 
-            shipped:'#10b981',
-            delivered:'#059669',
-            cancelled:'#ef4444'
-        };
+        renderOrders(orders);
+    } catch (e) {
+        console.error(e);
+        tbody.innerHTML = `<tr><td colspan="8" style="padding:3rem;text-align:center;color:#ef4444;">Failed to load orders.</td></tr>`;
+    }
+}
 
-        tbody.innerHTML = orders.map(o => `
+function renderOrders(orders) {
+    const tbody = document.getElementById('ordersTableBody');
+    if (!tbody) return;
+    const sorted = [...(orders || [])].sort((a, b) => (b.order_id || 0) - (a.order_id || 0));
+    const total = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(total / ordersPageSize));
+    if (ordersCurrentPage > totalPages) ordersCurrentPage = totalPages;
+    const startIdx = (ordersCurrentPage - 1) * ordersPageSize;
+    const pageRows = sorted.slice(startIdx, startIdx + ordersPageSize);
+
+    const statusColors = {
+        draft: '#64748b',
+        ordered: '#16a34a',
+        in_review: '#6366f1',
+        packed: '#8b5cf6',
+        billed: '#f59e0b',
+        shipped: '#10b981',
+        delivered: '#059669',
+        cancelled: '#ef4444'
+    };
+
+    if (pageRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="padding:2.5rem;text-align:center;color:#64748b;">No orders found.</td></tr>';
+    } else {
+        tbody.innerHTML = pageRows.map(o => `
             <tr onclick="event.target.tagName !== 'A' && openOrderDrawer(${o.order_id})" style="border-bottom:1px solid #f1f5f9; cursor:pointer;" class="order-row">
                 <td style="padding:1rem 1.25rem;font-weight:700;color:#1e293b;">${window.formatOrderId(o.order_id, o.created_at)}</td>
                 <td style="padding:1rem 1.25rem;">
@@ -101,9 +137,18 @@ async function fetchOrders() {
                     </div>
                 </td>
             </tr>`).join('');
-    } catch (e) {
-        console.error(e);
-        tbody.innerHTML = `<tr><td colspan="8" style="padding:3rem;text-align:center;color:#ef4444;">Failed to load orders.</td></tr>`;
+    }
+
+    const infoEl = document.getElementById('ordersPageInfo');
+    if (infoEl) infoEl.innerText = total === 0 ? '0 orders' : `Showing ${startIdx + 1}–${Math.min(startIdx + ordersPageSize, total)} of ${total}`;
+
+    const btnsEl = document.getElementById('ordersPageButtons');
+    if (btnsEl) {
+        btnsEl.innerHTML = `
+            <button onclick="goToOrdersPage(${Math.max(1, ordersCurrentPage - 1)})" ${ordersCurrentPage <= 1 ? 'disabled' : ''} style="padding:0.35rem 0.7rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; cursor:pointer; font-size:0.8rem;">Prev</button>
+            <span style="font-size:0.8rem; font-weight:600; padding:0 0.4rem;">Page ${ordersCurrentPage} / ${totalPages}</span>
+            <button onclick="goToOrdersPage(${Math.min(totalPages, ordersCurrentPage + 1)})" ${ordersCurrentPage >= totalPages ? 'disabled' : ''} style="padding:0.35rem 0.7rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; cursor:pointer; font-size:0.8rem;">Next</button>
+        `;
     }
 }
 

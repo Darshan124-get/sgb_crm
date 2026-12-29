@@ -11,7 +11,7 @@ class ApiConfig {
   static const String hotspotUrl = 'http://192.168.137.1:5000/api';
 
   /// Production host
-  static const String productionUrl = 'https://paleturquoise-elk-361855.hostingersite.com/api';
+  static const String productionUrl = 'https://crmapi.sgbagroindustries.com/api';
 
   /// Default production backend URL
   static String get defaultBaseUrl => productionUrl;

@@ -157,6 +157,214 @@ class ZohoPaymentService {
             return { success: false, error: err.message };
         }
     }
+
+    /**
+     * Get cached metadata for Payments Received (Deposit To accounts, Payment Modes, TDS accounts, Next Payment #)
+     */
+    async getMeta() {
+        const orgId = zohoAuth.organizationId || process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) throw new Error('ZOHO_ORGANIZATION_ID is not configured');
+
+        const now = Date.now();
+        if (this._metaCache && (now - this._metaCacheTime < 5 * 60 * 1000)) {
+            return this._metaCache;
+        }
+
+        const headers = await zohoAuth.getAuthHeaders();
+        const [accountsRes, paymentsRes] = await Promise.allSettled([
+            axios.get(`${zohoAuth.apiDomain}/chartofaccounts?organization_id=${orgId}&filter_by=AccountType.All`, { headers }),
+            axios.get(`${zohoAuth.apiDomain}/customerpayments?organization_id=${orgId}&per_page=1&sort_column=created_time&sort_order=D`, { headers })
+        ]);
+
+        let depositAccounts = [];
+        let tdsAccounts = [];
+        if (accountsRes.status === 'fulfilled' && accountsRes.value.data?.chartofaccounts) {
+            const allAccounts = accountsRes.value.data.chartofaccounts;
+            depositAccounts = allAccounts
+                .filter(a => ['bank', 'cash', 'other_current_asset'].includes(a.account_type) && a.is_active)
+                .map(a => ({ account_id: a.account_id, account_name: a.account_name, account_type: a.account_type }));
+            tdsAccounts = allAccounts
+                .filter(a => ['other_current_liability', 'tax', 'other_current_asset'].includes(a.account_type) && a.is_active && /tds|tax/i.test(a.account_name))
+                .map(a => ({ account_id: a.account_id, account_name: a.account_name }));
+        }
+
+        if (depositAccounts.length === 0) {
+            depositAccounts = [
+                { account_id: this.defaultAccountId, account_name: 'SBI Investment A/c-3273', account_type: 'bank' },
+                { account_id: 'petty_cash', account_name: 'Petty Cash', account_type: 'cash' }
+            ];
+        }
+
+        let nextPaymentNumber = '5775';
+        if (paymentsRes.status === 'fulfilled' && paymentsRes.value.data?.customerpayments?.length > 0) {
+            const lastNum = paymentsRes.value.data.customerpayments[0].payment_number;
+            const parsed = parseInt(String(lastNum).replace(/\D/g, ''), 10);
+            if (!isNaN(parsed)) nextPaymentNumber = String(parsed + 1);
+        }
+
+        const paymentModes = ['SBI Bank', 'Cash', 'Cheque', 'Bank Transfer', 'UPI / QR', 'Credit Card', 'Bank Remittance'];
+
+        this._metaCache = { depositAccounts, tdsAccounts, paymentModes, nextPaymentNumber };
+        this._metaCacheTime = now;
+        return this._metaCache;
+    }
+
+    /**
+     * List customer payments from Zoho Books
+     */
+    async listPayments(params = {}) {
+        const orgId = zohoAuth.organizationId || process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) throw new Error('ZOHO_ORGANIZATION_ID is not configured');
+        const headers = await zohoAuth.getAuthHeaders();
+
+        const query = new URLSearchParams({
+            organization_id: orgId,
+            page: params.page || 1,
+            per_page: params.per_page || 50
+        });
+        if (params.customer_id) query.append('customer_id', params.customer_id);
+        if (params.search_text) query.append('search_text', params.search_text);
+
+        const response = await axios.get(`${zohoAuth.apiDomain}/customerpayments?${query.toString()}`, { headers });
+        return response.data?.customerpayments || [];
+    }
+
+    /**
+     * Get unpaid / sent invoices for a customer
+     */
+    async getUnpaidInvoices(customerId, dateFrom = '', dateTo = '') {
+        const orgId = zohoAuth.organizationId || process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) throw new Error('ZOHO_ORGANIZATION_ID is not configured');
+        const headers = await zohoAuth.getAuthHeaders();
+
+        const query = new URLSearchParams({
+            organization_id: orgId,
+            customer_id: String(customerId),
+            status: 'unpaid',
+            per_page: 200
+        });
+        if (dateFrom) query.append('date_start', dateFrom);
+        if (dateTo) query.append('date_end', dateTo);
+
+        const response = await axios.get(`${zohoAuth.apiDomain}/invoices?${query.toString()}`, { headers });
+        return (response.data?.invoices || []).map(inv => ({
+            invoice_id: inv.invoice_id,
+            invoice_number: inv.invoice_number,
+            date: inv.date,
+            total: parseFloat(inv.total || 0),
+            balance: parseFloat(inv.balance || 0),
+            status: inv.status
+        }));
+    }
+
+    /**
+     * Create a full Zoho Books Customer Payment (Invoice Payment or Customer Advance)
+     */
+    async createFullPayment(data) {
+        const orgId = zohoAuth.organizationId || process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) throw new Error('ZOHO_ORGANIZATION_ID is not configured');
+        const headers = await zohoAuth.getAuthHeaders();
+
+        const payload = {
+            customer_id: String(data.customer_id),
+            payment_mode: data.payment_mode || 'SBI Bank',
+            amount: parseFloat(data.amount) || 0,
+            date: data.payment_date || new Date().toISOString().split('T')[0],
+            reference_number: (data.reference_number || '').trim(),
+            description: (data.notes || '').trim(),
+            account_id: data.deposit_to_account_id || this.defaultAccountId
+        };
+
+        if (data.payment_number) payload.payment_number = String(data.payment_number);
+        if (parseFloat(data.bank_charges) > 0) payload.bank_charges = parseFloat(data.bank_charges);
+
+        if (data.tds_deducted && parseFloat(data.tds_amount) > 0) {
+            payload.tax_account_id = data.tds_tax_account_id || undefined;
+            payload.tds_amount = parseFloat(data.tds_amount);
+        }
+
+        if (data.payment_type === 'customer_advance') {
+            payload.is_advance_payment = true;
+            if (data.place_of_supply) payload.place_of_supply = data.place_of_supply;
+            if (data.description_of_supply) payload.description_of_supply = data.description_of_supply;
+            if (data.tax_id) payload.tax_id = data.tax_id;
+        } else if (Array.isArray(data.invoices) && data.invoices.length > 0) {
+            payload.invoices = data.invoices
+                .filter(inv => parseFloat(inv.amount_applied) > 0)
+                .map(inv => ({
+                    invoice_id: String(inv.invoice_id),
+                    amount_applied: parseFloat(inv.amount_applied)
+                }));
+        }
+
+        const response = await axios.post(
+            `${zohoAuth.apiDomain}/customerpayments?organization_id=${orgId}`,
+            payload,
+            { headers }
+        );
+
+        if (response.data?.code === 0 && response.data?.payment) {
+            this._metaCache = null; // invalidate next payment # cache
+            return response.data.payment;
+        }
+        throw new Error(response.data?.message || 'Zoho Books Payment creation failed');
+    }
+
+    /**
+     * Update an existing Zoho Books Customer Payment
+     */
+    async updatePayment(zohoPaymentId, data) {
+        const orgId = zohoAuth.organizationId || process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) throw new Error('ZOHO_ORGANIZATION_ID is not configured');
+        const headers = await zohoAuth.getAuthHeaders();
+
+        const payload = {
+            customer_id: String(data.customer_id),
+            payment_mode: data.payment_mode || 'SBI Bank',
+            amount: parseFloat(data.amount) || 0,
+            date: data.payment_date || new Date().toISOString().split('T')[0],
+            reference_number: (data.reference_number || '').trim(),
+            description: (data.notes || '').trim(),
+            account_id: data.deposit_to_account_id || this.defaultAccountId
+        };
+        if (parseFloat(data.bank_charges) > 0) payload.bank_charges = parseFloat(data.bank_charges);
+        if (Array.isArray(data.invoices) && data.invoices.length > 0) {
+            payload.invoices = data.invoices
+                .filter(inv => parseFloat(inv.amount_applied) > 0)
+                .map(inv => ({
+                    invoice_id: String(inv.invoice_id),
+                    amount_applied: parseFloat(inv.amount_applied)
+                }));
+        }
+
+        const response = await axios.put(
+            `${zohoAuth.apiDomain}/customerpayments/${zohoPaymentId}?organization_id=${orgId}`,
+            payload,
+            { headers }
+        );
+        if (response.data?.code === 0 && response.data?.payment) {
+            return response.data.payment;
+        }
+        throw new Error(response.data?.message || 'Zoho Books Payment update failed');
+    }
+
+    /**
+     * Delete a Zoho Books Customer Payment
+     */
+    async deletePayment(zohoPaymentId) {
+        const orgId = zohoAuth.organizationId || process.env.ZOHO_ORGANIZATION_ID;
+        if (!orgId) throw new Error('ZOHO_ORGANIZATION_ID is not configured');
+        const headers = await zohoAuth.getAuthHeaders();
+
+        const response = await axios.delete(
+            `${zohoAuth.apiDomain}/customerpayments/${zohoPaymentId}?organization_id=${orgId}`,
+            { headers }
+        );
+        if (response.data?.code === 0) {
+            return true;
+        }
+        throw new Error(response.data?.message || 'Zoho Books Payment deletion failed');
+    }
 }
 
 module.exports = new ZohoPaymentService();

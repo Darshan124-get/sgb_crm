@@ -148,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 // Auto-advance for Call Status
                 setTimeout(() => {
-                    if (isManual) mGoToStep(2); else deNextStep(2);
+                    if (isManual) mGoToStep(2); else deHandleStep1Next();
                 }, 300);
                 
             } else if (wrapper && wrapper.id.includes('sales-status')) {
@@ -779,6 +779,967 @@ function handleSalesStatusChange(status) {
 }
 
 // ─── Step Navigation ──────────────────────────────────────────
+
+function qcSelectCallStatus(status, btn) {
+    document.getElementById('de-call-status').value = status;
+    document.querySelectorAll('#de-call-status-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const interestBlock = document.getElementById('qc-block-interest');
+    const customerBlock = document.getElementById('qc-block-customer');
+    const followUpBlock = document.getElementById('qc-block-followup');
+    if (interestBlock) interestBlock.style.display = status === 'Received' ? 'block' : 'none';
+    if (followUpBlock) {
+        followUpBlock.style.display = status === 'Not Received' ? 'block' : 'none';
+        if (status === 'Not Received') followUpBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (customerBlock && status !== 'Received') customerBlock.style.display = 'none';
+    if (status !== 'Received') {
+        ['qc-block-decision', 'qc-block-products', 'qc-block-calc', 'qc-block-address', 'qc-block-close'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
+    }
+    if (typeof qcAutoSaveDraft === 'function') qcAutoSaveDraft();
+}
+
+function qcQuickFollowUp(hours) {
+    const d = new Date(Date.now() + hours * 3600 * 1000);
+    const pad = n => String(n).padStart(2, '0');
+    const val = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const inp = document.getElementById('qc-followup-dt');
+    if (inp) inp.value = val;
+}
+
+async function qcSaveFollowUp() {
+    const dt = document.getElementById('qc-followup-dt')?.value;
+    if (!dt) return alert('Please select Follow-up Date & Time.');
+    const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
+    try {
+        const res = await fetch(`${API_URL}/leads/${leadId}/conversion-followup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            body: JSON.stringify({
+                next_followup_date: dt,
+                notes: document.getElementById('qc-followup-notes')?.value || '',
+                decision_engine_state: qcCollectState()
+            })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        if (typeof closeDecisionEngine === 'function') closeDecisionEngine();
+        if (typeof loadLeads === 'function') loadLeads();
+    } catch (e) {
+        alert('Error: ' + e.message);
+    }
+}
+
+function qcSelectInterest(val, btn) {
+    document.getElementById('qc-interest').value = val;
+    document.querySelectorAll('#qc-interest-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const customerBlock = document.getElementById('qc-block-customer');
+    const closeBlock = document.getElementById('qc-block-close');
+    if (customerBlock) {
+        customerBlock.style.display = (val === 'Hot' || val === 'Warm') ? 'block' : 'none';
+        if (val === 'Hot' || val === 'Warm') {
+            customerBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+    if (closeBlock) {
+        closeBlock.style.display = val === 'Cold' ? 'block' : 'none';
+        if (val === 'Cold') {
+            ['qc-block-decision', 'qc-block-products', 'qc-block-calc', 'qc-block-address', 'qc-block-followup'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+            const cb = document.getElementById('qc-btn-confirm-order');
+            if (cb) cb.style.display = 'none';
+            closeBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+    if (typeof qcAutoSaveDraft === 'function') qcAutoSaveDraft();
+}
+
+function qcQuickCloseRemark(text) {
+    const inp = document.getElementById('qc-close-remarks');
+    if (inp) inp.value = text;
+}
+
+async function qcSaveCloseLead() {
+    const rem = document.getElementById('qc-close-remarks')?.value?.trim();
+    if (!rem) return alert('Please enter a Remark Note.');
+    const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
+    try {
+        const res = await fetch(`${API_URL}/leads/${leadId}/conversion-close`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            body: JSON.stringify({ remarks: rem, decision_engine_state: qcCollectState() })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        if (typeof closeDecisionEngine === 'function') closeDecisionEngine();
+        if (typeof loadLeads === 'function') loadLeads();
+    } catch (e) {
+        alert('Error: ' + e.message);
+    }
+}
+
+function qcSelectProductType(type, btn) {
+    document.getElementById('qc-prod-type').value = type;
+    document.querySelectorAll('#qc-prod-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const box = document.getElementById('qc-prod-detail-box');
+    const lbl = document.getElementById('qc-prod-detail-label');
+    const inp = document.getElementById('qc-prod-detail');
+    if (box && lbl && inp) {
+        box.style.display = 'block';
+        if (type === 'Trolley') {
+            lbl.innerText = 'Land in Acres and Crops *';
+            inp.placeholder = 'e.g. 5 Acres - Paddy, Sugarcane';
+        } else if (type === 'Dumper') {
+            lbl.innerText = 'Purpose of Usage *';
+            inp.placeholder = 'e.g. Construction / Material Transport';
+        } else {
+            lbl.innerText = 'Customer Requirements *';
+            inp.placeholder = 'Describe customer requirements...';
+        }
+    }
+
+    const decBlock = document.getElementById('qc-block-decision');
+    if (decBlock) {
+        decBlock.style.display = 'block';
+        decBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (typeof qcAutoSaveDraft === 'function') qcAutoSaveDraft();
+}
+
+let qcProductsCache = [];
+let qcSelectedProductIds = new Set();
+
+function qcSelectDecision(val, btn) {
+    document.getElementById('qc-decision').value = val;
+    document.querySelectorAll('#qc-decision-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const prodBlock = document.getElementById('qc-block-products');
+    const calcBlock = document.getElementById('qc-block-calc');
+    const addrBlock = document.getElementById('qc-block-address');
+    const confirmBtn = document.getElementById('qc-btn-confirm-order');
+    const followUpBlock = document.getElementById('qc-block-followup');
+    const closeBlock = document.getElementById('qc-block-close');
+
+    if (prodBlock) prodBlock.style.display = val === 'Order' ? 'block' : 'none';
+    if (val !== 'Order') {
+        if (calcBlock) calcBlock.style.display = 'none';
+        if (addrBlock) addrBlock.style.display = 'none';
+        if (confirmBtn) confirmBtn.style.display = 'none';
+    } else if (qcSelectedProductIds.size > 0) {
+        if (calcBlock) calcBlock.style.display = 'block';
+        if (addrBlock) addrBlock.style.display = 'block';
+        if (confirmBtn) confirmBtn.style.display = 'inline-flex';
+    }
+    if (followUpBlock) followUpBlock.style.display = val === 'Follow-up' ? 'block' : 'none';
+    if (closeBlock) closeBlock.style.display = val === 'Not Interested' ? 'block' : 'none';
+
+    if (val === 'Order') {
+        qcLoadProducts();
+        prodBlock?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (val === 'Follow-up') {
+        followUpBlock?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (val === 'Not Interested') {
+        closeBlock?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (typeof qcAutoSaveDraft === 'function') qcAutoSaveDraft();
+}
+
+async function qcLoadProducts() {
+    const grid = document.getElementById('qc-products-grid');
+    if (!grid) return;
+    if (qcProductsCache.length === 0) {
+        grid.innerHTML = '<div style="color:#64748b; font-size:0.82rem;">Loading products...</div>';
+        try {
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${API_URL}/products`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            qcProductsCache = Array.isArray(data) ? data : (data.products || []);
+        } catch (e) {
+            grid.innerHTML = '<div style="color:#dc2626; font-size:0.82rem;">Failed to load products.</div>';
+            return;
+        }
+    }
+    qcRenderProducts(qcProductsCache);
+}
+
+function qcFilterProducts(query) {
+    const term = (query || '').toLowerCase().trim();
+    const filtered = qcProductsCache.filter(p => (p.name || p.product_name || '').toLowerCase().includes(term));
+    qcRenderProducts(filtered);
+}
+
+function qcRenderProducts(list) {
+    const grid = document.getElementById('qc-products-grid');
+    if (!grid) return;
+    if (!list || list.length === 0) {
+        grid.innerHTML = '<div style="color:#64748b; font-size:0.82rem;">No products found.</div>';
+        return;
+    }
+    grid.innerHTML = list.map(p => {
+        const id = String(p.product_id || p.id);
+        const name = p.name || p.product_name || 'Product';
+        const price = parseFloat(p.price || p.selling_price || 0).toFixed(2);
+        const isSel = qcSelectedProductIds.has(id);
+        return `
+            <div onclick="qcToggleProduct('${id}')" style="cursor:pointer; border:2px solid ${isSel ? '#16a34a' : '#e2e8f0'}; background:${isSel ? '#f0fdf4' : '#fff'}; border-radius:8px; padding:0.65rem 0.75rem; position:relative; transition:all 0.15s;">
+                ${isSel ? '<i class="fa-solid fa-circle-check" style="position:absolute; top:6px; right:6px; color:#16a34a; font-size:0.9rem;"></i>' : ''}
+                <div style="font-size:0.82rem; font-weight:700; color:#0f172a; padding-right:1.1rem;">${name}</div>
+                <div style="font-size:0.78rem; font-weight:600; color:#16a34a; margin-top:4px;">₹${price}</div>
+            </div>
+        `;
+    }).join('');
+    const cnt = document.getElementById('qc-selected-count');
+    if (cnt) cnt.innerText = `${qcSelectedProductIds.size} selected`;
+}
+
+let qcLineItems = {}; // { id: { name, qty, price, discount } }
+
+function qcToggleProduct(id) {
+    if (qcSelectedProductIds.has(id)) {
+        qcSelectedProductIds.delete(id);
+        delete qcLineItems[id];
+    } else {
+        qcSelectedProductIds.add(id);
+        const p = qcProductsCache.find(x => String(x.product_id || x.id) === id);
+        if (p) {
+            qcLineItems[id] = {
+                name: p.name || p.product_name || 'Product',
+                qty: 1,
+                price: parseFloat(p.price || p.selling_price || 0),
+                discount: 0
+            };
+        }
+    }
+    qcFilterProducts(document.getElementById('qc-product-search')?.value || '');
+    qcRenderCalcSection();
+    if (typeof qcAutoSaveDraft === 'function') qcAutoSaveDraft();
+}
+
+function qcRenderCalcSection() {
+    const calcBlock = document.getElementById('qc-block-calc');
+    const itemsBox = document.getElementById('qc-calc-items');
+    if (!calcBlock || !itemsBox) return;
+
+    const ids = Array.from(qcSelectedProductIds);
+    const addrBlock = document.getElementById('qc-block-address');
+    const confirmBtn = document.getElementById('qc-btn-confirm-order');
+    if (ids.length === 0) {
+        calcBlock.style.display = 'none';
+        if (addrBlock) addrBlock.style.display = 'none';
+        if (confirmBtn) confirmBtn.style.display = 'none';
+        return;
+    }
+    calcBlock.style.display = 'block';
+    if (addrBlock) {
+        addrBlock.style.display = 'block';
+        const nm = document.getElementById('qc-addr-name');
+        const mb = document.getElementById('qc-addr-mobile');
+        if (nm && !nm.value) nm.value = document.getElementById('qc-farmer-name')?.value || '';
+        if (mb && !mb.value) mb.value = document.getElementById('de-phone')?.value || '';
+        if (document.getElementById('qc-district-list')?.children.length === 0) {
+            qcInitLocationStates();
+        }
+    }
+    if (confirmBtn) confirmBtn.style.display = 'inline-flex';
+
+    itemsBox.innerHTML = ids.map(id => {
+        const item = qcLineItems[id];
+        const lineTotal = Math.max(0, (item.qty * item.price) - item.discount);
+        return `
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:0.65rem 0.75rem;">
+                <div style="font-size:0.82rem; font-weight:700; color:#0f172a; margin-bottom:0.45rem;">${item.name}</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:0.5rem; align-items:center;">
+                    <div><label style="font-size:0.7rem; color:#64748b;">Qty</label><input type="number" min="1" value="${item.qty}" oninput="qcUpdateLineItem('${id}', 'qty', this.value)" class="form-control-premium" style="padding:0.3rem 0.5rem; color:#000;"></div>
+                    <div><label style="font-size:0.7rem; color:#64748b;">Price (₹)</label><input type="number" min="0" step="0.01" value="${item.price}" oninput="qcUpdateLineItem('${id}', 'price', this.value)" class="form-control-premium" style="padding:0.3rem 0.5rem; color:#000;"></div>
+                    <div><label style="font-size:0.7rem; color:#64748b;">Discount (₹)</label><input type="number" min="0" step="0.01" value="${item.discount}" oninput="qcUpdateLineItem('${id}', 'discount', this.value)" class="form-control-premium" style="padding:0.3rem 0.5rem; color:#000;"></div>
+                    <div style="text-align:right;"><div style="font-size:0.7rem; color:#64748b;">Total</div><strong id="qc-line-total-${id}" style="font-size:0.85rem; color:#16a34a;">₹${lineTotal.toFixed(2)}</strong></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+    qcRecalcTotals();
+}
+
+function qcUpdateLineItem(id, field, val) {
+    if (!qcLineItems[id]) return;
+    qcLineItems[id][field] = Math.max(0, parseFloat(val) || 0);
+    if (field === 'qty' && qcLineItems[id].qty < 1) qcLineItems[id].qty = 1;
+    const item = qcLineItems[id];
+    const lineTotal = Math.max(0, (item.qty * item.price) - item.discount);
+    const el = document.getElementById(`qc-line-total-${id}`);
+    if (el) el.innerText = `₹${lineTotal.toFixed(2)}`;
+    qcRecalcTotals();
+}
+
+function qcRecalcTotals() {
+    let subtotal = 0;
+    let totalDiscount = 0;
+    Object.values(qcLineItems).forEach(item => {
+        subtotal += item.qty * item.price;
+        totalDiscount += item.discount;
+    });
+    const grandTotal = Math.max(0, subtotal - totalDiscount);
+    const advance = parseFloat(document.getElementById('qc-advance-amt')?.value) || 0;
+    const balance = Math.max(0, grandTotal - advance);
+
+    const subEl = document.getElementById('qc-subtotal'); if (subEl) subEl.innerText = `₹${subtotal.toFixed(2)}`;
+    const discEl = document.getElementById('qc-total-discount'); if (discEl) discEl.innerText = `-₹${totalDiscount.toFixed(2)}`;
+    const grandEl = document.getElementById('qc-grand-total'); if (grandEl) grandEl.innerText = `₹${grandTotal.toFixed(2)}`;
+    const balEl = document.getElementById('qc-balance-amt'); if (balEl) balEl.innerText = `₹${balance.toFixed(2)}`;
+}
+
+let qcWaProofUrl = '';
+function qcOpenWhatsAppVerify() {
+    const panel = document.getElementById('qcWaSplitPanel');
+    const iframe = document.getElementById('qcWaIframe');
+    const phone = document.getElementById('de-phone')?.value || '';
+    if (panel && iframe) {
+        iframe.onload = () => {
+            try {
+                const doc = iframe.contentDocument || iframe.contentWindow?.document;
+                if (doc && doc.head) {
+                    const style = doc.createElement('style');
+                    style.textContent = '#sidebar-container, .sidebar, .topbar, .sidebar-toggle-btn, .hamburger { display: none !important; } .main-content { margin-left: 0 !important; width: 100% !important; padding: 0 !important; }';
+                    doc.head.appendChild(style);
+                }
+            } catch (e) { /* ignore cross-origin */ }
+        };
+        iframe.src = `../whatsapp/whatsapp.html?phone=${encodeURIComponent(phone)}&embed=1`;
+        panel.style.display = 'flex';
+    }
+}
+
+function qcCloseWhatsAppVerify() {
+    const panel = document.getElementById('qcWaSplitPanel');
+    const iframe = document.getElementById('qcWaIframe');
+    if (panel) panel.style.display = 'none';
+    if (iframe) iframe.src = '';
+    qcFetchVerifiedPayment();
+}
+
+window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'QC_PAYMENT_VERIFIED') {
+        qcFetchVerifiedPayment();
+    }
+});
+
+async function qcFetchVerifiedPayment() {
+    const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
+    if (!leadId) return;
+    try {
+        let data = { success: true, verified: false };
+        const proofs = window.currentLeadData?.payment_proofs;
+        if (Array.isArray(proofs) && proofs.length > 0) {
+            const p = proofs[0];
+            data = {
+                success: true,
+                verified: true,
+                amount: parseFloat(p.amount || p.paid_amount || 0),
+                utr: p.utr || p.utr_number || p.transaction_id || 'Verified',
+                screenshot_url: p.screenshot_url || p.proof_url || p.media_url || ''
+            };
+        } else {
+            const res = await fetch(`${API_URL}/leads/${leadId}/conversion-payment`, {
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+            });
+            data = await res.json();
+        }
+        const badge = document.getElementById('qc-wa-status-badge');
+        const unvBox = document.getElementById('qc-wa-unverified-box');
+        const verBox = document.getElementById('qc-wa-verified-box');
+        const advInp = document.getElementById('qc-advance-amt');
+
+        if (data.success && data.verified) {
+            if (badge) {
+                badge.innerText = '✓ Verified';
+                badge.style.background = '#dcfce7';
+                badge.style.color = '#166534';
+            }
+            if (unvBox) unvBox.style.display = 'none';
+            if (verBox) verBox.style.display = 'block';
+            const paidEl = document.getElementById('qc-wa-paid-amt');
+            if (paidEl) paidEl.innerText = `₹${parseFloat(data.amount || 0).toLocaleString('en-IN')}`;
+            const utrEl = document.getElementById('qc-wa-utr');
+            if (utrEl) utrEl.innerText = data.utr || 'Verified';
+            const dateEl = document.getElementById('qc-wa-date');
+            if (dateEl) {
+                const rawDate = data.date || (window.currentLeadData?.payment_proofs?.[0]?.created_at) || new Date().toISOString();
+                dateEl.innerText = new Date(rawDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            }
+            const rawUrl = data.screenshot_url || '';
+            const baseUrl = (window.API_URL || '').replace(/\/api\/?$/, '');
+            qcWaProofUrl = rawUrl
+                ? (rawUrl.startsWith('http') ? rawUrl : `${baseUrl}/api/media/${encodeURIComponent(rawUrl)}`)
+                : '';
+            const thumbEl = document.getElementById('qc-wa-thumb');
+            if (thumbEl) {
+                thumbEl.src = qcWaProofUrl;
+                thumbEl.style.display = qcWaProofUrl ? 'block' : 'none';
+            }
+            if (advInp) advInp.value = parseFloat(data.amount || 0);
+        } else {
+            if (badge) {
+                badge.innerText = 'Not Verified';
+                badge.style.background = '#fef3c7';
+                badge.style.color = '#92400e';
+            }
+            if (unvBox) unvBox.style.display = 'flex';
+            if (verBox) verBox.style.display = 'none';
+            if (advInp) advInp.value = 0;
+        }
+        qcRecalcTotals();
+    } catch (e) { /* silent */ }
+}
+
+function qcSelectDeliveryType(val, btn) {
+    const inp = document.getElementById('qc-delivery-type');
+    if (inp) inp.value = val;
+    document.querySelectorAll('#qc-delivery-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+}
+
+function qcViewWaScreenshot() {
+    if (!qcWaProofUrl) return;
+    if (typeof window.openPaymentProofLightbox === 'function') {
+        window.openPaymentProofLightbox(qcWaProofUrl);
+    } else {
+        window.open(qcWaProofUrl, '_blank');
+    }
+}
+
+function qcSwitchAddressMode(mode) {
+    const isWa = mode === 'whatsapp';
+    document.getElementById('qc-addr-tab-manual')?.classList.toggle('active', !isWa);
+    document.getElementById('qc-addr-tab-wa')?.classList.toggle('active', isWa);
+    const waBox = document.getElementById('qc-addr-wa-box');
+    const manBox = document.getElementById('qc-addr-manual-box');
+    if (waBox) waBox.style.display = isWa ? 'block' : 'none';
+    if (manBox) manBox.style.display = isWa ? 'none' : 'grid';
+}
+
+async function qcSendAddressWhatsApp() {
+    const statusEl = document.getElementById('qc-addr-wa-status');
+    const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
+    const phone = document.getElementById('qc-addr-mobile')?.value || document.getElementById('de-phone')?.value || '';
+    if (!leadId) return;
+    if (statusEl) { statusEl.innerText = 'Sending...'; statusEl.style.color = '#64748b'; }
+    try {
+        const res = await fetch(`${API_URL}/leads/${leadId}/send-address-whatsapp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            body: JSON.stringify({ phone })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        if (statusEl) { statusEl.innerText = '✓ Address form sent on WhatsApp!'; statusEl.style.color = '#16a34a'; }
+    } catch (e) {
+        if (statusEl) { statusEl.innerText = 'Failed: ' + e.message; statusEl.style.color = '#dc2626'; }
+    }
+}
+
+function qcConfirmOrderPreview() {
+    const items = Object.entries(qcLineItems).map(([pid, item]) => ({
+        product_id: pid,
+        name: item.name,
+        qty: item.qty,
+        price: item.price,
+        discount: item.discount
+    }));
+    if (items.length === 0) return alert('Please select at least one product.');
+
+    let subtotal = 0, totalDiscount = 0;
+    items.forEach(i => { subtotal += i.qty * i.price; totalDiscount += i.discount; });
+    const grandTotal = Math.max(0, subtotal - totalDiscount);
+    const advance = parseFloat(document.getElementById('qc-advance-amt')?.value) || 0;
+    const balance = Math.max(0, grandTotal - advance);
+
+    const custName = document.getElementById('qc-addr-name')?.value || document.getElementById('qc-farmer-name')?.value || '-';
+    const phone = document.getElementById('qc-addr-mobile')?.value || document.getElementById('de-phone')?.value || '-';
+    const addrParts = [
+        document.getElementById('qc-addr-street')?.value,
+        document.getElementById('qc-addr-area')?.value,
+        document.getElementById('qc-addr-landmark')?.value,
+        document.getElementById('qc-addr-taluk')?.value,
+        document.getElementById('qc-addr-district')?.value,
+        document.getElementById('qc-addr-state')?.value,
+        document.getElementById('qc-addr-pincode')?.value
+    ].filter(Boolean).join(', ');
+    const delType = document.getElementById('qc-delivery-type')?.value || 'Post';
+
+    const revBox = document.getElementById('qc-review-content');
+    if (revBox) {
+        revBox.innerHTML = `
+            <div style="background:#f8fafc; padding:0.65rem 0.85rem; border-radius:8px;">
+                <div><strong>Customer:</strong> ${custName} (${phone})</div>
+                <div><strong>Address:</strong> ${addrParts || '-'}</div>
+                <div><strong>Delivery Type:</strong> ${delType}</div>
+            </div>
+            <div style="background:#f8fafc; padding:0.65rem 0.85rem; border-radius:8px;">
+                <strong>Products:</strong>
+                ${items.map(i => `<div style="display:flex; justify-content:space-between; margin-top:3px;"><span>${i.name} × ${i.qty}</span><b>₹${((i.qty * i.price) - i.discount).toFixed(2)}</b></div>`).join('')}
+            </div>
+            <div style="background:#f0fdf4; padding:0.65rem 0.85rem; border-radius:8px; border:1px solid #bbf7d0;">
+                <div style="display:flex; justify-content:space-between;"><span>Grand Total:</span><b>₹${grandTotal.toFixed(2)}</b></div>
+                <div style="display:flex; justify-content:space-between;"><span>Advance Paid:</span><b style="color:#16a34a;">₹${advance.toFixed(2)}</b></div>
+                <div style="display:flex; justify-content:space-between; border-top:1px dashed #86efac; margin-top:4px; padding-top:4px;"><span>Balance Due:</span><b>₹${balance.toFixed(2)}</b></div>
+            </div>
+        `;
+    }
+
+    const revBlock = document.getElementById('qc-block-review');
+    const footerBtn = document.getElementById('qc-btn-confirm-order');
+    if (footerBtn) footerBtn.style.display = 'none';
+    if (revBlock) {
+        revBlock.style.display = 'block';
+        revBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+
+function qcEditOrderFromReview() {
+    const revBlock = document.getElementById('qc-block-review');
+    const footerBtn = document.getElementById('qc-btn-confirm-order');
+    if (revBlock) revBlock.style.display = 'none';
+    if (footerBtn) footerBtn.style.display = 'inline-flex';
+    document.getElementById('qc-block-products')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function qcFinalSubmitOrder() {
+    const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
+    const items = Object.entries(qcLineItems).map(([pid, item]) => ({
+        product_id: pid,
+        qty: item.qty,
+        price: item.price,
+        discount: item.discount
+    }));
+    if (items.length === 0) return alert('Please select at least one product.');
+
+    let subtotal = 0, totalDiscount = 0;
+    items.forEach(i => { subtotal += i.qty * i.price; totalDiscount += i.discount; });
+    const grandTotal = Math.max(0, subtotal - totalDiscount);
+    const advance = parseFloat(document.getElementById('qc-advance-amt')?.value) || 0;
+
+    const payload = {
+        customer_name: document.getElementById('qc-addr-name')?.value || document.getElementById('qc-farmer-name')?.value || '',
+        phone: document.getElementById('qc-addr-mobile')?.value || document.getElementById('de-phone')?.value || '',
+        street: document.getElementById('qc-addr-street')?.value || '',
+        area: document.getElementById('qc-addr-area')?.value || '',
+        landmark: document.getElementById('qc-addr-landmark')?.value || '',
+        taluk: document.getElementById('qc-addr-taluk')?.value || '',
+        district: document.getElementById('qc-addr-district')?.value || '',
+        state: document.getElementById('qc-addr-state')?.value || 'Karnataka',
+        pincode: document.getElementById('qc-addr-pincode')?.value || '',
+        delivery_type: document.getElementById('qc-delivery-type')?.value || 'Post',
+        items,
+        total_amount: grandTotal,
+        discount: totalDiscount,
+        advance_amount: advance,
+        balance_amount: Math.max(0, grandTotal - advance),
+        interested_product: document.getElementById('qc-prod-type')?.value || '',
+        requirement_details: document.getElementById('qc-prod-detail')?.value || '',
+        decision_engine_state: qcCollectState()
+    };
+
+    try {
+        const res = await fetch(`${API_URL}/leads/${leadId}/conversion-order`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        qcShowSuccessToast(`Order #${data.order_id} created successfully!`);
+        if (typeof closeDecisionEngine === 'function') closeDecisionEngine();
+        if (typeof loadLeads === 'function') loadLeads();
+    } catch (e) {
+        alert('Error creating order: ' + e.message);
+    }
+}
+
+const QC_LOCATION_DATA = {
+    'Karnataka': {
+        'Bengaluru Urban': ['Bengaluru North', 'Bengaluru South', 'Bengaluru East', 'Yelahanka', 'Anekal'],
+        'Bengaluru Rural': ['Devanahalli', 'Doddaballapura', 'Hosakote', 'Nelamangala'],
+        'Mysuru': ['Mysuru', 'Nanjangud', 'T. Narasipura', 'Hunsur', 'Periyapatna', 'K.R. Nagar', 'H.D. Kote'],
+        'Belagavi': ['Belagavi', 'Gokak', 'Athani', 'Chikkodi', 'Bailhongal', 'Saundatti', 'Ramdurg'],
+        'Hubballi-Dharwad': ['Hubballi', 'Dharwad', 'Kalghatgi', 'Kundgol', 'Navalgund'],
+        'Shivamogga': ['Shivamogga', 'Bhadravati', 'Sagar', 'Shikaripura', 'Sorab', 'Thirthahalli', 'Hosanagara'],
+        'Tumakuru': ['Tumakuru', 'Tiptur', 'Sira', 'Madhugiri', 'Gubbi', 'Kunigal', 'Pavagada'],
+        'Mandya': ['Mandya', 'Maddur', 'Malavalli', 'Pandavapura', 'Srirangapatna', 'Nagamangala', 'K.R. Pet'],
+        'Hassan': ['Hassan', 'Arsikere', 'Channarayapatna', 'Holenarasipura', 'Belur', 'Sakleshpur', 'Alur'],
+        'Dakshina Kannada': ['Mangaluru', 'Bantwal', 'Belthangady', 'Puttur', 'Sullia'],
+        'Udupi': ['Udupi', 'Kundapura', 'Karkala', 'Brahmavar', 'Byndoor'],
+        'Ballari': ['Ballari', 'Sandur', 'Siruguppa', 'Kampli', 'Kurugodu'],
+        'Kalaburagi': ['Kalaburagi', 'Aland', 'Afzalpur', 'Chincholi', 'Chittapur', 'Jevargi', 'Sedam'],
+        'Vijayapura': ['Vijayapura', 'Indi', 'Sindagi', 'Basavana Bagewadi', 'Muddebihal']
+    },
+    'Telangana': {
+        'Hyderabad': ['Amberpet', 'Ameerpet', 'Charminar', 'Khairatabad', 'Secunderabad'],
+        'Rangareddy': ['Chevella', 'Ibrahimpatnam', 'Maheshwaram', 'Rajendranagar', 'Shamshabad'],
+        'Warangal': ['Warangal', 'Hanamkonda', 'Narsampet', 'Wardhannapet'],
+        'Nizamabad': ['Nizamabad', 'Armoor', 'Bodhan', 'Balkonda'],
+        'Karimnagar': ['Karimnagar', 'Huzurabad', 'Manakondur']
+    },
+    'Andhra Pradesh': {
+        'Guntur': ['Guntur', 'Tenali', 'Mangalagiri', 'Ponnur'],
+        'Krishna': ['Vijayawada', 'Machilipatnam', 'Gudivada', 'Nuzvid'],
+        'Chittoor': ['Chittoor', 'Tirupati', 'Madanapalle', 'Srikalahasti'],
+        'Anantapur': ['Anantapur', 'Dharmavaram', 'Hindupur', 'Kadiri', 'Tadipatri']
+    },
+    'Tamil Nadu': {
+        'Chennai': ['Egmore', 'Mylapore', 'Guindy', 'Velachery'],
+        'Coimbatore': ['Coimbatore North', 'Coimbatore South', 'Pollachi', 'Mettupalayam'],
+        'Salem': ['Salem', 'Attur', 'Mettur', 'Omalur']
+    },
+    'Maharashtra': {
+        'Pune': ['Pune City', 'Haveli', 'Baramati', 'Maval', 'Shirur'],
+        'Kolhapur': ['Karvir', 'Hatkanangale', 'Shirol', 'Kagal'],
+        'Solapur': ['Solapur North', 'Barshi', 'Pandharpur', 'Sangola']
+    },
+    'Kerala': {
+        'Ernakulam': ['Kanayannur', 'Kochi', 'Aluva', 'Muvattupuzha'],
+        'Thrissur': ['Thrissur', 'Chalakudy', 'Chavakkad', 'Kodungallur'],
+        'Palakkad': ['Palakkad', 'Alathur', 'Chittur', 'Ottapalam']
+    }
+};
+
+function qcInitLocationStates() {
+    const stateSel = document.getElementById('qc-addr-state');
+    if (stateSel && window.LocationService) {
+        const states = window.LocationService.getStates();
+        if (states && states.length > 0) {
+            stateSel.innerHTML = states.map(s => `<option value="${s}" ${s === 'Karnataka' ? 'selected' : ''}>${s}</option>`).join('');
+        }
+    }
+    qcOnStateChange(stateSel?.value || 'Karnataka');
+}
+
+function qcOnStateChange(stateVal) {
+    const distList = document.getElementById('qc-district-list');
+    const distInput = document.getElementById('qc-addr-district');
+    const talukInput = document.getElementById('qc-addr-taluk');
+    const talukList = document.getElementById('qc-taluk-list');
+    if (distInput) distInput.value = '';
+    if (talukInput) talukInput.value = '';
+    if (talukList) talukList.innerHTML = '';
+    if (!distList) return;
+    const districts = window.LocationService
+        ? window.LocationService.getDistricts(stateVal)
+        : Object.keys(QC_LOCATION_DATA[stateVal] || {});
+    distList.innerHTML = districts.map(d => `<option value="${d}">`).join('');
+}
+
+function qcOnDistrictChange(distVal) {
+    const stateVal = document.getElementById('qc-addr-state')?.value || 'Karnataka';
+    const talukList = document.getElementById('qc-taluk-list');
+    const talukInput = document.getElementById('qc-addr-taluk');
+    if (talukInput) talukInput.value = '';
+    if (!talukList) return;
+    const taluks = window.LocationService
+        ? window.LocationService.getTaluks(stateVal, distVal)
+        : ((QC_LOCATION_DATA[stateVal] && QC_LOCATION_DATA[stateVal][distVal]) || []);
+    talukList.innerHTML = taluks.map(t => `<option value="${t}">`).join('');
+}
+
+function qcShowSuccessToast(message) {
+    const existing = document.getElementById('qc-success-toast');
+    if (existing) existing.remove();
+    const toast = document.createElement('div');
+    toast.id = 'qc-success-toast';
+    toast.style.cssText = 'position:fixed; top:24px; right:24px; z-index:999999; background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; padding:0.9rem 1.35rem; border-radius:12px; box-shadow:0 12px 30px rgba(22,163,74,0.35); display:flex; align-items:center; gap:0.65rem; font-family:Inter,sans-serif; font-size:0.9rem; font-weight:600; animation:fadeIn 0.2s ease;';
+    toast.innerHTML = `<i class="fa-solid fa-circle-check" style="font-size:1.15rem;"></i><span>${message}</span>`;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+        toast.style.transition = 'opacity 0.3s ease';
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, 3500);
+}
+
+window.closeDecisionEngine = function () {
+    sessionStorage.removeItem('qc_open_lead_id');
+    const modal = document.getElementById('decisionEngineModal');
+    if (modal) {
+        modal.style.display = 'none';
+        modal.classList.remove('open');
+    }
+    if (typeof qcCloseWhatsAppVerify === 'function') qcCloseWhatsAppVerify();
+    document.body.style.overflow = '';
+};
+
+function qcHandleProofUpload(input) {
+    const file = input.files?.[0];
+    const box = document.getElementById('qc-proof-preview-box');
+    if (!file || !box) return;
+    document.getElementById('qc-proof-filename').innerText = file.name;
+    const thumb = document.getElementById('qc-proof-thumb');
+    if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = (e) => { thumb.src = e.target.result; };
+        reader.readAsDataURL(file);
+    } else {
+        thumb.src = '';
+    }
+    box.style.display = 'flex';
+}
+
+let qcDraftTimer = null;
+function qcCollectState() {
+    return {
+        call_status: document.getElementById('de-call-status')?.value || '',
+        interest: document.getElementById('qc-interest')?.value || '',
+        farmer_name: document.getElementById('qc-farmer-name')?.value || '',
+        village: document.getElementById('qc-village')?.value || '',
+        prod_type: document.getElementById('qc-prod-type')?.value || '',
+        prod_detail: document.getElementById('qc-prod-detail')?.value || '',
+        decision: document.getElementById('qc-decision')?.value || '',
+        selected_products: Array.from(qcSelectedProductIds),
+        line_items: qcLineItems,
+        delivery_type: document.getElementById('qc-delivery-type')?.value || ''
+    };
+}
+
+function qcAutoSaveDraft() {
+    const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
+    if (!leadId) return;
+    const ind = document.getElementById('qc-draft-indicator');
+    if (ind) {
+        ind.innerText = 'Saving draft...';
+        ind.style.color = '#64748b';
+    }
+    clearTimeout(qcDraftTimer);
+    qcDraftTimer = setTimeout(async () => {
+        try {
+            const state = qcCollectState();
+            if (window.currentLeadData) window.currentLeadData.decision_engine_state = state;
+            await fetch(`${API_URL}/leads/${leadId}/conversion-draft`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`
+                },
+                body: JSON.stringify({
+                    decision_engine_state: state,
+                    score: state.interest,
+                    customer_name: state.farmer_name,
+                    village: state.village,
+                    interested_product: state.prod_type,
+                    requirement_details: state.prod_detail
+                })
+            });
+            if (ind) {
+                ind.innerText = '✓ Draft saved';
+                ind.style.color = '#16a34a';
+            }
+        } catch (e) { /* silent auto-save */ }
+    }, 400);
+}
+
+function qcSaveDraft() {
+    qcAutoSaveDraft();
+    if (typeof closeDecisionEngine === 'function') closeDecisionEngine();
+}
+
+// Clean override for Quick Order Conversion Progressive Timeline
+window.handleLeadConversionModal = function () {
+    const modal = document.getElementById('decisionEngineModal');
+    if (!modal) return;
+    const phone = document.getElementById('leadDetailPhone')?.textContent?.trim() || window.currentLeadData?.phone || '-';
+    const name = document.getElementById('leadDetailName')?.textContent?.trim() || '';
+    const village = window.currentLeadData?.village || '';
+
+    const phoneDisp = document.getElementById('qc-phone-display');
+    if (phoneDisp) phoneDisp.innerText = phone;
+    const phoneInp = document.getElementById('de-phone');
+    if (phoneInp) phoneInp.value = phone;
+
+    const nameInp = document.getElementById('qc-farmer-name');
+    if (nameInp) nameInp.value = (name && name !== '-') ? name : '';
+    const vilInp = document.getElementById('qc-village');
+    if (vilInp) vilInp.value = (village && village !== '-') ? village : '';
+
+    // Reset progressive blocks & pills
+    document.getElementById('de-call-status').value = '';
+    document.getElementById('qc-interest').value = '';
+    document.getElementById('qc-prod-type').value = '';
+    document.querySelectorAll('#qcWizardBody .status-pill').forEach(p => p.classList.remove('active'));
+    const ib = document.getElementById('qc-block-interest'); if (ib) ib.style.display = 'none';
+    const cb = document.getElementById('qc-block-customer'); if (cb) cb.style.display = 'none';
+    const db = document.getElementById('qc-prod-detail-box'); if (db) db.style.display = 'none';
+    const dec = document.getElementById('qc-block-decision'); if (dec) dec.style.display = 'none';
+    const decInp = document.getElementById('qc-decision'); if (decInp) decInp.value = '';
+    const pb = document.getElementById('qc-block-products'); if (pb) pb.style.display = 'none';
+    qcSelectedProductIds.clear();
+
+    if (modal.parentElement !== document.body) {
+        document.body.appendChild(modal);
+    }
+    document.body.style.overflow = 'hidden';
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    const lid = window.currentLeadData?.lead_id || window.currentLeadId;
+    if (lid) sessionStorage.setItem('qc_open_lead_id', String(lid));
+
+    // Fetch verified WhatsApp OCR payment proof immediately
+    if (typeof qcFetchVerifiedPayment === 'function') qcFetchVerifiedPayment();
+
+    // Restore saved draft state directly from DB (leads.decision_engine_state)
+    try {
+        const lid = window.currentLeadData?.lead_id || window.currentLeadId;
+        let rawState = window.currentLeadData?.decision_engine_state;
+        if (!rawState && lid) {
+            fetch(`${API_URL}/leads/${lid}`, {
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+            })
+            .then(r => r.json())
+            .then(d => {
+                const l = d.lead || d;
+                if (l && l.decision_engine_state) {
+                    if (window.currentLeadData) window.currentLeadData.decision_engine_state = l.decision_engine_state;
+                }
+            }).catch(() => {});
+        }
+        const st = typeof rawState === 'string' ? JSON.parse(rawState) : rawState;
+        if (st && typeof st === 'object') {
+            if (st.call_status) {
+                const btn = document.querySelector(`#de-call-status-wrapper .status-pill[data-value="${st.call_status}"]`);
+                if (btn) qcSelectCallStatus(st.call_status, btn);
+            }
+            if (st.interest) {
+                const btn = document.querySelector(`#qc-interest-wrapper .status-pill[data-value="${st.interest}"]`);
+                if (btn) qcSelectInterest(st.interest, btn);
+            }
+            if (st.farmer_name && nameInp) nameInp.value = st.farmer_name;
+            if (st.village && vilInp) vilInp.value = st.village;
+            if (st.prod_type) {
+                const btn = document.querySelector(`#qc-prod-wrapper .status-pill[data-value="${st.prod_type}"]`);
+                if (btn) qcSelectProductType(st.prod_type, btn);
+            }
+            if (st.prod_detail) {
+                const det = document.getElementById('qc-prod-detail');
+                if (det) det.value = st.prod_detail;
+            }
+            if (st.decision) {
+                const btn = document.querySelector(`#qc-decision-wrapper .status-pill[data-value="${st.decision}"]`);
+                if (btn) qcSelectDecision(st.decision, btn);
+            }
+            if (Array.isArray(st.selected_products) && st.selected_products.length > 0) {
+                qcSelectedProductIds = new Set(st.selected_products.map(String));
+                qcLineItems = st.line_items || {};
+                qcRenderCalcSection();
+            }
+            if (st.delivery_type) {
+                const btn = document.querySelector(`#qc-delivery-wrapper .status-pill[data-value="${st.delivery_type}"]`);
+                if (btn) qcSelectDeliveryType(st.delivery_type, btn);
+            }
+        }
+    } catch (e) { /* ignore invalid draft JSON */ }
+};
+
+function deShowWizardPane(paneId, stepNum) {
+    document.querySelectorAll('#decisionEngineModal .wizard-step').forEach(el => {
+        el.style.display = 'none';
+    });
+    const target = document.getElementById(paneId);
+    if (target) target.style.display = 'block';
+
+    for (let i = 1; i <= 5; i++) {
+        const ind = document.getElementById(`step${i}-ind`);
+        if (ind) {
+            const isAct = i === stepNum;
+            ind.classList.toggle('active', isAct);
+            ind.style.background = isAct ? '#dcfce7' : 'transparent';
+            ind.style.color = isAct ? '#166534' : (i < stepNum ? '#0f172a' : '#64748b');
+        }
+    }
+}
+
+function deHandleStep1Next() {
+    const callStatus = document.getElementById('de-call-status')?.value;
+    if (!callStatus) return alert('Please select a Call Status.');
+
+    if (callStatus === 'Received' || callStatus === 'Booked' || callStatus === 'WhatsApp') {
+        deShowWizardPane('wizard-step-interest', 2);
+    } else if (callStatus === 'Not Interested') {
+        deShowWizardPane('wizard-step-close', 2);
+    } else {
+        // Not Received, Switched Off, Busy, Not Reachable -> Schedule Follow-up
+        deShowWizardPane('wizard-step-followup', 2);
+    }
+}
+
+function deSelectInterest(val, btn) {
+    document.getElementById('de-customer-interest').value = val;
+    document.querySelectorAll('#de-interest-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+}
+
+function deHandleInterestNext() {
+    const interest = document.getElementById('de-customer-interest')?.value;
+    if (!interest) return alert('Please select Customer Interest.');
+
+    if (interest === 'Hot / Interested') {
+        deShowWizardPane('wizard-step-2', 3);
+    } else if (interest === 'Mid / Later') {
+        deShowWizardPane('wizard-step-followup', 3);
+    } else {
+        deShowWizardPane('wizard-step-close', 3);
+    }
+}
+
+function deSelectProdReq(type, btn) {
+    document.getElementById('de-prod-req-type').value = type;
+    document.querySelectorAll('#de-prod-req-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    document.getElementById('de-req-trolley-box').style.display = type === 'Trolley' ? 'block' : 'none';
+    document.getElementById('de-req-dumper-box').style.display = type === 'Dumper' ? 'block' : 'none';
+    document.getElementById('de-req-other-box').style.display = type === 'Other Products' ? 'block' : 'none';
+}
+
+function deHandleCustomerReqNext() {
+    const reqType = document.getElementById('de-prod-req-type')?.value;
+    if (!reqType) return alert('Please select a Product Requirement (Trolley, Dumper, or Other Products).');
+    deShowWizardPane('wizard-step-3', 4);
+}
+
+function deSaveFollowUpPreview() {
+    const dt = document.getElementById('de-followup-datetime')?.value;
+    if (!dt) return alert('Please select a Follow-up Date & Time.');
+    alert('Follow-up scheduled (UI Preview). Ready for backend wiring once approved!');
+    if (typeof closeDecisionEngine === 'function') closeDecisionEngine();
+}
+
+function deCloseLeadPreview() {
+    const rem = document.getElementById('de-close-remarks')?.value?.trim();
+    if (!rem) return alert('Please enter Closing Remarks.');
+    alert('Lead marked as Not Interested & Closed (UI Preview). Ready for backend wiring once approved!');
+    if (typeof closeDecisionEngine === 'function') closeDecisionEngine();
+}
+
+function deSelectSalesStatus(val, btn) {
+    const input = document.getElementById('de-sales-status');
+    if (input) input.value = val;
+    document.querySelectorAll('#de-sales-status-wrapper .status-pill').forEach(p => p.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    if (val === 'followup') {
+        deShowWizardPane('wizard-step-followup', 4);
+    } else if (val === 'converted') {
+        deShowWizardPane('wizard-step-4', 5);
+    }
+}
 
 function deNextStep(targetStep) {
     const callStatus = document.getElementById('de-call-status').value;

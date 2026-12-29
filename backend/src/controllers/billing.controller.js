@@ -896,7 +896,7 @@ const getOrderForBilling = async (req, res) => {
                     COALESCE(o.advance_amount, 0)
                 ) as advance_paid,
                 l.customer_name as lead_name, l.phone_number as lead_phone, l.address as lead_address, 
-                l.city as lead_city, l.state as lead_state, l.district as lead_district, l.pincode as lead_pincode,
+                l.village as lead_city, l.state as lead_state, l.district as lead_district, l.pincode as lead_pincode,
                 l.delivery_type as lead_delivery_type,
                 d.dealer_name, d.phone as dealer_phone, d.address as dealer_address, 
                 d.city as dealer_city, d.state as dealer_state, d.gst_no as dealer_gst_no,
@@ -1603,7 +1603,7 @@ const getInvoiceById = async (req, res) => {
                    COALESCE(i.billing_name, o.customer_name) as customer_name,
                    COALESCE(i.billing_phone, o.phone) as phone,
                    COALESCE(i.billing_address, o.address) as address,
-                   COALESCE(i.billing_village, o.village) as village,
+                   COALESCE(i.billing_village, '') as village,
                    COALESCE(i.billing_district, o.district) as district,
                    o.district as city, o.state, o.pincode,
                    o.shipping_name, o.shipping_address, o.shipping_city, o.shipping_state, o.shipping_pincode,

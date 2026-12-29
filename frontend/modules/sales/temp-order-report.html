@@ -331,6 +331,17 @@
                                 <option value="">All Telecallers</option>
                             </select>
                         </div>
+                        <div class="tor-field">
+                            <label>Product / Category</label>
+                            <select id="filter_product_cat" onchange="applyProductCategoryFilter()">
+                                <option value="">All Products</option>
+                                <option value="trolley">Trolley (All Trolleys)</option>
+                                <option value="dumper">Dumper (All Dumpers)</option>
+                                <option value="side pack">Side Pack Trolley</option>
+                                <option value="back pack">Back Pack Trolley</option>
+                                <option value="wheel barrow">Wheel Barrow</option>
+                            </select>
+                        </div>
                         <div class="tor-field" style="justify-content:flex-end;">
                             <label>&nbsp;</label>
                             <button class="btn-secondary" onclick="clearFilters()">
@@ -740,4 +751,34 @@
 <script src="../../js/components.js"></script>
 <script src="js/temp-order-report.js?v=20261103_5"></script>
 </body>
+<script>
+function applyProductCategoryFilter() {
+    const val = (document.getElementById('filter_product_cat')?.value || '').toLowerCase().trim();
+    const tbody = document.querySelector('#dailyRecordsBody, table tbody');
+    if (!tbody) return;
+    let visibleCount = 0;
+    let totalQty = 0;
+    let totalAmt = 0;
+    tbody.querySelectorAll('tr').forEach(row => {
+        const text = row.innerText.toLowerCase();
+        if (!text || text.includes('no records')) return;
+        const match = !val || (val === 'trolley' ? (text.includes('trolley') || text.includes('trolly') || text.includes('side pack') || text.includes('back pack')) : text.includes(val));
+        row.style.display = match ? '' : 'none';
+        if (match) {
+            visibleCount++;
+            const cells = row.querySelectorAll('td');
+            const qty = parseInt(cells[6]?.innerText || '0', 10) || 0;
+            const amt = parseFloat((cells[7]?.innerText || '0').replace(/[^\d.]/g, '')) || 0;
+            totalQty += qty;
+            totalAmt += amt;
+        }
+    });
+    const sc = document.getElementById('stat_count');
+    const sq = document.getElementById('stat_qty');
+    const sa = document.getElementById('stat_amount');
+    if (sc) sc.innerText = visibleCount;
+    if (sq) sq.innerText = totalQty;
+    if (sa) sa.innerText = '₹' + totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+</script>
 </html>

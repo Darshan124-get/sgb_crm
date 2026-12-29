@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const billingController = require('../controllers/billing.controller');
+const paymentsReceivedController = require('../controllers/paymentsReceived.controller');
+const bankingController = require('../controllers/banking.controller');
 const { authenticateToken, isAdmin, hasPermission } = require('../middleware/auth.middleware');
 
 const requireBilling = hasPermission('billing_billing');
@@ -62,6 +64,23 @@ router.get('/payments', authenticateToken, requireBilling, billingController.get
 router.post('/payments', authenticateToken, requireBilling, billingController.addPayment);
 router.patch('/payments/:id/verify', authenticateToken, requireBilling, billingController.verifyPayment);
 router.patch('/payments/lead-advance/:id/verify', authenticateToken, requireBilling, billingController.verifyLeadAdvance);
+
+// Zoho-style Payments Received (Invoice Payment & Customer Advance)
+router.get('/payments-received', authenticateToken, requireBilling, paymentsReceivedController.listPaymentsReceived);
+router.get('/payments-received/meta', authenticateToken, requireBilling, paymentsReceivedController.getMeta);
+router.get('/payments-received/unpaid-invoices/:customerId', authenticateToken, requireBilling, paymentsReceivedController.getUnpaidInvoices);
+router.post('/payments-received/sync', authenticateToken, requireBilling, paymentsReceivedController.syncFromZoho);
+router.get('/payments-received/:id', authenticateToken, requireBilling, paymentsReceivedController.getPaymentReceivedById);
+router.post('/payments-received', authenticateToken, requireBilling, paymentsReceivedController.createPaymentReceived);
+router.put('/payments-received/:id', authenticateToken, requireBilling, paymentsReceivedController.updatePaymentReceived);
+router.delete('/payments-received/:id', authenticateToken, requireBilling, paymentsReceivedController.deletePaymentReceived);
+
+// Zoho Banking & Bank Statements
+router.get('/banking/accounts', authenticateToken, requireBilling, bankingController.getBankAccounts);
+router.get('/banking/accounts/:accountId/transactions', authenticateToken, requireBilling, bankingController.getBankTransactions);
+router.get('/banking/transactions/:transactionId/matches', authenticateToken, requireBilling, bankingController.getMatchingTransactions);
+router.post('/banking/transactions/:transactionId/match', authenticateToken, requireBilling, bankingController.matchTransaction);
+router.post('/banking/transactions/:transactionId/categorize', authenticateToken, requireBilling, bankingController.categorizeTransaction);
 
 // Settings
 router.get('/settings', authenticateToken, requireBilling, billingController.getSettings);

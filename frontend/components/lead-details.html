@@ -344,68 +344,319 @@
     </div>
 </div>
 
-<!-- Decision Engine Modal -->
-<div id="decisionEngineModal" class="modal">
-    <div class="modal-content premium-card">
-        <!-- Header -->
+<!-- Decision Engine Right-Side Off-Canvas Drawer -->
+<div id="decisionEngineModal" class="modal" style="position:fixed !important; inset:0 !important; justify-content:flex-end !important; align-items:stretch !important; padding:0 !important; overflow:hidden !important; z-index:9999 !important;">
+    <!-- Left Split-Screen WhatsApp Verification Panel -->
+    <div id="qcWaSplitPanel" style="display:none; flex:1; height:100vh; background:#f8fafc; border-right:2px solid #cbd5e1; flex-direction:column; transition:all 0.25s ease;">
+        <div style="background:#075e54; color:#fff; padding:0.9rem 1.25rem; display:flex; align-items:center; justify-content:space-between;">
+            <div style="display:flex; align-items:center; gap:0.6rem; font-weight:700; font-size:0.95rem;">
+                <i class="fa-brands fa-whatsapp" style="font-size:1.2rem;"></i>
+                <span>WhatsApp Payment Verification</span>
+            </div>
+            <button type="button" onclick="qcCloseWhatsAppVerify()" style="background:rgba(255,255,255,0.18); border:none; color:#fff; padding:0.35rem 0.75rem; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:600;">
+                <i class="fa-solid fa-xmark"></i> Close WhatsApp
+            </button>
+        </div>
+        <iframe id="qcWaIframe" src="" style="flex:1; width:100%; border:none; background:#fff;"></iframe>
+    </div>
+
+    <div class="modal-content premium-card" style="width:min(700px, 96vw) !important; max-width:700px !important; height:100vh !important; max-height:100vh !important; margin:0 !important; border-radius:0 !important; display:flex !important; flex-direction:column !important; box-shadow:-10px 0 35px rgba(0,0,0,0.18);">
+        <!-- Minimal Modern Header -->
         <div class="wizard-header"
-            style="background:var(--primary-color); color:white; padding: 1.5rem; text-align:center; position:relative;">
-            <h2 style="margin:0; font-weight:800; font-size:1.25rem;">CRM Order Conversion Wizard</h2>
-            <p style="margin:0.25rem 0 0 0; opacity:0.8; font-size:0.875rem;">Lead Decision Engine</p>
+            style="background:#0f172a; color:white; padding: 1.1rem 1.5rem; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #1e293b;">
+            <div>
+                <h2 style="margin:0; font-weight:700; font-size:1.1rem; letter-spacing:-0.01em;">⚡ Quick Order Conversion</h2>
+                <p style="margin:0.15rem 0 0 0; opacity:0.7; font-size:0.78rem;">Progressive Single-Page Sales Flow</p>
+            </div>
             <button onclick="closeDecisionEngine()"
-                style="position:absolute; right:1.5rem; top:1.5rem; background:none; border:none; color:white; cursor:pointer; font-size:1.25rem;"><i
+                style="background:rgba(255,255,255,0.1); border:none; color:white; cursor:pointer; font-size:1rem; width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center;"><i
                     class="fas fa-times"></i></button>
         </div>
 
-        <!-- Step Indicator -->
+        <!-- Compact Progress Pill Bar -->
         <div class="wizard-steps"
-            style="display:flex; justify-content:space-between; padding: 1rem 2rem; background:#f8fafc; border-bottom: 1px solid var(--border-color); font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">
-            <span id="step1-ind" class="step-ind active" style="color:var(--primary-color);">1. Status</span>
-            <span id="step2-ind" class="step-ind">2. Customer</span>
-            <span id="step3-ind" class="step-ind">3. Decision</span>
-            <span id="step4-ind" class="step-ind">4. Product</span>
+            style="display:flex; gap:0.5rem; padding: 0.75rem 1.5rem; background:#f8fafc; border-bottom: 1px solid #e2e8f0; font-size:0.72rem; font-weight:700; color:#64748b; overflow-x:auto;">
+            <span id="step1-ind" onclick="event.stopPropagation(); document.getElementById('qc-block-call')?.scrollIntoView({behavior:'smooth'});" style="cursor:pointer; background:#dcfce7; color:#166534; padding:0.25rem 0.65rem; border-radius:999px;">1. Call</span>
+            <span id="step2-ind" onclick="event.stopPropagation(); document.getElementById('qc-block-interest')?.scrollIntoView({behavior:'smooth'});" style="cursor:pointer; padding:0.25rem 0.65rem; border-radius:999px;">2. Interest</span>
+            <span id="step3-ind" onclick="event.stopPropagation(); document.getElementById('qc-block-customer')?.scrollIntoView({behavior:'smooth'});" style="cursor:pointer; padding:0.25rem 0.65rem; border-radius:999px;">3. Customer</span>
+            <span id="step4-ind" onclick="event.stopPropagation(); document.getElementById('qc-block-decision')?.scrollIntoView({behavior:'smooth'});" style="cursor:pointer; padding:0.25rem 0.65rem; border-radius:999px;">4. Decision</span>
+            <span id="step5-ind" onclick="event.stopPropagation(); document.getElementById('qc-block-products')?.scrollIntoView({behavior:'smooth'});" style="cursor:pointer; padding:0.25rem 0.65rem; border-radius:999px;">5. Order</span>
         </div>
 
-        <!-- Body -->
-        <div class="modal-body" style="padding: 2rem; overflow-y:auto; flex-grow:1;">
+        <!-- Body: Progressive Single-Page Timeline -->
+        <div id="qcWizardBody" class="modal-body" style="padding: 1.5rem; overflow-y:auto; flex-grow:1; display:flex; flex-direction:column; gap:1rem;">
+            <!-- 1. Call Status -->
+            <div id="qc-block-call" style="background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #16a34a; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:0.5rem;">1. Call Status</div>
+                <div style="font-size:0.85rem; color:#334155; margin-bottom:0.65rem;">Phone: <strong id="qc-phone-display">-</strong></div>
+                <input type="hidden" id="de-phone">
+                <div id="de-call-status-wrapper" class="status-pill-grid">
+                    <button type="button" class="status-pill" data-value="Received" onclick="qcSelectCallStatus('Received', this)">Received</button>
+                    <button type="button" class="status-pill" data-value="Not Received" onclick="qcSelectCallStatus('Not Received', this)">Not Received</button>
+                </div>
+                <input type="hidden" id="de-call-status" value="">
+            </div>
 
-            <!-- STEP 1: COMMON START -->
-            <div id="wizard-step-1" class="wizard-step">
-                <h3 style="font-size:1rem; margin-bottom:1rem; color:var(--text-main);">Section 1: Call Status</h3>
-                <div class="form-group">
-                    <label>Phone Number</label>
-                    <input type="text" id="de-phone" class="form-control-premium" disabled readonly
-                        style="background:#f1f5f9; cursor:not-allowed; color:#475569;">
+            <!-- 2. Customer Interest (Revealed on Received) -->
+            <div id="qc-block-interest" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #3b82f6; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:0.65rem;">2. Customer Interest</div>
+                <div id="qc-interest-wrapper" class="status-pill-grid">
+                    <button type="button" class="status-pill" data-value="Hot" onclick="qcSelectInterest('Hot', this)">🔥 Hot</button>
+                    <button type="button" class="status-pill" data-value="Warm" onclick="qcSelectInterest('Warm', this)">🌤️ Warm</button>
+                    <button type="button" class="status-pill" data-value="Cold" onclick="qcSelectInterest('Cold', this)">❄️ Cold</button>
                 </div>
-                <div class="form-group">
-                    <label>Call Status *</label>
-                    <div id="de-call-status-wrapper" class="status-pill-grid">
-                        <button type="button" class="status-pill" data-value="Received">Received</button>
-                        <button type="button" class="status-pill" data-value="Not Received">Not Received</button>
-                        <button type="button" class="status-pill" data-value="Switched Off">Switched Off</button>
-                        <button type="button" class="status-pill" data-value="Busy">Busy</button>
-                        <button type="button" class="status-pill" data-value="Not Reachable">Not Reachable</button>
-                        <button type="button" class="status-pill" data-value="Not Interested">Not Interested</button>
-                        <button type="button" class="status-pill" data-value="Booked">Booked</button>
-                        <button type="button" class="status-pill" data-value="WhatsApp">WhatsApp</button>
+                <input type="hidden" id="qc-interest" value="">
+            </div>
+
+            <!-- 3. Customer & Product Requirement (Revealed on Hot / Warm) -->
+            <div id="qc-block-customer" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #8b5cf6; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:0.75rem;">3. Customer &amp; Product Requirement</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.85rem;">
+                    <div>
+                        <label style="font-size:0.8rem; font-weight:600; color:#334155;">Farmer Name *</label>
+                        <input type="text" id="qc-farmer-name" class="form-control-premium" placeholder="Enter name" style="color:#000; margin-top:0.25rem;">
                     </div>
-                    <input type="hidden" id="de-call-status" value="">
+                    <div>
+                        <label style="font-size:0.8rem; font-weight:600; color:#334155;">Village *</label>
+                        <input type="text" id="qc-village" class="form-control-premium" placeholder="Enter village" style="color:#000; margin-top:0.25rem;">
+                    </div>
                 </div>
-                <div style="text-align:right; margin-top:1.5rem;">
-                    <button onclick="deNextStep(2)" class="login-btn" style="width:auto; padding: 0.6rem 2rem;">Next <i
-                            class="fas fa-arrow-right ml-2"></i></button>
+                <div>
+                    <label style="font-size:0.8rem; font-weight:600; color:#334155;">Interested Product *</label>
+                    <div id="qc-prod-wrapper" class="status-pill-grid" style="margin-top:0.35rem;">
+                        <button type="button" class="status-pill" data-value="Trolley" onclick="qcSelectProductType('Trolley', this)">Trolley</button>
+                        <button type="button" class="status-pill" data-value="Dumper" onclick="qcSelectProductType('Dumper', this)">Dumper</button>
+                        <button type="button" class="status-pill" data-value="Other Products" onclick="qcSelectProductType('Other Products', this)">Other Products</button>
+                    </div>
+                    <input type="hidden" id="qc-prod-type" value="">
+                </div>
+                <div id="qc-prod-detail-box" style="display:none; margin-top:0.75rem;">
+                    <label id="qc-prod-detail-label" style="font-size:0.8rem; font-weight:600; color:#334155;">Details *</label>
+                    <input type="text" id="qc-prod-detail" class="form-control-premium" placeholder="" style="color:#000; margin-top:0.25rem;">
                 </div>
             </div>
 
+            <!-- 4. Sales Decision (Revealed on Interested Product selection) -->
+            <div id="qc-block-decision" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #f59e0b; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:0.65rem;">4. Sales Decision</div>
+                <div id="qc-decision-wrapper" class="status-pill-grid">
+                    <button type="button" class="status-pill" data-value="Order" onclick="qcSelectDecision('Order', this)">🛒 Order</button>
+                    <button type="button" class="status-pill" data-value="Follow-up" onclick="qcSelectDecision('Follow-up', this)">📅 Follow-up</button>
+                    <button type="button" class="status-pill" data-value="Not Interested" onclick="qcSelectDecision('Not Interested', this)">❌ Not Interested</button>
+                </div>
+                <input type="hidden" id="qc-decision" value="">
+            </div>
+
+            <!-- 5. Select Products (Multi-Select, Revealed on Order) -->
+            <div id="qc-block-products" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #10b981; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+                    <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b;">5. Select Products (Multi-Select)</div>
+                    <span id="qc-selected-count" style="font-size:0.75rem; font-weight:700; color:#16a34a; background:#dcfce7; padding:2px 8px; border-radius:999px;">0 selected</span>
+                </div>
+                <input type="text" id="qc-product-search" class="form-control-premium" placeholder="Search products..." oninput="qcFilterProducts(this.value)" style="color:#000; margin-bottom:0.75rem;">
+                <div id="qc-products-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(185px, 1fr)); gap:0.65rem; max-height:280px; overflow-y:auto; padding-right:4px;">
+                    <div style="color:#64748b; font-size:0.82rem;">Loading products...</div>
+                </div>
+            </div>
+
+            <!-- 6. Quantity, Price, Discount & Payment Proof (Revealed when 1+ products selected) -->
+            <div id="qc-block-calc" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #0ea5e9; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:0.75rem;">6. Quantity, Price, Discount &amp; Payment</div>
+                <div id="qc-calc-items" style="display:flex; flex-direction:column; gap:0.6rem; margin-bottom:0.9rem;"></div>
+
+                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:0.75rem 1rem; margin-bottom:0.9rem; font-size:0.84rem;">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:0.25rem;"><span>Subtotal:</span><strong id="qc-subtotal">₹0.00</strong></div>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:0.25rem; color:#dc2626;"><span>Total Discount:</span><strong id="qc-total-discount">-₹0.00</strong></div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.95rem; border-top:1px dashed #cbd5e1; padding-top:0.4rem; margin-top:0.35rem;"><span>Grand Total:</span><strong id="qc-grand-total" style="color:#16a34a;">₹0.00</strong></div>
+                </div>
+
+                <!-- WhatsApp OCR Advance Verification Card -->
+                <input type="hidden" id="qc-advance-amt" value="0">
+                <div id="qc-wa-payment-card" style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:0.85rem 1rem; margin-bottom:0.85rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                        <span style="font-size:0.8rem; font-weight:700; color:#334155;">Advance Payment (WhatsApp OCR)</span>
+                        <span id="qc-wa-status-badge" style="font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#fef3c7; color:#92400e;">Not Verified</span>
+                    </div>
+
+                    <!-- Not Verified State -->
+                    <div id="qc-wa-unverified-box" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                        <div style="font-size:0.78rem; color:#64748b;">No verified payment proof found for this lead yet.</div>
+                        <button type="button" onclick="qcOpenWhatsAppVerify()" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:0.45rem 0.9rem; font-size:0.8rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
+                            <i class="fa-brands fa-whatsapp"></i> Verify through WhatsApp
+                        </button>
+                    </div>
+
+                    <!-- Verified State -->
+                    <div id="qc-wa-verified-box" style="display:none; width:100%; overflow-x:auto;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
+                            <thead>
+                                <tr style="border-bottom:1px solid #e2e8f0; color:#64748b; font-size:0.7rem; text-transform:uppercase; text-align:left;">
+                                    <th style="padding:0.35rem 0.4rem;">Proof</th>
+                                    <th style="padding:0.35rem 0.4rem;">Date</th>
+                                    <th style="padding:0.35rem 0.4rem;">UTR #</th>
+                                    <th style="padding:0.35rem 0.4rem; text-align:right;">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td style="padding:0.45rem 0.4rem;">
+                                        <img id="qc-wa-thumb" src="" alt="Proof" onclick="qcViewWaScreenshot()" title="Click to view full screenshot" style="width:38px; height:38px; object-fit:cover; border-radius:6px; border:2px solid #f97316; cursor:pointer;">
+                                    </td>
+                                    <td id="qc-wa-date" style="padding:0.45rem 0.4rem; color:#475569;">-</td>
+                                    <td id="qc-wa-utr" style="padding:0.45rem 0.4rem; font-weight:700; color:#0f172a;">-</td>
+                                    <td id="qc-wa-paid-amt" style="padding:0.45rem 0.4rem; text-align:right; font-weight:700; color:#16a34a;">₹0.00</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f1f5f9; border-radius:8px; padding:0.65rem 1rem; margin-bottom:0.85rem;">
+                    <span style="font-size:0.85rem; font-weight:700; color:#334155;">Balance Due:</span>
+                    <strong id="qc-balance-amt" style="font-size:1rem; color:#0f172a;">₹0.00</strong>
+                </div>
+
+                <div>
+                    <label style="font-size:0.8rem; font-weight:600; color:#334155;">Delivery Type *</label>
+                    <div id="qc-delivery-wrapper" class="status-pill-grid" style="margin-top:0.35rem;">
+                        <button type="button" class="status-pill" data-value="Post" onclick="qcSelectDeliveryType('Post', this)">📮 Post</button>
+                        <button type="button" class="status-pill" data-value="VRL" onclick="qcSelectDeliveryType('VRL', this)">🚚 VRL</button>
+                        <button type="button" class="status-pill" data-value="Other" onclick="qcSelectDeliveryType('Other', this)">📦 Other</button>
+                    </div>
+                    <input type="hidden" id="qc-delivery-type" value="">
+                </div>
+            </div>
+
+            <!-- 7. Billing / Delivery Address & Confirm (Revealed when 1+ products selected) -->
+            <div id="qc-block-address" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #6366f1; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+                    <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b;">7. Billing &amp; Delivery Address</div>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" id="qc-addr-tab-manual" class="status-pill active" onclick="qcSwitchAddressMode('manual')" style="font-size:0.75rem; padding:0.3rem 0.7rem;">✏️ Enter Manually</button>
+                        <button type="button" id="qc-addr-tab-wa" class="status-pill" onclick="qcSwitchAddressMode('whatsapp')" style="font-size:0.75rem; padding:0.3rem 0.7rem;">💬 Send WhatsApp Form</button>
+                    </div>
+                </div>
+
+                <!-- 1-Click WhatsApp Address Form -->
+                <div id="qc-addr-wa-box" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:0.85rem 1rem; margin-bottom:0.75rem;">
+                    <div style="font-size:0.8rem; color:#166534; font-weight:600; margin-bottom:0.4rem;">Send Address Format to Customer on WhatsApp</div>
+                    <pre style="font-size:0.74rem; color:#334155; background:#fff; padding:0.6rem; border-radius:6px; border:1px solid #e2e8f0; margin:0 0 0.65rem 0; white-space:pre-wrap;">Name - 
+Street - 
+Area - 
+Nearest Landmark - 
+Taluk - 
+District - 
+State - 
+Pincode - 
+Mobile Number - </pre>
+                    <button type="button" onclick="qcSendAddressWhatsApp()" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:0.5rem 1rem; font-size:0.82rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:0.45rem;">
+                        <i class="fa-brands fa-whatsapp"></i> 1-Click Send Address Form
+                    </button>
+                    <span id="qc-addr-wa-status" style="font-size:0.76rem; color:#166534; margin-left:0.6rem; font-weight:600;"></span>
+                </div>
+
+                <!-- Manual Address Fields -->
+                <div id="qc-addr-manual-box" style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Name *</label><input type="text" id="qc-addr-name" class="form-control-premium" placeholder="Full Name" style="color:#000; margin-top:0.2rem;"></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Mobile Number *</label><input type="text" id="qc-addr-mobile" class="form-control-premium" placeholder="10-digit Mobile" style="color:#000; margin-top:0.2rem;"></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Street *</label><input type="text" id="qc-addr-street" class="form-control-premium" placeholder="House / Street" style="color:#000; margin-top:0.2rem;"></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Area</label><input type="text" id="qc-addr-area" class="form-control-premium" placeholder="Area / Locality" style="color:#000; margin-top:0.2rem;"></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Nearest Landmark</label><input type="text" id="qc-addr-landmark" class="form-control-premium" placeholder="Landmark" style="color:#000; margin-top:0.2rem;"></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">State</label><select id="qc-addr-state" onchange="qcOnStateChange(this.value)" class="form-control-premium" style="color:#000; margin-top:0.2rem;"><option value="Karnataka">Karnataka</option><option value="Telangana">Telangana</option><option value="Andhra Pradesh">Andhra Pradesh</option><option value="Tamil Nadu">Tamil Nadu</option><option value="Maharashtra">Maharashtra</option><option value="Kerala">Kerala</option></select></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">District</label><input type="text" id="qc-addr-district" list="qc-district-list" oninput="qcOnDistrictChange(this.value)" class="form-control-premium" placeholder="Search or select District" style="color:#000; margin-top:0.2rem;"><datalist id="qc-district-list"></datalist></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Taluk</label><input type="text" id="qc-addr-taluk" list="qc-taluk-list" class="form-control-premium" placeholder="Search or select Taluk" style="color:#000; margin-top:0.2rem;"><datalist id="qc-taluk-list"></datalist></div>
+                    <div style="grid-column:span 2;"><label style="font-size:0.78rem; font-weight:600; color:#334155;">Pincode *</label><input type="text" id="qc-addr-pincode" class="form-control-premium" placeholder="6-digit Pincode" style="color:#000; margin-top:0.2rem;"></div>
+                </div>
+            </div>
+
+            <!-- 8. Review Order Details (Shown when clicking Confirm Order) -->
+            <div id="qc-block-review" style="display:none; background:#fff; border:1px solid #cbd5e1; border-left:4px solid #16a34a; border-radius:10px; padding:1.15rem 1.25rem;">
+                <div style="font-size:0.82rem; font-weight:800; text-transform:uppercase; color:#166534; margin-bottom:0.85rem;"><i class="fa-solid fa-clipboard-check"></i> 8. Review Order Details</div>
+                <div id="qc-review-content" style="font-size:0.82rem; color:#334155; display:flex; flex-direction:column; gap:0.65rem;"></div>
+                <div style="display:flex; justify-content:space-between; margin-top:1.1rem; padding-top:0.85rem; border-top:1px solid #e2e8f0;">
+                    <button type="button" onclick="qcEditOrderFromReview()" class="btn-secondary" style="padding:0.55rem 1.25rem;">✏️ Edit Order</button>
+                    <button type="button" onclick="qcFinalSubmitOrder()" class="login-btn" style="width:auto; padding:0.55rem 1.5rem; background:#16a34a; font-weight:700;">✅ Confirm Order</button>
+                </div>
+            </div>
+
+            <!-- Sticky-style Action Bar -->
+            <!-- Branch: Schedule Follow-up (Revealed on Not Received / Follow-up) -->
+            <div id="qc-block-followup" style="display:none; background:#fffbeb; border:1px solid #fde68a; border-left:4px solid #f59e0b; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+                    <div style="font-size:0.78rem; font-weight:700; text-transform:uppercase; color:#b45309;"><i class="fa-solid fa-calendar-clock"></i> Schedule Follow-up</div>
+                    <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                        <button type="button" onclick="qcQuickFollowUp(2)" style="font-size:0.72rem; padding:0.25rem 0.55rem; border-radius:999px; border:1px solid #fcd34d; background:#fff; color:#92400e; cursor:pointer; font-weight:600;">+2 Hours</button>
+                        <button type="button" onclick="qcQuickFollowUp(24)" style="font-size:0.72rem; padding:0.25rem 0.55rem; border-radius:999px; border:1px solid #fcd34d; background:#fff; color:#92400e; cursor:pointer; font-weight:600;">Tomorrow</button>
+                        <button type="button" onclick="qcQuickFollowUp(72)" style="font-size:0.72rem; padding:0.25rem 0.55rem; border-radius:999px; border:1px solid #fcd34d; background:#fff; color:#92400e; cursor:pointer; font-weight:600;">+3 Days</button>
+                    </div>
+                </div>
+                <div style="margin-bottom:0.75rem;">
+                    <label style="font-size:0.8rem; font-weight:600; color:#334155;">Follow-up Date &amp; Time *</label>
+                    <input type="datetime-local" id="qc-followup-dt" class="form-control-premium" style="color:#000; margin-top:0.25rem; background:#fff;">
+                </div>
+                <div style="margin-bottom:0.85rem;">
+                    <label style="font-size:0.8rem; font-weight:600; color:#334155;">Follow-up Notes</label>
+                    <textarea id="qc-followup-notes" class="form-control-premium" rows="2" placeholder="Enter follow-up notes..." style="color:#000; margin-top:0.25rem; background:#fff;"></textarea>
+                </div>
+                <div style="text-align:right;">
+                    <button type="button" onclick="qcSaveFollowUp()" style="background:#d97706; color:#fff; border:none; border-radius:8px; padding:0.55rem 1.25rem; font-size:0.82rem; font-weight:700; cursor:pointer;">
+                        <i class="fa-regular fa-calendar-check"></i> Save Follow-up
+                    </button>
+                </div>
+            </div>
+
+            <!-- Branch: Not Interested / Close Lead (Revealed on Cold / Not Interested) -->
+            <div id="qc-block-close" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:10px; padding:1rem 1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+                    <div style="font-size:0.78rem; font-weight:700; text-transform:uppercase; color:#b91c1c;"><i class="fa-solid fa-circle-xmark"></i> Not Interested / Close Lead</div>
+                    <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                        <button type="button" onclick="qcQuickCloseRemark('Price Too High')" style="font-size:0.72rem; padding:0.25rem 0.55rem; border-radius:999px; border:1px solid #fca5a5; background:#fff; color:#991b1b; cursor:pointer; font-weight:600;">Price Too High</button>
+                        <button type="button" onclick="qcQuickCloseRemark('Bought Elsewhere')" style="font-size:0.72rem; padding:0.25rem 0.55rem; border-radius:999px; border:1px solid #fca5a5; background:#fff; color:#991b1b; cursor:pointer; font-weight:600;">Bought Elsewhere</button>
+                        <button type="button" onclick="qcQuickCloseRemark('Just Enquiring')" style="font-size:0.72rem; padding:0.25rem 0.55rem; border-radius:999px; border:1px solid #fca5a5; background:#fff; color:#991b1b; cursor:pointer; font-weight:600;">Just Enquiring</button>
+                    </div>
+                </div>
+                <div style="margin-bottom:0.85rem;">
+                    <label style="font-size:0.8rem; font-weight:600; color:#334155;">Remark Note *</label>
+                    <textarea id="qc-close-remarks" class="form-control-premium" rows="2" placeholder="Enter reason for not interested..." style="color:#000; margin-top:0.25rem; background:#fff;"></textarea>
+                </div>
+                <div style="text-align:right;">
+                    <button type="button" onclick="qcSaveCloseLead()" style="background:#dc2626; color:#fff; border:none; border-radius:8px; padding:0.55rem 1.25rem; font-size:0.82rem; font-weight:700; cursor:pointer;">
+                        <i class="fa-solid fa-xmark"></i> Close Lead
+                    </button>
+                </div>
+            </div>
+
+            <div style="margin-top:auto; padding-top:1rem; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                <div style="display:flex; align-items:center; gap:0.75rem;">
+                    <button type="button" onclick="closeDecisionEngine()" class="btn-secondary" style="padding:0.55rem 1.25rem;">Cancel</button>
+                    <span id="qc-draft-indicator" style="font-size:0.75rem; color:#64748b; font-weight:500;"></span>
+                </div>
+                <div style="display:flex; gap:0.5rem;">
+                    <button type="button" id="qc-btn-confirm-order" onclick="qcConfirmOrderPreview()" class="login-btn" style="display:none; width:auto; padding:0.55rem 1.35rem; background:#2563eb; font-weight:700;">Review Order →</button>
+                </div>
+            </div>
+        </div>
+
+
+
+
+
+
+
             <!-- STEP 2: CUSTOMER -->
             <div id="wizard-step-2" class="wizard-step" style="display:none;">
-                <h3 style="font-size:1rem; margin-bottom:1rem; color:var(--text-main);">Step 2: Customer Details</h3>
+                <h3 style="font-size:1rem; margin-bottom:1rem; color:var(--text-main);">Step 3: Customer Details & Product Requirement</h3>
                 <div class="form-group">
                     <label>Farmer Name</label>
                     <input type="text" id="de-customer-name" class="form-control-premium" placeholder="Enter name"
                         style="color:#000;">
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+                <div class="form-group">
+                    <label>Village</label>
+                    <input type="text" id="de-village" class="form-control-premium" placeholder="Enter village"
+                        style="color:#000;">
+                </div>
+                <div style="display:none;">
                     <div class="form-group">
                         <label>State</label>
                         <div class="searchable-combobox-wrap" id="wrap-de-state" style="position:relative;">
@@ -433,7 +684,7 @@
                         </div>
                     </div>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+                <div style="display:none;">
                     <div class="form-group">
                         <label>Taluk / Sub-District</label>
                         <div class="searchable-combobox-wrap" id="wrap-de-taluk" style="position:relative;">
@@ -447,13 +698,8 @@
                             </div>
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label>Village</label>
-                        <input type="text" id="de-village" class="form-control-premium" placeholder="Enter village"
-                            style="color:#000;">
-                    </div>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+                <div style="display:none;">
                     <div class="form-group">
                         <label>Pincode</label>
                         <input type="text" id="de-pincode" class="form-control-premium" placeholder="6-digit Pincode"
@@ -471,29 +717,47 @@
                         </select>
                     </div>
                 </div>
+                <!-- Product Requirement -->
+                <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid #e2e8f0;">
+                    <label style="font-weight:700; font-size:0.85rem; color:var(--text-main);">Product Requirement *</label>
+                    <div id="de-prod-req-wrapper" class="status-pill-grid" style="margin-top:0.5rem;">
+                        <button type="button" class="status-pill" data-value="Trolley" onclick="deSelectProdReq('Trolley', this)">Trolley</button>
+                        <button type="button" class="status-pill" data-value="Dumper" onclick="deSelectProdReq('Dumper', this)">Dumper</button>
+                        <button type="button" class="status-pill" data-value="Other Products" onclick="deSelectProdReq('Other Products', this)">Other Products</button>
+                    </div>
+                    <input type="hidden" id="de-prod-req-type" value="">
+
+                    <div id="de-req-trolley-box" style="display:none; margin-top:0.75rem;">
+                        <label>Land in Acres and Crops *</label>
+                        <input type="text" id="de-req-trolley-detail" class="form-control-premium" placeholder="e.g. 5 Acres - Paddy, Sugarcane" style="color:#000;">
+                    </div>
+                    <div id="de-req-dumper-box" style="display:none; margin-top:0.75rem;">
+                        <label>Purpose of Usage *</label>
+                        <input type="text" id="de-req-dumper-detail" class="form-control-premium" placeholder="e.g. Construction / Farm / Material Transport" style="color:#000;">
+                    </div>
+                    <div id="de-req-other-box" style="display:none; margin-top:0.75rem;">
+                        <label>Customer Requirements *</label>
+                        <textarea id="de-req-other-detail" class="form-control-premium" rows="2" placeholder="Describe customer requirements..." style="color:#000;"></textarea>
+                    </div>
+                </div>
+
                 <div style="display:flex; justify-content:space-between; margin-top:1.5rem;">
-                    <button onclick="dePrevStep(1)" class="login-btn btn-outline"
+                    <button onclick="deShowWizardPane('wizard-step-interest', 2)" class="login-btn btn-outline"
                         style="width:auto; padding: 0.6rem 1.5rem;"><i class="fas fa-arrow-left mr-2"></i> Back</button>
-                    <button onclick="deNextStep(3)" class="login-btn" style="width:auto; padding: 0.6rem 2rem;">Next <i
+                    <button onclick="deHandleCustomerReqNext()" class="login-btn" style="width:auto; padding: 0.6rem 2rem;">Next <i
                             class="fas fa-arrow-right ml-2"></i></button>
                 </div>
             </div>
 
             <!-- STEP 3: DECISION -->
             <div id="wizard-step-3" class="wizard-step" style="display:none;">
-                <h3 style="font-size:1rem; margin-bottom:1rem; color:var(--text-main);">Step 3: Sales Status & Decision
-                </h3>
+                <h3 style="font-size:1rem; margin-bottom:1rem; color:var(--text-main);">Step 4: Sales Status & Decision</h3>
 
                 <div id="de-sales-status-container" class="form-group">
                     <label>Sales Status *</label>
                     <div id="de-sales-status-wrapper" class="status-pill-grid selection-row">
-                        <button type="button" class="status-pill" data-value="converted">Ordered</button>
-                        <button type="button" class="status-pill" data-value="interested">Hot / Very Interested</button>
-                        <button type="button" class="status-pill" data-value="followup">Mild / Later</button>
-                        <button type="button" class="status-pill" data-value="not_interested">Cold / Not
-                            Interested</button>
-                        <button type="button" class="status-pill" data-value="lost">Old Purchased</button>
-                        <button type="button" class="status-pill" data-value="dealer">Dealer</button>
+                        <button type="button" class="status-pill" data-value="converted" onclick="deSelectSalesStatus('converted', this)">Ordered (Buy Now)</button>
+                        <button type="button" class="status-pill" data-value="followup" onclick="deSelectSalesStatus('followup', this)">Follow-up (Buy Later)</button>
                     </div>
                     <input type="hidden" id="de-sales-status" value="">
                 </div>
@@ -769,7 +1033,12 @@
                         <input type="number" id="de-order-total" class="form-control-premium"
                             style="background:white; color:#000;">
                     </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+                    <div class="form-group">
+                    <label>Village</label>
+                    <input type="text" id="de-village" class="form-control-premium" placeholder="Enter village"
+                        style="color:#000;">
+                </div>
+                <div style="display:none;">
                         <div class="form-group">
                             <label>Discount (₹)</label>
                             <input type="number" id="de-order-discount" class="form-control-premium" value="0"
@@ -781,7 +1050,12 @@
                                 style="background:#f1f5f9; color:#000;">
                         </div>
                     </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+                    <div class="form-group">
+                    <label>Village</label>
+                    <input type="text" id="de-village" class="form-control-premium" placeholder="Enter village"
+                        style="color:#000;">
+                </div>
+                <div style="display:none;">
                         <div class="form-group">
                             <label>Advance Amount (₹)</label>
                             <input type="number" id="de-order-advance" class="form-control-premium" value="0"

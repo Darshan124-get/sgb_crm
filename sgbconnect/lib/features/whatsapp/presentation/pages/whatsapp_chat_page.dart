@@ -1048,6 +1048,9 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
             // 3. Dynamic 24h Meta Window Pill
             _build24hWindowPill(),
 
+            // 3b. Pinned Payment Proof Banner
+            _buildPinnedPaymentProofBanner(),
+
             // 4. Messages Stream with Date Separator Chips
             Expanded(
               child: Stack(
@@ -1743,6 +1746,81 @@ class _WhatsAppChatPageState extends State<WhatsAppChatPage> with WidgetsBinding
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPinnedPaymentProofBanner() {
+    final verifiedList = _conversation.messages.where((m) => m.isPaymentVerified).toList();
+    if (verifiedList.isEmpty) return const SizedBox.shrink();
+    final pinned = verifiedList.last;
+
+    return InkWell(
+      onTap: () {
+        final url = pinned.mediaAsset ?? '';
+        if (url.isNotEmpty) {
+          showDialog(
+            context: context,
+            builder: (ctx) => Dialog(
+              backgroundColor: Colors.black,
+              insetPadding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppBar(
+                    backgroundColor: const Color(0xFF101B30),
+                    foregroundColor: Colors.white,
+                    title: const Text('Pinned Payment Proof', style: TextStyle(fontSize: 14)),
+                    leading: IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ),
+                  Flexible(
+                    child: InteractiveViewer(
+                      child: Image.network(url, fit: BoxFit.contain),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: const BoxDecoration(
+          color: Color(0xFFFFF7ED),
+          border: Border(bottom: BorderSide(color: Color(0xFFFDBA74))),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.push_pin, size: 15, color: Color(0xFFEA580C)),
+            const SizedBox(width: 6),
+            const Text(
+              'Pinned Payment Proof',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF9A3412)),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFF16A34A),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Text(
+                'Verified',
+                style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const Spacer(),
+            const Text(
+              'View',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFEA580C)),
             ),
           ],
         ),

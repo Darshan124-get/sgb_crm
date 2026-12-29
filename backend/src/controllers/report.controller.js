@@ -340,14 +340,14 @@ exports.getDashboardStats = async (req, res) => {
                 SELECT city, COUNT(*) as count 
                 FROM dealers 
                 WHERE city IS NOT NULL AND city != '' AND created_at >= ? AND created_at <= ? 
-                GROUP BY city 
+                GROUP BY village 
                 ORDER BY count DESC 
                 LIMIT 5
             `, [start, end]) : pool.query(`
-                SELECT city, COUNT(*) as count 
+                SELECT village as city, COUNT(*) as count 
                 FROM leads 
-                WHERE city IS NOT NULL AND city != '' AND created_at >= ? AND created_at <= ? AND ${leadFilter}
-                GROUP BY city 
+                WHERE village IS NOT NULL AND village != '' AND created_at >= ? AND created_at <= ? AND ${leadFilter}
+                GROUP BY village 
                 ORDER BY count DESC 
                 LIMIT 5
             `, [start, end]),

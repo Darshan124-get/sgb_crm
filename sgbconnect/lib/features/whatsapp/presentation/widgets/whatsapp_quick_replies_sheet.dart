@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../data/whatsapp_service.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../data/services/quick_replies_storage_service.dart';
 import '../../domain/models/whatsapp_model.dart';
@@ -38,7 +39,7 @@ class _WhatsAppQuickRepliesSheetState extends State<WhatsAppQuickRepliesSheet> {
   }
 
   Future<void> _loadReplies() async {
-    final list = await QuickRepliesStorageService.getQuickReplies();
+    final list = await WhatsAppService.getQuickReplies();
     if (mounted) {
       setState(() {
         _replies = list;
@@ -947,7 +948,7 @@ class _WhatsAppQuickRepliesSheetState extends State<WhatsAppQuickRepliesSheet> {
                           ),
                         ),
                         Text(
-                          'Saved locally • Tap to send in chat',
+                          'Synced with CRM • Tap to send in chat',
                           style: TextStyle(fontSize: 11, color: Color(0xFF667781)),
                         ),
                       ],

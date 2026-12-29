@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payment Records | Billing | SGB Agro CRM</title>
+    <title>Payments Received | Billing | SGB Agro CRM</title>
     <link rel="stylesheet" href="../../css/styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -12,162 +12,73 @@
         :root {
             --billing-primary: #3b82f6;
             --billing-secondary: #6366f1;
-            --billing-accent: #f59e0b;
+            --zoho-blue: #408dfb;
+            --zoho-red: #e5484d;
         }
-
         #btn-top-payment { display: none !important; }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #f1f5f9;
-        }
-
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; }
         h1, h2, h3 { font-family: 'Outfit', sans-serif; }
-
-        .main-content {
-            flex: 1;
-            padding: 1.5rem;
-            overflow-y: auto;
-        }
-
-        .billing-table {
-            width: 100%;
-            border-collapse: collapse;
-            text-align: left;
-            background: white;
-            min-width: 850px;
-        }
-
-        .billing-table th {
-            padding: 0.85rem 1rem;
-            background: #f8fafc;
-            border-bottom: 2px solid #e2e8f0;
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            color: #64748b;
-            font-weight: 700;
-            letter-spacing: 0.05em;
-            white-space: nowrap;
-        }
-
-        .billing-table td {
-            padding: 0.85rem 1rem;
-            border-bottom: 1px solid #f1f5f9;
-            font-size: 0.85rem;
-            color: #1e293b;
-            vertical-align: middle;
-        }
-
+        .main-content { flex: 1; padding: 1.5rem; overflow-y: auto; }
+        .billing-table { width: 100%; border-collapse: collapse; text-align: left; background: white; min-width: 850px; }
+        .billing-table th { padding: 0.85rem 1rem; background: #f8fafc; border-bottom: 2px solid #e2e8f0; font-size: 0.72rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; }
+        .billing-table td { padding: 0.85rem 1rem; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; color: #1e293b; vertical-align: middle; }
         .billing-table tr:hover { background-color: #f8fafc; }
+        .premium-card { background: white; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); border: 1px solid #e2e8f0; margin-bottom: 2rem; overflow: hidden; }
+        .topbar { background: white; padding: 1rem 2rem; height: 70px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 1000; }
+        .search-bar { background: #f1f5f9; padding: 0.5rem 1.25rem; border-radius: 12px; display: flex; align-items: center; gap: 0.75rem; width: 400px; }
+        .search-bar input { background: transparent; border: none; outline: none; width: 100%; font-size: 0.875rem; }
+        .tabs-nav { display: flex; gap: 0.5rem; background: #e2e8f0; padding: 0.35rem; border-radius: 12px; width: fit-content; }
+        .tab-btn { padding: 0.5rem 1.1rem; border-radius: 9px; border: none; background: transparent; color: #64748b; font-weight: 700; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; }
+        .tab-btn.active { background: white; color: var(--billing-primary); box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+        .btn-billing { padding: 0.55rem 1.1rem; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; }
+        .btn-billing.primary { background: var(--zoho-blue); color: white; }
+        .btn-billing.primary:hover { background: #2563eb; }
+        .btn-billing.secondary { background: white; color: #334155; border-color: #cbd5e1; }
+        .btn-billing.secondary:hover { background: #f8fafc; }
+        .status-badge { display: inline-block; padding: 0.22rem 0.6rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+        .status-verified, .status-paid { background: #dcfce7; color: #166534; }
+        .status-pending, .status-draft { background: #fef3c7; color: #92400e; }
+        .status-failed { background: #fee2e2; color: #991b1b; }
 
-        .premium-card {
-            background: white;
-            border-radius: 16px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-            border: 1px solid #e2e8f0;
-            margin-bottom: 2rem;
-            overflow: hidden;
-        }
-
-        .topbar {
-            background: white;
-            padding: 1rem 2rem;
-            height: 70px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid #e2e8f0;
-            position: sticky;
-            top: 0;
-            z-index: 1000;
-        }
-
-        .search-bar {
-            background: #f1f5f9;
-            padding: 0.5rem 1.25rem;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            width: 400px;
-        }
-
-        .search-bar input {
-            background: transparent;
-            border: none;
-            outline: none;
-            width: 100%;
-            font-size: 0.875rem;
-        }
-
-        .tabs-nav {
-            display: flex;
-            gap: 0.75rem;
-            background: #e2e8f0;
-            padding: 0.35rem;
-            border-radius: 12px;
-            width: fit-content;
-        }
-
-        .tab-btn {
-            padding: 0.5rem 1.25rem;
-            border-radius: 9px;
-            border: none;
-            background: transparent;
-            color: #64748b;
-            font-weight: 700;
-            font-size: 0.85rem;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .tab-btn.active {
-            background: white;
-            color: var(--billing-primary);
-            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
-        }
-
-        .btn-billing {
-            padding: 0.6rem 1.2rem;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 0.85rem;
-            cursor: pointer;
-            transition: all 0.2s;
-            border: none;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-        }
-
-        .btn-billing.primary {
-            background: var(--billing-primary);
-            color: white;
-        }
-
-        .btn-billing.primary:hover {
-            background: var(--billing-secondary);
-        }
-
-        .status-badge {
-            display: inline-block;
-            padding: 0.25rem 0.6rem;
-            border-radius: 6px;
-            font-size: 0.75rem;
-            font-weight: 700;
-            text-transform: uppercase;
-        }
-
-        .status-verified {
-            background: #dcfce7;
-            color: #166534;
-        }
-
-        .status-pending {
-            background: #fef3c7;
-            color: #92400e;
-        }
+        /* Zoho Payments Received Drawer/Modal */
+        .zoho-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 2000; justify-content: flex-end; }
+        .zoho-modal-overlay.open { display: flex; }
+        .zoho-drawer { width: min(1050px, 96vw); background: #fff; height: 100vh; display: flex; flex-direction: column; box-shadow: -8px 0 32px rgba(0,0,0,0.12); }
+        .zoho-drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem; border-bottom: 1px solid #e2e8f0; background: #fff; }
+        .zoho-mode-tabs { display: flex; gap: 2rem; }
+        .zoho-mode-tab { padding: 1rem 0.25rem; font-size: 0.95rem; font-weight: 600; color: #64748b; border: none; background: transparent; cursor: pointer; border-bottom: 3px solid transparent; }
+        .zoho-mode-tab.active { color: #0f172a; border-bottom-color: var(--zoho-blue); }
+        .zoho-drawer-body { flex: 1; overflow-y: auto; padding: 1.5rem 2rem 5rem; }
+        .zoho-form-row { display: grid; grid-template-columns: 200px minmax(280px, 420px) 1fr; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+        .zoho-label { font-size: 0.85rem; color: #334155; font-weight: 500; }
+        .zoho-label.req { color: var(--zoho-red); }
+        .zoho-label.req::after { content: ' *'; }
+        .zoho-input, .zoho-select { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.875rem; color: #0f172a; background: #fff; outline: none; }
+        .zoho-input:focus, .zoho-select:focus { border-color: var(--zoho-blue); box-shadow: 0 0 0 2px rgba(64,141,251,0.15); }
+        .zoho-inr-group { display: flex; align-items: stretch; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; }
+        .zoho-inr-prefix { background: #f8fafc; padding: 0.5rem 0.75rem; font-size: 0.82rem; font-weight: 600; color: #475569; border-right: 1px solid #cbd5e1; display: flex; align-items: center; }
+        .zoho-inr-group input { border: none; outline: none; padding: 0.5rem 0.75rem; width: 100%; font-size: 0.875rem; }
+        .zoho-customer-pill { display: none; align-items: center; justify-content: space-between; background: #334155; color: #fff; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.8rem; font-weight: 600; max-width: 240px; margin-left: auto; }
+        .zoho-cust-picker { position: relative; width: 100%; }
+        .zoho-cust-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 0.875rem; color: #0f172a; cursor: pointer; }
+        .zoho-cust-trigger.open { border-color: var(--zoho-blue); box-shadow: 0 0 0 2px rgba(64,141,251,0.15); }
+        .zoho-cust-dropdown { display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 3000; overflow: hidden; }
+        .zoho-cust-dropdown.open { display: block; }
+        .zoho-cust-search-wrap { padding: 0.5rem; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 0.5rem; background: #fff; }
+        .zoho-cust-search-wrap input { border: 1px solid var(--zoho-blue); border-radius: 6px; padding: 0.4rem 0.65rem 0.4rem 1.9rem; width: 100%; font-size: 0.85rem; outline: none; }
+        .zoho-cust-search-wrap i { position: absolute; left: 1.15rem; color: #94a3b8; font-size: 0.8rem; }
+        .zoho-cust-list { max-height: 260px; overflow-y: auto; padding: 0.35rem; }
+        .zoho-cust-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.65rem; border-radius: 6px; cursor: pointer; transition: background 0.12s; }
+        .zoho-cust-item:hover { background: var(--zoho-blue); color: #fff; }
+        .zoho-cust-item:hover .zoho-cust-sub { color: rgba(255,255,255,0.85); }
+        .zoho-cust-item.selected { background: #f1f5f9; }
+        .zoho-cust-item.selected:hover { background: var(--zoho-blue); }
+        .zoho-cust-avatar { width: 32px; height: 32px; border-radius: 50%; background: #e2e8f0; color: #475569; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; flex-shrink: 0; }
+        .zoho-cust-sub { font-size: 0.75rem; color: #64748b; display: flex; align-items: center; gap: 0.3rem; margin-top: 1px; }
+        .zoho-summary-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem 1.25rem; width: 340px; margin-left: auto; margin-top: 1rem; }
+        .zoho-summary-row { display: flex; justify-content: space-between; font-size: 0.85rem; padding: 0.35rem 0; color: #334155; }
+        .zoho-summary-row.excess { color: #b91c1c; font-weight: 600; border-top: 1px dashed #cbd5e1; margin-top: 0.35rem; padding-top: 0.55rem; }
+        .zoho-drawer-footer { padding: 0.85rem 1.5rem; border-top: 1px solid #e2e8f0; background: #fff; display: flex; align-items: center; gap: 0.75rem; }
     </style>
 </head>
 
@@ -176,12 +87,10 @@
         <div id="sidebar-container"></div>
         <main class="main-content">
             <header class="topbar">
-                <div class="hamburger" onclick="window.toggleMobileSidebar()">
-                    <i class="fas fa-bars"></i>
-                </div>
+                <div class="hamburger" onclick="window.toggleMobileSidebar()"><i class="fas fa-bars"></i></div>
                 <div class="search-bar">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="globalSearch" placeholder="Search payment customer, order ID..." oninput="filterPaymentsTable(this.value)">
+                    <input type="text" id="globalSearch" placeholder="Search customer, payment #, reference..." oninput="handlePaymentSearch(this.value)">
                 </div>
                 <div class="profile-section">
                     <span class="profile-name" id="userName">Billing Officer</span>
@@ -192,16 +101,52 @@
             <div style="padding: 1.5rem 0;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
-                        <h1 style="font-size: 1.85rem; color: #0f172a; font-weight: 800; margin: 0;">📋 Payment Records</h1>
-                        <p style="color: #64748b; font-size: 0.875rem; margin-top: 4px;">Bank transfers, advance payments & verified customer transactions.</p>
+                        <h1 style="font-size: 1.85rem; color: #0f172a; font-weight: 800; margin: 0;">💳 Payments Received</h1>
+                        <p style="color: #64748b; font-size: 0.875rem; margin-top: 4px;">Zoho Books Invoice Payments, Customer Advances & CRM Payment Verification.</p>
                     </div>
-                    <div class="tabs-nav">
-                        <button class="tab-btn active" id="btnTabPending" onclick="switchPaymentSubTab('pending')">Pending</button>
-                        <button class="tab-btn" id="btnTabVerified" onclick="switchPaymentSubTab('verified')">Verified</button>
+                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <div class="tabs-nav">
+                            <button class="tab-btn active" id="btnTabZoho" onclick="switchPaymentSubTab('zoho')">Payments Received</button>
+                            <button class="tab-btn" id="btnTabPending" onclick="switchPaymentSubTab('pending')">CRM Pending</button>
+                            <button class="tab-btn" id="btnTabVerified" onclick="switchPaymentSubTab('verified')">CRM Verified</button>
+                        </div>
+                        <a href="bank-statements.html" class="btn-billing secondary" style="text-decoration:none;">
+                            <i class="fa-solid fa-building-columns"></i> Bank Transactions
+                        </a>
+                        <button class="btn-billing secondary" onclick="syncPaymentsFromZoho()" title="Pull recent payments from Zoho Books">
+                            <i class="fa-solid fa-rotate"></i> Sync Zoho
+                        </button>
+                        <button class="btn-billing primary" onclick="openNewPaymentDrawer()">
+                            <i class="fa-solid fa-plus"></i> New Payment
+                        </button>
                     </div>
                 </div>
 
-                <div class="premium-card" style="padding: 0; overflow-x: auto;">
+                <!-- Zoho Payments Received Table -->
+                <div id="zohoPaymentsSection" class="premium-card" style="padding: 0; overflow-x: auto;">
+                    <table class="billing-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Payment #</th>
+                                <th>Type</th>
+                                <th>Customer Name</th>
+                                <th>Mode</th>
+                                <th>Reference #</th>
+                                <th>Amount</th>
+                                <th>Excess / Unused</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="zohoPaymentsBody">
+                            <tr><td colspan="10" style="text-align:center; padding: 3rem;">Loading payments...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Existing CRM Order Payments Table -->
+                <div id="crmPaymentsSection" class="premium-card" style="padding: 0; overflow-x: auto; display: none;">
                     <table class="billing-table">
                         <thead>
                             <tr>
@@ -214,38 +159,277 @@
                                 <th>Action</th>
                             </tr>
                         </thead>
-                        <tbody id="paymentsBody">
-                            <tr>
-                                <td colspan="7" style="text-align:center; padding: 3rem;">
-                                    <div class="loader"></div>
-                                </td>
-                            </tr>
-                        </tbody>
+                        <tbody id="paymentsBody"></tbody>
                     </table>
                 </div>
             </div>
         </main>
     </div>
 
+    <!-- Zoho Books Style New / Edit Payment Drawer -->
+    <div id="zohoPaymentOverlay" class="zoho-modal-overlay">
+        <div class="zoho-drawer">
+            <div class="zoho-drawer-header">
+                <div class="zoho-mode-tabs">
+                    <button type="button" class="zoho-mode-tab active" id="modeTabInvoice" onclick="setPaymentFormMode('invoice_payment')">Invoice Payment</button>
+                    <button type="button" class="zoho-mode-tab" id="modeTabAdvance" onclick="setPaymentFormMode('customer_advance')">Customer Advance</button>
+                </div>
+                <button type="button" onclick="closePaymentDrawer()" style="background:none; border:none; font-size:1.3rem; color:#64748b; cursor:pointer;">&times;</button>
+            </div>
+
+            <form id="zohoPaymentForm" class="zoho-drawer-body" onsubmit="event.preventDefault(); submitZohoPayment('paid');">
+                <input type="hidden" id="zpEditId">
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label req">Customer Name</label>
+                    <div class="zoho-cust-picker" id="zpCustomerPicker">
+                        <input type="hidden" id="zpCustomer" required>
+                        <div class="zoho-cust-trigger" id="zpCustomerTrigger" onclick="toggleCustomerDropdown()">
+                            <span id="zpCustomerLabel" style="color:#64748b;">Select Customer...</span>
+                            <i class="fa-solid fa-chevron-down" style="font-size:0.75rem; color:#64748b;"></i>
+                        </div>
+                        <div class="zoho-cust-dropdown" id="zpCustomerDropdown">
+                            <div class="zoho-cust-search-wrap">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <input type="text" id="zpCustomerSearch" placeholder="Search" oninput="filterCustomerDropdown(this.value)">
+                            </div>
+                            <div class="zoho-cust-list" id="zpCustomerList">
+                                <div style="padding:1rem; text-align:center; color:#64748b; font-size:0.82rem;">Loading customers...</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="zpCustomerPill" class="zoho-customer-pill">
+                        <span id="zpCustomerPillName">Customer</span>
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </div>
+                </div>
+
+                <div id="zpGstTreatmentRow" class="zoho-form-row" style="display:none; margin-top:-0.5rem;">
+                    <div></div>
+                    <div style="font-size:0.8rem; color:#475569;">GST Treatment: <strong id="zpGstTreatmentText">Consumer</strong></div>
+                    <div></div>
+                </div>
+
+                <div id="zpPlaceOfSupplyRow" class="zoho-form-row" style="display:none;">
+                    <label class="zoho-label req">Place of Supply</label>
+                    <select id="zpPlaceOfSupply" class="zoho-select">
+                        <option value="">Select Place of Supply...</option>
+                        <option value="TS">[TS] - Telangana</option>
+                        <option value="KA">[KA] - Karnataka</option>
+                        <option value="AP">[AP] - Andhra Pradesh</option>
+                        <option value="TN">[TN] - Tamil Nadu</option>
+                        <option value="MH">[MH] - Maharashtra</option>
+                        <option value="KL">[KL] - Kerala</option>
+                        <option value="DL">[DL] - Delhi</option>
+                        <option value="GJ">[GJ] - Gujarat</option>
+                        <option value="RJ">[RJ] - Rajasthan</option>
+                        <option value="UP">[UP] - Uttar Pradesh</option>
+                        <option value="WB">[WB] - West Bengal</option>
+                    </select>
+                    <div></div>
+                </div>
+
+                <div id="zpDescOfSupplyRow" class="zoho-form-row" style="display:none; align-items:start;">
+                    <label class="zoho-label" style="padding-top:0.5rem;">Description of Supply</label>
+                    <div>
+                        <textarea id="zpDescOfSupply" class="zoho-input" rows="2"></textarea>
+                        <div style="font-size:0.75rem; color:#64748b; margin-top:0.2rem;">Will be displayed on the Payment Receipt</div>
+                    </div>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label req">Amount Received</label>
+                    <div class="zoho-inr-group">
+                        <span class="zoho-inr-prefix">INR</span>
+                        <input type="number" step="0.01" min="0" id="zpAmount" required oninput="recalculatePaymentSummary()">
+                    </div>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label">Bank Charges (if any)</label>
+                    <input type="number" step="0.01" min="0" id="zpBankCharges" class="zoho-input" placeholder="0.00">
+                    <div></div>
+                </div>
+
+                <div id="zpTaxRow" class="zoho-form-row" style="display:none;">
+                    <label class="zoho-label">Tax</label>
+                    <select id="zpTax" class="zoho-select">
+                        <option value="">Select a Tax</option>
+                        <option value="GST5">GST5 [5%]</option>
+                        <option value="GST12">GST12 [12%]</option>
+                        <option value="GST18">GST18 [18%]</option>
+                        <option value="GST28">GST28 [28%]</option>
+                        <option value="IGST5">IGST5 [5%]</option>
+                        <option value="IGST12">IGST12 [12%]</option>
+                        <option value="IGST18">IGST18 [18%]</option>
+                        <option value="IGST28">IGST28 [28%]</option>
+                    </select>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label req">Payment Date</label>
+                    <input type="date" id="zpDate" class="zoho-input" required>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label req">Payment #</label>
+                    <div style="display:flex; gap:0.4rem; align-items:center;">
+                        <input type="text" id="zpPaymentNumber" class="zoho-input" required>
+                        <button type="button" class="btn-billing secondary" style="padding:0.48rem 0.65rem;" title="Auto-generate next number" onclick="refreshNextPaymentNumber()">
+                            <i class="fa-solid fa-gear"></i>
+                        </button>
+                    </div>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label">Payment Mode</label>
+                    <select id="zpPaymentMode" class="zoho-select"></select>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label req">Deposit To</label>
+                    <select id="zpDepositTo" class="zoho-select" required></select>
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label">Reference#</label>
+                    <input type="text" id="zpReference" class="zoho-input" placeholder="UTR / Cheque / Ref #">
+                    <div></div>
+                </div>
+
+                <div class="zoho-form-row">
+                    <label class="zoho-label req">Advance Received</label>
+                    <div class="zoho-inr-group">
+                        <span class="zoho-inr-prefix">INR</span>
+                        <input type="number" step="0.01" min="0" id="zpAdvanceReceived" value="0.00">
+                    </div>
+                    <div></div>
+                </div>
+
+                <div id="zpTdsRow" class="zoho-form-row">
+                    <label class="zoho-label">TDS Deducted?</label>
+                    <div style="display:flex; gap:1.5rem; align-items:center; font-size:0.85rem;">
+                        <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                            <input type="radio" name="zpTds" value="0" checked onchange="toggleTdsFields(false)"> No
+                        </label>
+                        <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;">
+                            <input type="radio" name="zpTds" value="1" onchange="toggleTdsFields(true)"> Yes, Income TDS
+                        </label>
+                    </div>
+                    <div></div>
+                </div>
+
+                <div id="zpTdsFields" style="display:none; background:#f8fafc; padding:0.75rem 1rem; border-radius:8px; margin-bottom:1rem; border:1px solid #e2e8f0;">
+                    <div class="zoho-form-row" style="margin-bottom:0.6rem;">
+                        <label class="zoho-label">TDS Tax Account</label>
+                        <select id="zpTdsAccount" class="zoho-select"></select>
+                        <div></div>
+                    </div>
+                    <div class="zoho-form-row" style="margin-bottom:0;">
+                        <label class="zoho-label">TDS Amount (INR)</label>
+                        <input type="number" step="0.01" min="0" id="zpTdsAmount" class="zoho-input" value="0.00">
+                        <div></div>
+                    </div>
+                </div>
+
+                <!-- Unpaid Invoices Section -->
+                <div id="zpUnpaidInvoicesSection" style="margin-top:1.75rem; border-top:1px solid #e2e8f0; padding-top:1.25rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+                        <div style="display:flex; align-items:center; gap:1rem;">
+                            <h3 style="margin:0; font-size:1rem; color:#0f172a;">Unpaid Invoices</h3>
+                            <input type="date" id="zpInvDateFrom" class="zoho-input" style="width:auto; padding:0.3rem 0.5rem; font-size:0.78rem;" onchange="loadCustomerUnpaidInvoices()">
+                            <input type="date" id="zpInvDateTo" class="zoho-input" style="width:auto; padding:0.3rem 0.5rem; font-size:0.78rem;" onchange="loadCustomerUnpaidInvoices()">
+                        </div>
+                        <button type="button" onclick="clearAppliedAmounts()" style="background:none; border:none; color:var(--zoho-blue); font-size:0.82rem; font-weight:600; cursor:pointer;">Clear Applied Amount</button>
+                    </div>
+
+                    <div style="border:1px solid #e2e8f0; border-radius:8px; overflow-x:auto;">
+                        <table class="billing-table" style="min-width:650px;">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Invoice Number</th>
+                                    <th>Invoice Amount</th>
+                                    <th>Amount Due</th>
+                                    <th>Payment Received On</th>
+                                    <th style="text-align:right;">Payment</th>
+                                </tr>
+                            </thead>
+                            <tbody id="zpUnpaidInvoicesBody">
+                                <tr><td colspan="6" style="text-align:center; color:#64748b; padding:1.5rem;">Select a customer to view unpaid invoices.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem; font-size:0.78rem; color:#64748b;">
+                        <span>**List contains only SENT invoices</span>
+                        <span style="font-weight:700; color:#0f172a;">Total: ₹ <span id="zpInvoicesTotal">0.00</span></span>
+                    </div>
+                </div>
+
+                <!-- Summary Box -->
+                <div id="zpSummaryBox" class="zoho-summary-box">
+                    <div class="zoho-summary-row"><span>Amount Received :</span><span id="sumAmountReceived">0.00</span></div>
+                    <div class="zoho-summary-row"><span>Amount used for Payments :</span><span id="sumAmountUsed">0.00</span></div>
+                    <div class="zoho-summary-row"><span>Amount Refunded :</span><span id="sumAmountRefunded">0.00</span></div>
+                    <div class="zoho-summary-row excess"><span><i class="fa-solid fa-triangle-exclamation"></i> Amount in Excess:</span><span>₹ <span id="sumAmountExcess">0.00</span></span></div>
+                </div>
+
+                <!-- Notes & Attachments -->
+                <div style="margin-top:1.5rem;">
+                    <label class="zoho-label" style="display:block; margin-bottom:0.4rem;">Notes (Internal use. Not visible to customer)</label>
+                    <textarea id="zpNotes" class="zoho-input" rows="3" placeholder="Internal notes..."></textarea>
+                </div>
+
+                <div style="margin-top:1.25rem;">
+                    <label class="zoho-label" style="display:block; margin-bottom:0.4rem;">Attachments</label>
+                    <input type="file" id="zpAttachments" multiple accept=".pdf,.png,.jpg,.jpeg" class="zoho-input" style="width:auto;">
+                    <div style="font-size:0.75rem; color:#64748b; margin-top:0.25rem;">You can upload a maximum of 5 files, 5MB each</div>
+                </div>
+            </form>
+
+            <div class="zoho-drawer-footer">
+                <button type="button" class="btn-billing secondary" onclick="submitZohoPayment('draft')">Save as Draft</button>
+                <button type="button" class="btn-billing primary" onclick="submitZohoPayment('paid')">Save as Paid</button>
+                <button type="button" class="btn-billing secondary" onclick="closePaymentDrawer()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
     <script src="../../js/config.js"></script>
     <script src="../../js/components.js"></script>
     <script src="js/billing.js"></script>
+    <script src="js/payments-received.js"></script>
     <script>
-        let currentSubTab = 'pending';
+        let currentSubTab = 'zoho';
 
-        function switchPaymentSubTab(status) {
-            currentSubTab = status;
-            document.getElementById('btnTabPending').classList.toggle('active', status === 'pending');
-            document.getElementById('btnTabVerified').classList.toggle('active', status === 'verified');
-            loadPayments(status);
+        function switchPaymentSubTab(tab) {
+            currentSubTab = tab;
+            document.getElementById('btnTabZoho').classList.toggle('active', tab === 'zoho');
+            document.getElementById('btnTabPending').classList.toggle('active', tab === 'pending');
+            document.getElementById('btnTabVerified').classList.toggle('active', tab === 'verified');
+
+            document.getElementById('zohoPaymentsSection').style.display = tab === 'zoho' ? 'block' : 'none';
+            document.getElementById('crmPaymentsSection').style.display = tab === 'zoho' ? 'none' : 'block';
+
+            if (tab === 'zoho') {
+                loadZohoPaymentsReceived();
+            } else {
+                loadPayments(tab);
+            }
         }
 
-        function filterPaymentsTable(query) {
+        function handlePaymentSearch(query) {
             const term = (query || '').toLowerCase().trim();
-            const rows = document.querySelectorAll('#paymentsBody tr');
-            rows.forEach(row => {
-                const text = row.innerText.toLowerCase();
-                row.style.display = text.includes(term) ? '' : 'none';
+            const targetBody = currentSubTab === 'zoho' ? '#zohoPaymentsBody tr' : '#paymentsBody tr';
+            document.querySelectorAll(targetBody).forEach(row => {
+                row.style.display = row.innerText.toLowerCase().includes(term) ? '' : 'none';
             });
         }
     </script>

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const leadController = require('../controllers/lead.controller');
+const leadConversionController = require('../controllers/leadConversion.controller');
 const { authenticateToken, isAdminOrSales } = require('../middleware/auth.middleware');
 
 router.get('/', authenticateToken, leadController.getLeads);
@@ -20,5 +21,11 @@ router.delete('/:id', authenticateToken, isAdminOrSales, leadController.deleteLe
 router.get('/:id/notes', authenticateToken, leadController.getLeadNotes);
 router.post('/:id/notes', authenticateToken, leadController.addLeadNote);
 router.put('/:id/de-state', authenticateToken, leadController.updateDecisionEngineState);
+router.put('/:id/conversion-draft', authenticateToken, isAdminOrSales, leadConversionController.saveConversionDraft);
+router.post('/:id/conversion-followup', authenticateToken, isAdminOrSales, leadConversionController.scheduleConversionFollowup);
+router.post('/:id/conversion-close', authenticateToken, isAdminOrSales, leadConversionController.closeConversionLead);
+router.post('/:id/conversion-order', authenticateToken, isAdminOrSales, leadConversionController.createConversionOrder);
+router.get('/:id/conversion-payment', authenticateToken, leadConversionController.getConversionPayment);
+router.post('/:id/send-address-whatsapp', authenticateToken, isAdminOrSales, leadConversionController.sendAddressWhatsAppForm);
 
 module.exports = router;

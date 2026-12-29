@@ -473,9 +473,9 @@ exports.createDealerOrder = async (req, res) => {
         const [orderRes] = await connection.query(
             `INSERT INTO orders (
                 order_source, dealer_id, customer_name, phone, address, state,
-                pincode, village, taluk, district, customer_type, company_name,
+                pincode, taluk, district, customer_type, company_name,
                 delivery_type, order_status, total_amount, advance_amount, balance_amount, created_by, created_at
-            ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'business', ?, ?, 'ordered', ?, ?, ?, ?, ?)`,
+            ) VALUES ('dealer', ?, ?, ?, ?, ?, ?, ?, ?, 'business', ?, ?, 'ordered', ?, ?, ?, ?, ?)`,
             [
                 dealerId,
                 dealerName,
@@ -483,7 +483,6 @@ exports.createDealerOrder = async (req, res) => {
                 dealer.address || '',
                 dealer.state || 'Karnataka',
                 dealer.pincode || null,
-                dealer.town_village || null,
                 dealer.taluk || null,
                 dealer.district || null,
                 dealerName,
@@ -566,7 +565,7 @@ exports.getDealerOrders = async (req, res) => {
                 o.state,
                 o.district,
                 o.pincode,
-                o.village,
+                d.town_village as village,
                 o.taluk as sub_district,
                 o.order_status,
                 o.delivery_type,

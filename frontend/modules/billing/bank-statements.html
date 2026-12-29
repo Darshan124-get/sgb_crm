@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bank Statements | Billing | SGB Agro CRM</title>
+    <link rel="stylesheet" href="../../css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root { --zoho-blue: #408dfb; }
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; }
+        h1, h2, h3 { font-family: 'Outfit', sans-serif; }
+        .main-content { flex: 1; padding: 1.5rem; overflow-y: auto; }
+        .topbar { background: white; padding: 1rem 2rem; height: 70px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 1000; }
+        .search-bar { background: #f1f5f9; padding: 0.5rem 1.25rem; border-radius: 12px; display: flex; align-items: center; gap: 0.75rem; width: 400px; }
+        .search-bar input { background: transparent; border: none; outline: none; width: 100%; font-size: 0.875rem; }
+        .premium-card { background: white; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); border: 1px solid #e2e8f0; margin-bottom: 1.5rem; overflow: hidden; }
+        .billing-table { width: 100%; border-collapse: collapse; text-align: left; background: white; min-width: 800px; }
+        .billing-table th { padding: 0.85rem 1rem; background: #f8fafc; border-bottom: 2px solid #e2e8f0; font-size: 0.72rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em; }
+        .billing-table td { padding: 0.85rem 1rem; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; color: #1e293b; vertical-align: middle; }
+        .billing-table tr:hover { background-color: #f8fafc; }
+        .btn-billing { padding: 0.55rem 1.1rem; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; border: 1px solid #cbd5e1; background: white; color: #334155; display: inline-flex; align-items: center; gap: 0.45rem; }
+        .btn-billing.primary { background: var(--zoho-blue); color: white; border-color: var(--zoho-blue); }
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+        .summary-tile { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 1rem; }
+        .tile-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        .tabs-nav { display: flex; gap: 0.5rem; background: #e2e8f0; padding: 0.35rem; border-radius: 10px; width: fit-content; }
+        .tab-btn { padding: 0.45rem 1rem; border-radius: 8px; border: none; background: transparent; color: #64748b; font-weight: 700; font-size: 0.82rem; cursor: pointer; }
+        .tab-btn.active { background: white; color: var(--zoho-blue); box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+
+        /* Zoho Match / Categorize Side Panel */
+        .tx-drawer-overlay { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.35); z-index: 2500; justify-content: flex-end; }
+        .tx-drawer-overlay.open { display: flex; }
+        .tx-drawer { width: min(460px, 95vw); background: #fff; height: 100vh; display: flex; flex-direction: column; box-shadow: -6px 0 28px rgba(0,0,0,0.12); }
+        .tx-drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 0 1.25rem; border-bottom: 1px solid #e2e8f0; }
+        .tx-mode-tabs { display: flex; gap: 1.5rem; }
+        .tx-mode-tab { padding: 1rem 0.25rem; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; color: #64748b; border: none; background: transparent; cursor: pointer; border-bottom: 3px solid transparent; }
+        .tx-mode-tab.active { color: #0f172a; border-bottom-color: var(--zoho-blue); }
+        .tx-drawer-body { flex: 1; overflow-y: auto; padding: 1.25rem; }
+        .tx-match-card { display: flex; justify-content: space-between; align-items: flex-start; padding: 0.9rem 0; border-bottom: 1px solid #f1f5f9; }
+        .tx-select-btn { background: none; border: none; color: var(--zoho-blue); font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.5rem; border-radius: 4px; }
+        .tx-select-btn.selected { background: #eff6ff; color: #1d4ed8; }
+        .tx-drawer-footer { padding: 0.9rem 1.25rem; border-top: 1px solid #e2e8f0; display: flex; gap: 0.75rem; background: #fff; }
+        .tx-input { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; margin-top: 0.3rem; }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard-wrapper">
+        <div id="sidebar-container"></div>
+        <main class="main-content">
+            <header class="topbar">
+                <div class="hamburger" onclick="window.toggleMobileSidebar()"><i class="fas fa-bars"></i></div>
+                <div class="search-bar">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="bankSearch" placeholder="Search bank accounts or transactions..." oninput="filterBankView(this.value)">
+                </div>
+                <div class="profile-section">
+                    <span class="profile-name" id="userName">Billing Officer</span>
+                    <div class="avatar"><i class="fa-solid fa-user"></i></div>
+                </div>
+            </header>
+
+            <!-- Accounts Overview View -->
+            <div id="accountsOverviewView" style="padding: 1.5rem 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:1rem;">
+                    <div>
+                        <h1 style="font-size:1.75rem; color:#0f172a; font-weight:800; margin:0;">🏦 Banking Overview</h1>
+                        <p style="color:#64748b; font-size:0.875rem; margin-top:4px;">Select a Zoho Books connected bank account to view its latest statements & transactions.</p>
+                    </div>
+                    <div style="display:flex; gap:0.75rem;">
+                        <a href="payments.html" class="btn-billing" style="text-decoration:none;"><i class="fa-solid fa-arrow-left"></i> Payments Received</a>
+                        <button class="btn-billing primary" onclick="loadBankAccounts()"><i class="fa-solid fa-rotate"></i> Refresh Accounts</button>
+                    </div>
+                </div>
+
+                <div class="summary-grid">
+                    <div class="summary-tile">
+                        <div class="tile-icon" style="background:#f1f5f9; color:#475569;"><i class="fa-solid fa-wallet"></i></div>
+                        <div><div style="font-size:0.78rem; color:#64748b;">Cash In Hand</div><div id="sumCashInHand" style="font-size:1.15rem; font-weight:700; color:#0f172a;">₹ 0.00</div></div>
+                    </div>
+                    <div class="summary-tile">
+                        <div class="tile-icon" style="background:#dcfce7; color:#16a34a;"><i class="fa-solid fa-building-columns"></i></div>
+                        <div><div style="font-size:0.78rem; color:#64748b;">Bank Balance (Zoho)</div><div id="sumBankBalance" style="font-size:1.15rem; font-weight:700; color:#0f172a;">₹ 0.00</div></div>
+                    </div>
+                    <div class="summary-tile">
+                        <div class="tile-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-inbox"></i></div>
+                        <div><div style="font-size:0.78rem; color:#64748b;">Uncategorized Transactions</div><div id="sumUncategorized" style="font-size:1.15rem; font-weight:700; color:#dc2626;">0</div></div>
+                    </div>
+                </div>
+
+                <div class="premium-card" style="overflow-x:auto;">
+                    <table class="billing-table">
+                        <thead>
+                            <tr>
+                                <th>Account Details</th>
+                                <th>Uncategorized</th>
+                                <th style="text-align:right;">Amount in Bank</th>
+                                <th style="text-align:right;">Amount in Zoho Books</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bankAccountsBody">
+                            <tr><td colspan="4" style="text-align:center; padding:2.5rem;">Loading Zoho bank accounts...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Single Bank Transactions View -->
+            <div id="bankTransactionsView" style="padding: 1.5rem 0; display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:1rem;">
+                    <div>
+                        <div style="display:flex; align-items:center; gap:0.75rem;">
+                            <button class="btn-billing" onclick="backToBankOverview()"><i class="fa-solid fa-arrow-left"></i> All Banks</button>
+                            <h1 id="txBankName" style="font-size:1.65rem; color:#0f172a; font-weight:800; margin:0;">Bank Account</h1>
+                        </div>
+                        <div id="txBankAccNum" style="color:#64748b; font-size:0.85rem; margin-top:4px;">Account Number: -</div>
+                    </div>
+                    <div style="display:flex; gap:0.75rem; align-items:center;">
+                        <div class="tabs-nav">
+                            <button class="tab-btn active" id="txTabUncat" onclick="switchTxFilter('Status.Uncategorized')">Uncategorized</button>
+                            <button class="tab-btn" id="txTabAll" onclick="switchTxFilter('Status.All')">All Transactions</button>
+                        </div>
+                        <button class="btn-billing primary" onclick="refreshCurrentBankTransactions()"><i class="fa-solid fa-rotate"></i> Refresh Feeds</button>
+                    </div>
+                </div>
+
+                <div class="summary-grid">
+                    <div class="summary-tile">
+                        <div class="tile-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fa-solid fa-book"></i></div>
+                        <div><div style="font-size:0.78rem; color:#64748b;">Amount in Zoho Books</div><div id="txZohoBal" style="font-size:1.1rem; font-weight:700;">₹ 0.00</div></div>
+                    </div>
+                    <div class="summary-tile">
+                        <div class="tile-icon" style="background:#dcfce7; color:#16a34a;"><i class="fa-solid fa-landmark"></i></div>
+                        <div><div style="font-size:0.78rem; color:#64748b;">Amount in Bank</div><div id="txBankBal" style="font-size:1.1rem; font-weight:700;">₹ 0.00</div></div>
+                    </div>
+                    <div class="summary-tile">
+                        <div class="tile-icon" style="background:#f1f5f9; color:#475569;"><i class="fa-regular fa-calendar"></i></div>
+                        <div><div style="font-size:0.78rem; color:#64748b;">Last Feed Date</div><div id="txLastFeed" style="font-size:1.1rem; font-weight:700;">-</div></div>
+                    </div>
+                </div>
+
+                <div class="premium-card" style="overflow-x:auto;">
+                    <table class="billing-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Statement Details</th>
+                                <th style="text-align:right;">Deposits</th>
+                                <th style="text-align:right;">Withdrawals</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bankTransactionsBody">
+                            <tr><td colspan="5" style="text-align:center; padding:2.5rem;">Loading transactions...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Zoho Match / Categorize Side Panel -->
+    <div id="txSideOverlay" class="tx-drawer-overlay">
+        <div class="tx-drawer">
+            <div class="tx-drawer-header">
+                <div class="tx-mode-tabs">
+                    <button type="button" class="tx-mode-tab active" id="txModeMatch" onclick="switchTxDrawerTab('match')">MATCH TRANSACTIONS</button>
+                    <button type="button" class="tx-mode-tab" id="txModeCat" onclick="switchTxDrawerTab('categorize')">CATEGORIZE MANUALLY</button>
+                </div>
+                <button type="button" onclick="closeTxSidePanel()" style="background:none; border:none; font-size:1.3rem; color:#64748b; cursor:pointer;">&times;</button>
+            </div>
+
+            <div class="tx-drawer-body">
+                <div id="txSelectedSummary" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.75rem 1rem; margin-bottom:1rem; font-size:0.82rem;"></div>
+
+                <!-- Match Transactions Tab -->
+                <div id="txMatchTabBody">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                        <div>
+                            <h3 style="margin:0; font-size:1.05rem; color:#0f172a;">Possible Matches</h3>
+                            <div style="font-size:0.75rem; color:#64748b;">Matching invoices & customer payments</div>
+                        </div>
+                        <button type="button" onclick="selectAllMatches()" style="background:none; border:none; color:var(--zoho-blue); font-size:0.78rem; font-weight:700; cursor:pointer;">SELECT ALL</button>
+                    </div>
+                    <div id="txMatchesList">
+                        <div style="text-align:center; padding:2rem; color:#64748b;">Loading possible matches...</div>
+                    </div>
+                </div>
+
+                <!-- Categorize Manually Tab -->
+                <div id="txCategorizeTabBody" style="display:none;">
+                    <div style="margin-bottom:1rem; position:relative;" id="catCategoryPicker">
+                        <label style="font-size:0.82rem; font-weight:600; color:#e5484d; display:block; margin-bottom:0.35rem;">Category*</label>
+                        <input type="hidden" id="catTxType" value="customer_payment">
+                        <div onclick="toggleCatDropdown()" id="catTrigger" style="display:flex; align-items:center; justify-content:space-between; padding:0.5rem 0.75rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.85rem; cursor:pointer;">
+                            <span id="catSelectedLabel">Customer Payment</span>
+                            <i class="fa-solid fa-chevron-down" style="font-size:0.75rem; color:#64748b;"></i>
+                        </div>
+                        <div id="catDropdown" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.12); z-index:3000; margin-top:4px; overflow:hidden;">
+                            <div style="padding:0.5rem; border-bottom:1px solid #e2e8f0; position:relative;">
+                                <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:1.1rem; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:0.78rem;"></i>
+                                <input type="text" id="catSearchInput" placeholder="Search" oninput="filterCatOptions(this.value)" style="width:100%; padding:0.4rem 0.6rem 0.4rem 1.85rem; border:1px solid var(--zoho-blue); border-radius:6px; font-size:0.82rem; outline:none;">
+                            </div>
+                            <div id="catOptionsList" style="max-height:220px; overflow-y:auto; padding:0.35rem;"></div>
+                        </div>
+                    </div>
+
+                    <div id="catDynamicFields">
+                        <div style="margin-bottom:0.9rem;">
+                            <label style="font-size:0.82rem; font-weight:600; color:#334155;">Amount (INR)</label>
+                            <input type="number" step="0.01" id="catAmount" class="tx-input" readonly>
+                        </div>
+                        <div style="margin-bottom:0.9rem;">
+                            <label style="font-size:0.82rem; font-weight:600; color:#334155;">Reference #</label>
+                            <input type="text" id="catReference" class="tx-input" placeholder="UTR / Reference #">
+                        </div>
+                        <div style="margin-bottom:0.9rem;">
+                            <label style="font-size:0.82rem; font-weight:600; color:#334155;">Description</label>
+                            <textarea id="catDescription" class="tx-input" rows="3"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tx-drawer-footer">
+                <button type="button" id="btnTxPrimaryAction" class="btn-billing primary" onclick="submitTxDrawerAction()">Match</button>
+                <button type="button" class="btn-billing" onclick="closeTxSidePanel()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../../js/config.js"></script>
+    <script src="../../js/components.js"></script>
+    <script src="js/bank-statements.js"></script>
+</body>
+
+</html>

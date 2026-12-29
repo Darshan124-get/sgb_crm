@@ -234,6 +234,24 @@ class WhatsAppService {
   }
 
   static Future<List<WhatsAppQuickReply>> getQuickReplies() async {
+    try {
+      final response = await ApiClient.get('/whatsapp/quick-replies');
+      if (response.isSuccess && response.data != null) {
+        final raw = response.data is List
+            ? response.data as List
+            : (response.data is Map && response.data['quickReplies'] is List
+                ? response.data['quickReplies'] as List
+                : (response.data is Map && response.data['data'] is List
+                    ? response.data['data'] as List
+                    : <dynamic>[]));
+        final list = raw
+            .whereType<Map>()
+            .map((item) => WhatsAppQuickReply.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+        await QuickRepliesStorageService.saveQuickReplies(list);
+        return list;
+      }
+    } catch (_) {}
     return await QuickRepliesStorageService.getQuickReplies();
   }
 

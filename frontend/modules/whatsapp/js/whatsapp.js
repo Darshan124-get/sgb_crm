@@ -2664,15 +2664,34 @@ async function sendSingleMediaFile(file, phone, caption, idx = 0) {
 
 // Note: beforeunload prompt removed so completed/background uploads don't block navigation or reloads.
 
+const _markingProofIds = new Set();
+
 async function markAsPaymentProof(chatId) {
+    if (_markingProofIds.has(chatId)) return;
+    _markingProofIds.add(chatId);
+
+    const el = document.getElementById(`msg-${chatId}`);
+    let loadingBadge = null;
+    if (el) {
+        el.style.opacity = '0.75';
+        el.style.transition = 'all 0.2s ease';
+        loadingBadge = document.createElement('div');
+        loadingBadge.className = 'payment-proof-loading-badge';
+        loadingBadge.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#FFF7ED;color:#EA580C;border:1px solid #FDBA74;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;margin-top:6px;';
+        loadingBadge.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying OCR &amp; UTR...';
+        el.appendChild(loadingBadge);
+    }
+
     try {
         const res = await fetch(`${API_BASE}/messages/${chatId}/payment-proof`, {
             method: 'POST',
             headers: { ...getAuthHeader(), 'Content-Type': 'application/json' }
         });
         const data = await res.json();
+        if (loadingBadge) loadingBadge.remove();
+        if (el) el.style.opacity = '1';
+
         if (res.ok && data.success) {
-            const el = document.getElementById(`msg-${chatId}`);
             if (el) {
                 el.dataset.paymentProof = '1';
                 el.style.border = '2.5px solid #f97316';
@@ -2685,12 +2704,28 @@ async function markAsPaymentProof(chatId) {
                     el.appendChild(badge);
                 }
             }
-            alert(`Payment Proof saved!\nUTR: ${data.utr_number || 'Not detected'}\nAmount: ₹${data.amount || 0}`);
+            if (typeof showToast === 'function') {
+                showToast(`Payment Proof saved! UTR: ${data.utr_number || 'N/A'} • ₹${data.amount || 0}`, 'success');
+            } else {
+                alert(`Payment Proof saved!\nUTR: ${data.utr_number || 'Not detected'}\nAmount: ₹${data.amount || 0}`);
+            }
         } else {
-            alert(data.message || 'Failed to mark as payment proof');
+            if (typeof showToast === 'function') {
+                showToast(data.message || 'Failed to mark as payment proof', 'error');
+            } else {
+                alert(data.message || 'Failed to mark as payment proof');
+            }
         }
     } catch (e) {
-        alert('Error marking payment proof: ' + e.message);
+        if (loadingBadge) loadingBadge.remove();
+        if (el) el.style.opacity = '1';
+        if (typeof showToast === 'function') {
+            showToast('Error marking payment proof: ' + e.message, 'error');
+        } else {
+            alert('Error marking payment proof: ' + e.message);
+        }
+    } finally {
+        _markingProofIds.delete(chatId);
     }
 }
 
@@ -3629,32 +3664,15 @@ function updatePinnedPaymentProofBar(history) {
     `;
     bar.style.display = 'flex';
     bar.onclick = () => {
-        const rawMedia = pinnedProof.media_url || pinnedProof.payment_screenshot_url || '';
-        const imgUrl = typeof window.resolveMediaUrl === 'function' ? window.resolveMediaUrl(rawMedia) : rawMedia;
-        if (imgUrl) {
-            let modal = document.getElementById('pinned-proof-preview-modal');
-            if (!modal) {
-                modal = document.createElement('div');
-                modal.id = 'pinned-proof-preview-modal';
-                modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;';
-                modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
-                document.body.appendChild(modal);
-            }
-            modal.innerHTML = `
-                <div style="background:#fff;border-radius:14px;max-width:480px;width:100%;overflow:hidden;box-shadow:0 25px 50px rgba(0,0,0,0.4);">
-                    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#101B30;color:#fff;">
-                        <span style="font-weight:700;font-size:14px;">📌 Verified Payment Proof (${amt}${utr})</span>
-                        <button onclick="document.getElementById('pinned-proof-preview-modal').style.display='none'" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button>
-                    </div>
-                    <div style="padding:12px;background:#f8fafc;text-align:center;">
-                        <img src="${imgUrl}" alt="Payment Proof" style="max-height:72vh;max-width:100%;border-radius:8px;object-fit:contain;margin:0 auto;">
-                    </div>
-                </div>
-            `;
-            modal.style.display = 'flex';
+        let target = document.getElementById(`msg-${pinnedProof.chat_id}`) ||
+                     messageContainerEl.querySelector(`[data-chat-id="${pinnedProof.chat_id}"]`) ||
+                     Array.from(messageContainerEl.querySelectorAll('.payment-proof-verified, [data-payment-proof="true"]')).pop();
+        if (!target && Array.isArray(history) && history.length > displayedHistoryLimit) {
+            displayedHistoryLimit = history.length;
+            renderMessages(history, false, false);
+            target = document.getElementById(`msg-${pinnedProof.chat_id}`) ||
+                     Array.from(messageContainerEl.querySelectorAll('.payment-proof-verified, [data-payment-proof="true"]')).pop();
         }
-        const target = messageContainerEl.querySelector(`[data-chat-id="${pinnedProof.chat_id}"]`) ||
-                       Array.from(messageContainerEl.querySelectorAll('.payment-proof-verified, [data-payment-proof="true"]')).pop();
         if (target) {
             target.scrollIntoView({ behavior: 'smooth', block: 'center' });
             target.style.transition = 'box-shadow 0.3s ease';

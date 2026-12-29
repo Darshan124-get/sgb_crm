@@ -171,6 +171,11 @@ const createConversionOrder = async (req, res) => {
         }
 
         await conn.query(
+            `UPDATE lead_advances SET used_in_order_id = ? WHERE lead_id = ? AND used_in_order_id IS NULL AND status != 'rejected'`,
+            [orderId, id]
+        );
+
+        await conn.query(
             `UPDATE leads SET status = 'converted', customer_name = COALESCE(NULLIF(?, ''), customer_name),
              interested_product = COALESCE(NULLIF(?, ''), interested_product),
              requirement_details = COALESCE(NULLIF(?, ''), requirement_details),
@@ -195,6 +200,27 @@ const createConversionOrder = async (req, res) => {
 const getConversionPayment = async (req, res) => {
     try {
         const { id } = req.params;
+        // 0. Check lead_advances for unused, non-rejected payment proofs
+        const [advRows] = await pool.query(
+            `SELECT advance_id, amount, utr_number, screenshot_url, created_at, status
+             FROM lead_advances
+             WHERE lead_id = ? AND used_in_order_id IS NULL AND status != 'rejected'
+             ORDER BY advance_id DESC LIMIT 1`,
+            [id]
+        ).catch(() => [[]]);
+
+        if (advRows && advRows.length > 0) {
+            const a = advRows[0];
+            return res.json({
+                success: true,
+                verified: true,
+                amount: parseFloat(a.amount || 0),
+                utr: a.utr_number || 'Pending',
+                date: a.created_at,
+                screenshot_url: a.screenshot_url || ''
+            });
+        }
+
         // 1. Check payments table (via orders or lead_id) for real UTR & Amount
         const [payRows] = await pool.query(
             `SELECT p.amount, p.transaction_id, p.proof_url, p.created_at, p.payment_status

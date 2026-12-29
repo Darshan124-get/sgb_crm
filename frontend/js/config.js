@@ -380,3 +380,31 @@ window.togglePasswordVisibility = function (inputId, button) {
         icon.classList.add('fa-eye');
     }
 };
+
+/**
+ * Centralized API fetch helper with 401 session handling and JSON error parsing
+ */
+window.apiFetch = async function (url, options = {}) {
+    const token = localStorage.getItem('token');
+    const headers = { ...(options.headers || {}) };
+    if (token && !headers['Authorization']) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+    if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401) {
+        localStorage.removeItem('token');
+        window.location.href = '/index.html';
+        throw new Error('Session expired. Please log in again.');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        const err = new Error(data.message || `Request failed (${res.status})`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+    }
+    return data;
+};

@@ -1245,6 +1245,7 @@ async function qcSendAddressWhatsApp() {
         const data = await res.json();
         if (!data.success) throw new Error(data.message);
         if (statusEl) { statusEl.innerText = '✓ Address form sent on WhatsApp!'; statusEl.style.color = '#16a34a'; }
+        if (typeof qcShowSuccessToast === 'function') qcShowSuccessToast('WhatsApp Address Form Sent Successfully!');
     } catch (e) {
         if (statusEl) { statusEl.innerText = 'Failed: ' + e.message; statusEl.style.color = '#dc2626'; }
     }
@@ -1316,7 +1317,9 @@ function qcEditOrderFromReview() {
     document.getElementById('qc-block-products')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+let _qcSubmittingOrder = false;
 async function qcFinalSubmitOrder() {
+    if (_qcSubmittingOrder) return;
     const leadId = window.currentLeadData?.lead_id || window.currentLeadId;
     const items = Object.entries(qcLineItems).map(([pid, item]) => ({
         product_id: pid,
@@ -1325,6 +1328,14 @@ async function qcFinalSubmitOrder() {
         discount: item.discount
     }));
     if (items.length === 0) return alert('Please select at least one product.');
+    _qcSubmittingOrder = true;
+    const submitBtn = document.querySelector('#qc-review-block button[onclick*="qcFinalSubmitOrder"]');
+    const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating Order...';
+    }
+    try {
 
     let subtotal = 0, totalDiscount = 0;
     items.forEach(i => { subtotal += i.qty * i.price; totalDiscount += i.discount; });
@@ -1365,6 +1376,13 @@ async function qcFinalSubmitOrder() {
         if (typeof loadLeads === 'function') loadLeads();
     } catch (e) {
         alert('Error creating order: ' + e.message);
+    }
+    } finally {
+        _qcSubmittingOrder = false;
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origBtnHtml;
+        }
     }
 }
 
@@ -1416,14 +1434,46 @@ const QC_LOCATION_DATA = {
 };
 
 function qcInitLocationStates() {
-    const stateSel = document.getElementById('qc-addr-state');
-    if (stateSel && window.LocationService) {
+    const stateList = document.getElementById('qc-state-list');
+    const stateInp = document.getElementById('qc-addr-state');
+    if (stateList && window.LocationService) {
         const states = window.LocationService.getStates();
         if (states && states.length > 0) {
-            stateSel.innerHTML = states.map(s => `<option value="${s}" ${s === 'Karnataka' ? 'selected' : ''}>${s}</option>`).join('');
+            stateList.innerHTML = states.map(s => `<option value="${s}">`).join('');
         }
     }
-    qcOnStateChange(stateSel?.value || 'Karnataka');
+    qcOnStateChange(stateInp?.value || 'Karnataka');
+}
+
+async function qcCopyLastAddress() {
+    const phone = document.getElementById('qc-addr-mobile')?.value || document.getElementById('de-phone')?.value || '';
+    if (!phone) return alert('Customer phone number is missing.');
+    try {
+        const res = await fetch(`${API_URL}/orders?search=${encodeURIComponent(phone)}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        const data = await res.json();
+        const orders = Array.isArray(data) ? data : (data.orders || []);
+        if (orders.length === 0) {
+            return alert('No previous order address found for this customer.');
+        }
+        const o = orders[0];
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+        setVal('qc-addr-name', o.customer_name);
+        setVal('qc-addr-mobile', o.phone);
+        setVal('qc-addr-street', o.street || o.address);
+        setVal('qc-addr-area', o.area);
+        setVal('qc-addr-landmark', o.landmark);
+        setVal('qc-addr-state', o.state || 'Karnataka');
+        qcOnStateChange(o.state || 'Karnataka');
+        setVal('qc-addr-district', o.district);
+        qcOnDistrictChange(o.district || '');
+        setVal('qc-addr-taluk', o.taluk);
+        setVal('qc-addr-pincode', o.pincode);
+        if (typeof qcShowSuccessToast === 'function') qcShowSuccessToast('Copied address from last order!');
+    } catch (e) {
+        alert('Could not fetch last order address.');
+    }
 }
 
 function qcOnStateChange(stateVal) {
@@ -1453,6 +1503,47 @@ function qcOnDistrictChange(distVal) {
     talukList.innerHTML = taluks.map(t => `<option value="${t}">`).join('');
 }
 
+async function qcOnPincodeInput(pin) {
+    const clean = String(pin || '').replace(/\D/g, '');
+    if (clean.length !== 6) return;
+    try {
+        const res = await fetch(`https://api.postalpincode.in/pincode/${clean}`);
+        const data = await res.json();
+        const po = data?.[0]?.PostOffice?.[0];
+        if (po) {
+            const stEl = document.getElementById('qc-addr-state');
+            const distEl = document.getElementById('qc-addr-district');
+            if (stEl && po.State) {
+                stEl.value = po.State;
+                qcOnStateChange(po.State);
+            }
+            if (distEl && po.District) {
+                distEl.value = po.District;
+                qcOnDistrictChange(po.District);
+            }
+        }
+    } catch (e) { /* silent */ }
+}
+
+if (typeof window !== 'undefined' && window.socket && typeof window.socket.on === 'function') {
+    window.socket.on('lead_address_updated', (payload) => {
+        const curId = window.currentLeadData?.lead_id || window.currentLeadId;
+        if (!payload || String(payload.lead_id) !== String(curId) || !payload.address) return;
+        const a = payload.address;
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+        setVal('qc-addr-name', a.name);
+        setVal('qc-addr-mobile', a.mobile_number);
+        setVal('qc-addr-street', a.street);
+        setVal('qc-addr-area', a.area);
+        setVal('qc-addr-landmark', a.landmark);
+        setVal('qc-addr-state', a.state);
+        setVal('qc-addr-district', a.district);
+        setVal('qc-addr-taluk', a.taluk);
+        setVal('qc-addr-pincode', a.pincode);
+        if (typeof qcShowSuccessToast === 'function') qcShowSuccessToast('Customer submitted address on WhatsApp!');
+    });
+}
+
 function qcShowSuccessToast(message) {
     const existing = document.getElementById('qc-success-toast');
     if (existing) existing.remove();
@@ -1470,6 +1561,13 @@ function qcShowSuccessToast(message) {
 
 window.closeDecisionEngine = function () {
     sessionStorage.removeItem('qc_open_lead_id');
+    try {
+        const u = new URL(window.location.href);
+        if (u.searchParams.has('modal')) {
+            u.searchParams.delete('modal');
+            window.history.replaceState({}, '', u.toString());
+        }
+    } catch (_) {}
     const modal = document.getElementById('decisionEngineModal');
     if (modal) {
         modal.style.display = 'none';
@@ -1591,6 +1689,11 @@ window.handleLeadConversionModal = function () {
     modal.classList.add('open');
     const lid = window.currentLeadData?.lead_id || window.currentLeadId;
     if (lid) sessionStorage.setItem('qc_open_lead_id', String(lid));
+    try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('modal', 'quick-order');
+        window.history.replaceState({}, '', u.toString());
+    } catch (_) {}
 
     // Fetch verified WhatsApp OCR payment proof immediately
     if (typeof qcFetchVerifiedPayment === 'function') qcFetchVerifiedPayment();
@@ -2625,3 +2728,30 @@ async function submitManualLeadWizard() {
         submitBtn.disabled = false;
     }
 }
+
+// Auto-restore Quick Order Conversion modal after page refresh if it was left open
+(function restoreOpenQuickOrderModal() {
+    const savedLeadId = sessionStorage.getItem('qc_open_lead_id');
+    if (!savedLeadId) return;
+
+    let triggeredLeadLoad = false;
+    let attempts = 0;
+    const maxAttempts = 50; // ~7.5 seconds
+    const timer = setInterval(() => {
+        attempts++;
+        const currentId = window.currentLeadData?.lead_id || window.currentLeadData?.id;
+        if (!currentId && !triggeredLeadLoad && typeof window.viewLeadDetails === 'function') {
+            triggeredLeadLoad = true;
+            window.viewLeadDetails(savedLeadId);
+        }
+        const modal = document.getElementById('decisionEngineModal');
+        if (modal && currentId && String(currentId) === String(savedLeadId)) {
+            clearInterval(timer);
+            if (typeof window.handleLeadConversionModal === 'function') {
+                window.handleLeadConversionModal();
+            }
+        } else if (attempts >= maxAttempts) {
+            clearInterval(timer);
+        }
+    }, 150);
+})();

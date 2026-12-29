@@ -158,6 +158,8 @@ const receiveMessage = async (req, res) => {
                              decision_engine_state = ? WHERE lead_id = ?`,
                             [name, addr, parsedFlowData.state || '', parsedFlowData.district || '', parsedFlowData.taluk || '', pin, JSON.stringify(st), leadRow.lead_id]
                         );
+                        const io = req.app?.get('io') || global.io;
+                        if (io) io.emit('lead_address_updated', { lead_id: leadRow.lead_id, address: st.address });
                     }).catch(err => logger.error('Failed to save Flow address to lead:', err.message));
                 }
               } catch (e) {
@@ -1190,11 +1192,33 @@ const markMessageAsPaymentProof = async (req, res) => {
     }
 
     await pool.query('ALTER TABLE lead_advances ADD COLUMN IF NOT EXISTS utr_number VARCHAR(100) NULL').catch(() => {});
+    await pool.query('ALTER TABLE lead_advances ADD COLUMN IF NOT EXISTS used_in_order_id INT NULL').catch(() => {});
+
+    if (utrNumber) {
+      const cleanUtr = String(utrNumber).trim();
+      if (!/^[A-Za-z0-9]{8,22}$/.test(cleanUtr)) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid UTR format "${cleanUtr}". UTR must be 8-22 alphanumeric characters.`
+        });
+      }
+      const [existingUtr] = await pool.query(
+        'SELECT advance_id, lead_id FROM lead_advances WHERE utr_number = ? LIMIT 1',
+        [cleanUtr]
+      );
+      if (existingUtr.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: `Duplicate UTR #${cleanUtr} already exists (Lead #${existingUtr[0].lead_id}).`
+        });
+      }
+    }
+
     if (leadId) {
       await pool.query(
         `INSERT INTO lead_advances (lead_id, amount, payment_mode, utr_number, screenshot_url, status, created_at)
          VALUES (?, ?, 'UPI', ?, ?, 'pending', NOW())`,
-        [leadId, extractedAmount, utrNumber, proofKey]
+        [leadId, extractedAmount, utrNumber ? String(utrNumber).trim() : null, proofKey]
       );
     }
 

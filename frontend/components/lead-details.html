@@ -531,29 +531,13 @@
             <div id="qc-block-address" style="display:none; background:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #6366f1; border-radius:10px; padding:1rem 1.25rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
                     <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:#64748b;">7. Billing &amp; Delivery Address</div>
-                    <div style="display:flex; gap:0.4rem;">
+                    <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                        <button type="button" id="qc-addr-copy-last" class="status-pill" onclick="qcCopyLastAddress()" style="font-size:0.75rem; padding:0.3rem 0.7rem; background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe;" title="Fill address from customer's last order">📋 Copy Last Address</button>
                         <button type="button" id="qc-addr-tab-manual" class="status-pill active" onclick="qcSwitchAddressMode('manual')" style="font-size:0.75rem; padding:0.3rem 0.7rem;">✏️ Enter Manually</button>
-                        <button type="button" id="qc-addr-tab-wa" class="status-pill" onclick="qcSwitchAddressMode('whatsapp')" style="font-size:0.75rem; padding:0.3rem 0.7rem;">💬 Send WhatsApp Form</button>
+                        <button type="button" id="qc-addr-tab-wa" class="status-pill" onclick="qcSendAddressWhatsApp()" style="font-size:0.75rem; padding:0.3rem 0.7rem; background:#dcfce7; color:#166534; border-color:#86efac;">💬 Send WhatsApp Form</button>
                     </div>
                 </div>
-
-                <!-- 1-Click WhatsApp Address Form -->
-                <div id="qc-addr-wa-box" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:0.85rem 1rem; margin-bottom:0.75rem;">
-                    <div style="font-size:0.8rem; color:#166534; font-weight:600; margin-bottom:0.4rem;">Send Address Format to Customer on WhatsApp</div>
-                    <pre style="font-size:0.74rem; color:#334155; background:#fff; padding:0.6rem; border-radius:6px; border:1px solid #e2e8f0; margin:0 0 0.65rem 0; white-space:pre-wrap;">Name - 
-Street - 
-Area - 
-Nearest Landmark - 
-Taluk - 
-District - 
-State - 
-Pincode - 
-Mobile Number - </pre>
-                    <button type="button" onclick="qcSendAddressWhatsApp()" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:0.5rem 1rem; font-size:0.82rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:0.45rem;">
-                        <i class="fa-brands fa-whatsapp"></i> 1-Click Send Address Form
-                    </button>
-                    <span id="qc-addr-wa-status" style="font-size:0.76rem; color:#166534; margin-left:0.6rem; font-weight:600;"></span>
-                </div>
+                <div id="qc-addr-wa-status" style="font-size:0.76rem; font-weight:600; margin-bottom:0.5rem;"></div>
 
                 <!-- Manual Address Fields -->
                 <div id="qc-addr-manual-box" style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
@@ -562,10 +546,10 @@ Mobile Number - </pre>
                     <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Street *</label><input type="text" id="qc-addr-street" class="form-control-premium" placeholder="House / Street" style="color:#000; margin-top:0.2rem;"></div>
                     <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Area</label><input type="text" id="qc-addr-area" class="form-control-premium" placeholder="Area / Locality" style="color:#000; margin-top:0.2rem;"></div>
                     <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Nearest Landmark</label><input type="text" id="qc-addr-landmark" class="form-control-premium" placeholder="Landmark" style="color:#000; margin-top:0.2rem;"></div>
-                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">State</label><select id="qc-addr-state" onchange="qcOnStateChange(this.value)" class="form-control-premium" style="color:#000; margin-top:0.2rem;"><option value="Karnataka">Karnataka</option><option value="Telangana">Telangana</option><option value="Andhra Pradesh">Andhra Pradesh</option><option value="Tamil Nadu">Tamil Nadu</option><option value="Maharashtra">Maharashtra</option><option value="Kerala">Kerala</option></select></div>
+                    <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">State</label><input type="text" id="qc-addr-state" list="qc-state-list" oninput="qcOnStateChange(this.value)" class="form-control-premium" placeholder="Type State (e.g. ka)..." value="Karnataka" style="color:#000; margin-top:0.2rem;"><datalist id="qc-state-list"></datalist></div>
                     <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">District</label><input type="text" id="qc-addr-district" list="qc-district-list" oninput="qcOnDistrictChange(this.value)" class="form-control-premium" placeholder="Search or select District" style="color:#000; margin-top:0.2rem;"><datalist id="qc-district-list"></datalist></div>
                     <div><label style="font-size:0.78rem; font-weight:600; color:#334155;">Taluk</label><input type="text" id="qc-addr-taluk" list="qc-taluk-list" class="form-control-premium" placeholder="Search or select Taluk" style="color:#000; margin-top:0.2rem;"><datalist id="qc-taluk-list"></datalist></div>
-                    <div style="grid-column:span 2;"><label style="font-size:0.78rem; font-weight:600; color:#334155;">Pincode *</label><input type="text" id="qc-addr-pincode" class="form-control-premium" placeholder="6-digit Pincode" style="color:#000; margin-top:0.2rem;"></div>
+                    <div style="grid-column:span 2;"><label style="font-size:0.78rem; font-weight:600; color:#334155;">Pincode *</label><input type="text" id="qc-addr-pincode" oninput="qcOnPincodeInput(this.value)" maxlength="6" class="form-control-premium" placeholder="6-digit Pincode" style="color:#000; margin-top:0.2rem;"></div>
                 </div>
             </div>
 

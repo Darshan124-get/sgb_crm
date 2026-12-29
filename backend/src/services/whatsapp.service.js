@@ -468,7 +468,7 @@ const sendFlow = async (to, headerText, bodyText, buttonText, flowId, screenId =
               ? {
                   screen: screenId,
                   data: {
-                    states: ['Karnataka', 'Telangana', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Kerala'].map(s => ({ id: s, title: s })),
+                    states: ['Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'].map(s => ({ id: s, title: s })),
                     districts: ['Bengaluru Urban', 'Bengaluru Rural', 'Mysuru', 'Belagavi', 'Chikkamagaluru', 'Shivamogga', 'Tumakuru', 'Mandya', 'Hassan', 'Dakshina Kannada', 'Udupi', 'Ballari', 'Kalaburagi', 'Vijayapura'].map(d => ({ id: d, title: d })),
                     taluks: []
                   }

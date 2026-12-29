@@ -33,4 +33,7 @@ router.delete('/quick-replies/:id', authenticateToken, whatsappController.delete
 router.get('/favorites', authenticateToken, whatsappController.getFavorites);
 router.post('/favorites/toggle', authenticateToken, whatsappController.toggleFavorite);
 
+const whatsappFlowController = require('../controllers/whatsappFlow.controller');
+router.post('/flow-endpoint', whatsappFlowController.handleFlowDataExchange);
+
 module.exports = router;

@@ -62,7 +62,7 @@ pool.on('connection', (connection) => {
 });
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const MAX_RETRIES = 5;
+const MAX_RETRIES = 2;
 
 // Save original references
 const originalGetConnection = pool.getConnection.bind(pool);
@@ -73,19 +73,7 @@ pool.query = async function (...args) {
         let conn;
         try {
             conn = await originalGetConnection();
-            // Validate connection if it has been idle for more than 5s
-            const now = Date.now();
-            if (conn._lastUsed && (now - conn._lastUsed > 5000)) {
-                try {
-                    await conn.ping();
-                } catch (pingErr) {
-                    try { conn.destroy(); } catch (e) {}
-                    conn = null;
-                    throw pingErr;
-                }
-            }
             const result = await conn.query(...args);
-            conn._lastUsed = Date.now();
             return result;
         } catch (err) {
             lastErr = err;
@@ -93,9 +81,9 @@ pool.query = async function (...args) {
                 try { conn.destroy(); } catch (e) {}
                 conn = null;
             }
-            if (isRetryableDbError(err) && attempt < MAX_RETRIES) {
-                console.warn(`[DB] Query failed (attempt ${attempt}/${MAX_RETRIES}) due to connection error (${err.code || err.message}). Retrying in ${100 * attempt}ms...`);
-                await delay(100 * attempt);
+            const isTransient = err.code === 'PROTOCOL_CONNECTION_LOST' || err.code === 'ECONNRESET';
+            if (isTransient && attempt < MAX_RETRIES) {
+                await delay(50);
             } else {
                 throw err;
             }

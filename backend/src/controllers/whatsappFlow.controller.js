@@ -1,53 +1,30 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
 
-const FLOW_LOCATIONS = {
-    'Karnataka': {
-        'Bengaluru Urban': ['Bengaluru North', 'Bengaluru South', 'Bengaluru East', 'Yelahanka', 'Anekal'],
-        'Bengaluru Rural': ['Devanahalli', 'Doddaballapura', 'Hosakote', 'Nelamangala'],
-        'Mysuru': ['Mysuru', 'Nanjangud', 'T. Narasipura', 'Hunsur', 'Periyapatna', 'K.R. Nagar', 'H.D. Kote'],
-        'Belagavi': ['Belagavi', 'Gokak', 'Athani', 'Chikkodi', 'Bailhongal', 'Saundatti', 'Ramdurg'],
-        'Chikkamagaluru': ['Chikkamagaluru', 'Kadur', 'Koppa', 'Mudigere', 'Narasimharajapura', 'Sringeri', 'Tarikere', 'Kalasa'],
-        'Shivamogga': ['Shivamogga', 'Bhadravati', 'Sagar', 'Shikaripura', 'Sorab', 'Thirthahalli', 'Hosanagara'],
-        'Tumakuru': ['Tumakuru', 'Tiptur', 'Sira', 'Madhugiri', 'Gubbi', 'Kunigal', 'Pavagada'],
-        'Mandya': ['Mandya', 'Maddur', 'Malavalli', 'Pandavapura', 'Srirangapatna', 'Nagamangala', 'K.R. Pet'],
-        'Hassan': ['Hassan', 'Arsikere', 'Channarayapatna', 'Holenarasipura', 'Belur', 'Sakleshpur', 'Alur'],
-        'Dakshina Kannada': ['Mangaluru', 'Bantwal', 'Belthangady', 'Puttur', 'Sullia'],
-        'Udupi': ['Udupi', 'Kundapura', 'Karkala', 'Brahmavar', 'Byndoor'],
-        'Ballari': ['Ballari', 'Sandur', 'Siruguppa', 'Kampli', 'Kurugodu'],
-        'Kalaburagi': ['Kalaburagi', 'Aland', 'Afzalpur', 'Chincholi', 'Chittapur', 'Jevargi', 'Sedam'],
-        'Vijayapura': ['Vijayapura', 'Indi', 'Sindagi', 'Basavana Bagewadi', 'Muddebihal']
-    },
-    'Telangana': {
-        'Hyderabad': ['Amberpet', 'Ameerpet', 'Charminar', 'Khairatabad', 'Secunderabad'],
-        'Rangareddy': ['Chevella', 'Ibrahimpatnam', 'Maheshwaram', 'Rajendranagar', 'Shamshabad'],
-        'Warangal': ['Warangal', 'Hanamkonda', 'Narsampet', 'Wardhannapet'],
-        'Nizamabad': ['Nizamabad', 'Armoor', 'Bodhan', 'Balkonda'],
-        'Karimnagar': ['Karimnagar', 'Huzurabad', 'Manakondur']
-    },
-    'Andhra Pradesh': {
-        'Guntur': ['Guntur', 'Tenali', 'Mangalagiri', 'Ponnur'],
-        'Krishna': ['Vijayawada', 'Machilipatnam', 'Gudivada', 'Nuzvid'],
-        'Chittoor': ['Chittoor', 'Tirupati', 'Madanapalle', 'Srikalahasti'],
-        'Anantapur': ['Anantapur', 'Dharmavaram', 'Hindupur', 'Kadiri', 'Tadipatri']
-    },
-    'Tamil Nadu': {
-        'Chennai': ['Egmore', 'Mylapore', 'Guindy', 'Velachery'],
-        'Coimbatore': ['Coimbatore North', 'Coimbatore South', 'Pollachi', 'Mettupalayam'],
-        'Salem': ['Salem', 'Attur', 'Mettur', 'Omalur']
-    },
-    'Maharashtra': {
-        'Pune': ['Pune City', 'Haveli', 'Baramati', 'Maval', 'Shirur'],
-        'Kolhapur': ['Karvir', 'Hatkanangale', 'Shirol', 'Kagal'],
-        'Solapur': ['Solapur North', 'Barshi', 'Pandharpur', 'Sangola']
-    },
-    'Kerala': {
-        'Ernakulam': ['Kanayannur', 'Kochi', 'Aluva', 'Muvattupuzha'],
-        'Thrissur': ['Thrissur', 'Chalakudy', 'Chavakkad', 'Kodungallur'],
-        'Palakkad': ['Palakkad', 'Alathur', 'Chittur', 'Ottapalam']
+let FLOW_LOCATIONS = {};
+try {
+    const locPath = path.resolve(__dirname, '../../../frontend/js/location-data.js');
+    const code = fs.readFileSync(locPath, 'utf8');
+    const sandbox = { window: {} };
+    vm.runInNewContext(code, sandbox);
+    if (sandbox.window.LocationService && typeof sandbox.window.LocationService.getStates === 'function') {
+        const ls = sandbox.window.LocationService;
+        ls.getStates().forEach(st => {
+            FLOW_LOCATIONS[st] = {};
+            (ls.getDistricts(st) || []).forEach(dist => {
+                FLOW_LOCATIONS[st][dist] = ls.getTaluks(st, dist) || [];
+            });
+        });
     }
-};
+} catch (e) {
+    console.warn('[WHATSAPP FLOW] Could not load location-data.js:', e.message);
+}
 
-const ALL_INDIA_STATES = ['Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
+const ALL_INDIA_STATES = Object.keys(FLOW_LOCATIONS).length > 0
+    ? Object.keys(FLOW_LOCATIONS)
+    : ['Karnataka', 'Telangana', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Kerala'];
 
 function toOptions(arr) {
     return (arr || []).map(v => ({ id: v, title: v }));

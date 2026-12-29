@@ -80,8 +80,10 @@ const handleFlowDataExchange = async (req, res) => {
         } else if (action === 'data_exchange') {
             const state = data?.state || 'Karnataka';
             const district = data?.district || '';
-            const districts = Object.keys(FLOW_LOCATIONS[state] || {});
-            const taluks = (FLOW_LOCATIONS[state] && FLOW_LOCATIONS[state][district]) || [];
+            let districts = Object.keys(FLOW_LOCATIONS[state] || {});
+            if (districts.length === 0) districts = [state, 'Other'];
+            let taluks = (FLOW_LOCATIONS[state] && FLOW_LOCATIONS[state][district]) || [];
+            if (taluks.length === 0) taluks = [district || state, 'Other'];
             responsePayload = {
                 screen: 'DELIVERY_DETAILS',
                 data: {

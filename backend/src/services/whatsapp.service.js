@@ -463,10 +463,8 @@ const sendFlow = async (to, headerText, bodyText, buttonText, flowId, screenId =
             flow_token: flowToken,
             flow_id: String(flowId),
             flow_cta: buttonText || 'Fill Delivery Details',
-            flow_action: 'navigate',
-            flow_action_payload: {
-              screen: screenId
-            }
+            flow_action: String(flowToken).startsWith('lead_') ? 'data_exchange' : 'navigate',
+            ...(String(flowToken).startsWith('lead_') ? {} : { flow_action_payload: { screen: screenId } })
           }
         }
       }

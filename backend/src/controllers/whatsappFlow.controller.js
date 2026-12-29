@@ -47,6 +47,8 @@ const FLOW_LOCATIONS = {
     }
 };
 
+const ALL_INDIA_STATES = ['Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
+
 function toOptions(arr) {
     return (arr || []).map(v => ({ id: v, title: v }));
 }
@@ -93,7 +95,7 @@ const handleFlowDataExchange = async (req, res) => {
             responsePayload = {
                 screen: 'DELIVERY_DETAILS',
                 data: {
-                    states: toOptions(Object.keys(FLOW_LOCATIONS)),
+                    states: toOptions(ALL_INDIA_STATES),
                     districts: toOptions(Object.keys(FLOW_LOCATIONS['Karnataka'])),
                     taluks: []
                 }
@@ -106,7 +108,7 @@ const handleFlowDataExchange = async (req, res) => {
             responsePayload = {
                 screen: 'DELIVERY_DETAILS',
                 data: {
-                    states: toOptions(Object.keys(FLOW_LOCATIONS)),
+                    states: toOptions(ALL_INDIA_STATES),
                     districts: toOptions(districts),
                     taluks: toOptions(taluks)
                 }

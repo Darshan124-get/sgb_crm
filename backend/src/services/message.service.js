@@ -1,6 +1,8 @@
+const axios = require('axios');
 const db = require('../config/db');
 const logger = require('../utils/whatsappLogger');
 const { normalizePhone } = require('../utils/phoneUtils');
+const { emitWhatsAppEvent } = require('./whatsappEvents');
 
 /**
  * Helper to ensure no parameters are 'undefined' (MySQL driver requirement)
@@ -1077,6 +1079,23 @@ const markMessagesAsRead = async (phoneInput) => {
     const leadIds = leads.map(l => l.lead_id);
     const placeholders = leadIds.map(() => '?').join(',');
 
+    // Find latest inbound Meta message_id to send read receipt back to customer
+    let lastInboundWamid = null;
+    try {
+      const [inbRows] = await db.execute(`
+        SELECT message_id FROM chat_messages
+        WHERE sender_type = 'user'
+          AND message_id IS NOT NULL
+          AND message_id != ''
+          AND session_id IN (SELECT session_id FROM chat_sessions WHERE lead_id IN (${placeholders}))
+        ORDER BY chat_id DESC
+        LIMIT 1
+      `, leadIds);
+      if (inbRows.length > 0) lastInboundWamid = inbRows[0].message_id;
+    } catch (lookupErr) {
+      logger.warn('Inbound wamid lookup warning:', lookupErr.message);
+    }
+
     await db.execute(`
       UPDATE chat_messages 
       SET status = 'read' 
@@ -1084,6 +1103,26 @@ const markMessagesAsRead = async (phoneInput) => {
         AND status = 'sent' 
         AND session_id IN (SELECT session_id FROM chat_sessions WHERE lead_id IN (${placeholders}))
     `, leadIds);
+
+    // Fire-and-forget Meta Cloud API read receipt so customer sees blue ticks
+    const waToken = process.env.WHATSAPP_TOKEN;
+    const phoneNumId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    if (lastInboundWamid && waToken && phoneNumId) {
+      axios.post(
+        `https://graph.facebook.com/v21.0/${phoneNumId}/messages`,
+        {
+          messaging_product: 'whatsapp',
+          status: 'read',
+          message_id: lastInboundWamid
+        },
+        {
+          headers: { Authorization: `Bearer ${waToken}`, 'Content-Type': 'application/json' },
+          timeout: 5000
+        }
+      ).catch(metaErr => {
+        logger.warn(`Meta read receipt warning (${lastInboundWamid}):`, metaErr.response?.data?.error?.message || metaErr.message);
+      });
+    }
   } catch (err) {
     logger.error('Error marking messages as read:', err.message);
   }
@@ -1169,13 +1208,33 @@ const markMessagesAsUnread = async (phoneInput) => {
 };
 
 /**
- * Updates the delivery/read status of an outgoing message
+ * Updates the delivery/read status of an outgoing message without allowing
+ * out-of-order downgrades (e.g. READ -> DELIVERED), and broadcasts via SSE.
  */
-const updateMessageStatus = async (messageId, status) => {
+const updateMessageStatus = async (messageId, status, errorReason = null) => {
   try {
-    // Only update if it's a valid progression (e.g. sent -> delivered -> read)
-    // Or just let WhatsApp's webhook order dictate it for simplicity.
-    await db.execute('UPDATE chat_messages SET status = ? WHERE message_id = ?', [status, messageId]);
+    const normStatus = String(status || '').toLowerCase();
+    if (!messageId || !normStatus) return;
+
+    await db.execute(
+      `UPDATE chat_messages
+       SET status = ?
+       WHERE message_id = ?
+         AND (
+           (? = 'read')
+           OR (? = 'delivered' AND COALESCE(status, '') != 'read')
+           OR (? = 'sent' AND COALESCE(status, '') NOT IN ('delivered', 'read'))
+           OR (? = 'failed')
+         )`,
+      [normStatus, messageId, normStatus, normStatus, normStatus, normStatus]
+    );
+
+    emitWhatsAppEvent({
+      type: 'status',
+      waMessageId: messageId,
+      status: normStatus,
+      errorReason: errorReason || null
+    });
   } catch (err) {
     logger.error('Message status update error:', err.message);
   }

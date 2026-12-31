@@ -1,7 +1,13 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const userController = require('../controllers/user.controller');
 const { authenticateToken, isAdmin, isManagerOrAdmin } = require('../middleware/auth.middleware');
+
+const avatarUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 }
+});
 
 // Public routes for authenticated staff
 router.get('/sales', authenticateToken, userController.getSalesTeam);
@@ -17,11 +23,13 @@ router.delete('/roles/:id', authenticateToken, isAdmin, userController.deleteRol
 router.post('/fcm-token', authenticateToken, userController.registerFcmToken);
 router.delete('/fcm-token', authenticateToken, userController.deleteFcmToken);
 
-// Allow any authenticated staff to view their own profile
+// Allow any authenticated staff to view/update their own profile & DP
 router.get('/profile/me', authenticateToken, (req, res, next) => {
     req.params.id = req.user.id || req.user.user_id;
     return userController.getUserById(req, res, next);
 });
+router.put('/profile/me', authenticateToken, userController.updateMyProfile);
+router.post('/profile/avatar', authenticateToken, avatarUpload.single('avatar'), userController.uploadMyAvatar);
 router.get('/me', authenticateToken, (req, res, next) => {
     req.params.id = req.user.id || req.user.user_id;
     return userController.getUserById(req, res, next);

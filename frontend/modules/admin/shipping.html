@@ -17,7 +17,7 @@
         }
 
         .dashboard-wrapper { display: flex; min-height: 100vh; background: var(--bg-body); }
-        .main-content { flex: 1; padding: 2.5rem; overflow-y: auto; }
+        .main-content { flex: 1; padding: 0; overflow-y: auto; }
 
         .page-header {
             display: flex;
@@ -239,7 +239,19 @@
         <div id="sidebar-container"></div>
         
         <main class="main-content">
-            <div class="page-header">
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="globalSearch" placeholder="Search...">
+            </div>
+            <div class="profile-section">
+                <span class="profile-name" id="profileName">Administrator</span>
+                <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            </div>
+        </header>
+            
+        <div class="content-body" style="padding:1.75rem 2rem;">
+<div class="page-header">
                 <div class="header-title">
                     <h1>Shipping Center</h1>
                     <p>Fulfill packed orders and manage logistics dispatches.</p>
@@ -294,7 +306,9 @@
                     <p>No orders are currently waiting for shipping.</p>
                 </div>
             </div>
-        </main>
+        
+        </div>
+    </main>
     </div>
 
     <!-- Details Modal -->

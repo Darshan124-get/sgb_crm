@@ -1470,3 +1470,76 @@ exports.deleteDealerReview = async (req, res) => {
     }
 };
 
+// GET /api/dealers/sales-order-records
+exports.getDealerSalesOrderRecords = async (req, res) => {
+    try {
+        const { date, month, year, dealer_id, salesperson, start_date, end_date } = req.query;
+        const conditions = ["(o.order_source = 'dealer' OR o.dealer_id IS NOT NULL)", "o.order_status NOT IN ('cancelled', 'draft')"];
+        const params = [];
+
+        if (date) {
+            conditions.push('DATE(o.created_at) = ?');
+            params.push(date);
+        } else if (start_date && end_date) {
+            conditions.push('DATE(o.created_at) BETWEEN ? AND ?');
+            params.push(start_date, end_date);
+        } else {
+            if (year) {
+                conditions.push('YEAR(o.created_at) = ?');
+                params.push(Number(year));
+            }
+            if (month) {
+                conditions.push('MONTH(o.created_at) = ?');
+                params.push(Number(month));
+            }
+        }
+
+        if (dealer_id) {
+            conditions.push('o.dealer_id = ?');
+            params.push(Number(dealer_id));
+        }
+
+        if (salesperson) {
+            conditions.push('(u.name = ? OR d.visited_by = ?)');
+            params.push(salesperson, salesperson);
+        }
+
+        const whereSql = conditions.join(' AND ');
+        const [rows] = await pool.query(`
+            SELECT
+                oi.order_item_id,
+                o.order_id,
+                DATE_FORMAT(o.created_at, '%Y-%m-%d') AS order_date,
+                o.created_at,
+                o.dealer_id,
+                COALESCE(d.dealer_name, o.customer_name, 'Dealer') AS dealer_name,
+                COALESCE(d.city, d.district, o.district, '') AS dealer_city,
+                COALESCE(d.phone, o.phone, '') AS dealer_phone,
+                COALESCE(u.name, d.visited_by, 'Admin') AS salesperson_name,
+                oi.product_id,
+                COALESCE(p.name, 'Agri Product') AS product_name,
+                COALESCE(p.category, '') AS product_category,
+                COALESCE(oi.price, 0) AS unit_price,
+                COALESCE(oi.quantity, 1) AS quantity,
+                COALESCE(oi.total_price, COALESCE(oi.price, 0) * COALESCE(oi.quantity, 1)) AS final_amount,
+                o.order_status,
+                o.total_amount AS order_total_amount,
+                o.advance_amount,
+                o.balance_amount,
+                o.delivery_type
+            FROM order_items oi
+            JOIN orders o ON oi.order_id = o.order_id
+            LEFT JOIN dealers d ON o.dealer_id = d.dealer_id
+            LEFT JOIN products p ON oi.product_id = p.product_id
+            LEFT JOIN users u ON o.created_by = u.user_id
+            WHERE ${whereSql}
+            ORDER BY o.created_at DESC, oi.order_item_id DESC
+        `, params);
+
+        res.json({ success: true, records: rows });
+    } catch (err) {
+        console.error('getDealerSalesOrderRecords Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch dealer sales order records' });
+    }
+};
+

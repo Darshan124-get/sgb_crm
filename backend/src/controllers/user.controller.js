@@ -53,15 +53,27 @@ exports.getAllUsers = async (req, res) => {
     }
 };
 
+async function ensureAvatarColumn() {
+    try {
+        const [cols] = await db.query("SHOW COLUMNS FROM users LIKE 'avatar_url'");
+        if (!cols || cols.length === 0) {
+            await db.query("ALTER TABLE users ADD COLUMN avatar_url TEXT NULL");
+        }
+    } catch (e) {
+        console.warn('ensureAvatarColumn skipped:', e.message);
+    }
+}
+
 exports.getUserById = async (req, res) => {
     let { id } = req.params;
     if ((id === 'me' || id === 'self') && req.user) {
         id = req.user.user_id || req.user.id;
     }
     try {
+        await ensureAvatarColumn();
         const query = `
             SELECT 
-                u.user_id, u.name, u.email, u.phone, u.employee_id, u.address, u.language, u.status, u.permissions, u.role_id, u.department_id, u.created_at,
+                u.user_id, u.name, u.email, u.phone, u.employee_id, u.address, u.avatar_url, u.language, u.status, u.permissions, u.role_id, u.department_id, u.created_at,
                 COALESCE(u.updated_at, u.created_at) as updated_at,
                 r.name as role_name,
                 d.name as department_name,
@@ -258,10 +270,86 @@ exports.getUserById = async (req, res) => {
         }
 
         user.recent_activity = activities;
+
+        // Fetch Login History & System Overview
+        try {
+            const [loginRows] = await db.execute(
+                `SELECT log_id, action, module, details, ip_address, created_at
+                 FROM system_logs
+                 WHERE user_id = ? AND (LOWER(action) LIKE '%login%' OR LOWER(module) = 'auth')
+                 ORDER BY created_at DESC LIMIT 10`,
+                [id]
+            );
+            user.login_history = loginRows;
+            user.last_login = loginRows[0]?.created_at || null;
+        } catch (lhErr) {
+            user.login_history = [];
+        }
+
+        try {
+            const [[uCnt]] = await db.query('SELECT COUNT(*) AS c FROM users');
+            const [[rCnt]] = await db.query('SELECT COUNT(*) AS c FROM roles');
+            const [[dCnt]] = await db.query('SELECT COUNT(*) AS c FROM departments');
+            user.system_overview = {
+                users_count: Number(uCnt?.c) || 0,
+                roles_count: Number(rCnt?.c) || 0,
+                departments_count: Number(dCnt?.c) || 0
+            };
+        } catch (ovErr) {
+            user.system_overview = { users_count: 0, roles_count: 0, departments_count: 0 };
+        }
+
         res.json(user);
     } catch (err) {
         console.error('getUserById Error:', err);
         res.status(500).json({ message: err.message });
+    }
+};
+
+exports.uploadMyAvatar = async (req, res) => {
+    try {
+        await ensureAvatarColumn();
+        const userId = req.user?.user_id || req.user?.id;
+        if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+        if (!req.file || !req.file.buffer) return res.status(400).json({ success: false, message: 'No image file uploaded' });
+
+        const path = require('path');
+        const storageService = require('../services/storage.service');
+        const ext = (path.extname(req.file.originalname || '.png') || '.png').toLowerCase();
+        const r2Key = `profile/avatar_${userId}_${Date.now()}${ext}`;
+
+        await storageService.uploadObject({
+            key: r2Key,
+            body: req.file.buffer,
+            contentType: req.file.mimetype || 'image/png',
+            metadata: { userId: String(userId) }
+        });
+
+        const avatarUrl = `/api/media/${r2Key}`;
+        await db.execute('UPDATE users SET avatar_url = ? WHERE user_id = ?', [avatarUrl, userId]);
+        res.json({ success: true, avatar_url: avatarUrl, r2_key: r2Key });
+    } catch (err) {
+        console.error('uploadMyAvatar Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to update profile picture: ' + err.message });
+    }
+};
+
+exports.updateMyProfile = async (req, res) => {
+    try {
+        const userId = req.user?.user_id || req.user?.id;
+        if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+        const { name, phone, address } = req.body || {};
+        if (!name || !String(name).trim()) {
+            return res.status(400).json({ success: false, message: 'Name is required' });
+        }
+        await db.execute(
+            'UPDATE users SET name = ?, phone = ?, address = ? WHERE user_id = ?',
+            [String(name).trim(), phone ? String(phone).trim() : null, address ? String(address).trim() : null, userId]
+        );
+        res.json({ success: true, message: 'Profile updated successfully' });
+    } catch (err) {
+        console.error('updateMyProfile Error:', err);
+        res.status(500).json({ success: false, message: 'Failed to update profile' });
     }
 };
 

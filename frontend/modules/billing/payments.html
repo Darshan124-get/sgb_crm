@@ -18,7 +18,7 @@
         #btn-top-payment { display: none !important; }
         body { font-family: 'Inter', sans-serif; background: #f1f5f9; }
         h1, h2, h3 { font-family: 'Outfit', sans-serif; }
-        .main-content { flex: 1; padding: 1.5rem; overflow-y: auto; }
+        .main-content { flex: 1; padding: 0; overflow-y: auto; }
         .billing-table { width: 100%; border-collapse: collapse; text-align: left; background: white; min-width: 850px; }
         .billing-table th { padding: 0.85rem 1rem; background: #f8fafc; border-bottom: 2px solid #e2e8f0; font-size: 0.72rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; }
         .billing-table td { padding: 0.85rem 1rem; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; color: #1e293b; vertical-align: middle; }
@@ -98,7 +98,9 @@
                 </div>
             </header>
 
-            <div style="padding: 1.5rem 0;">
+            
+        <div class="content-body" style="padding:1.5rem;">
+<div style="padding: 1.5rem 0;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
                         <h1 style="font-size: 1.85rem; color: #0f172a; font-weight: 800; margin: 0;">💳 Payments Received</h1>
@@ -163,7 +165,9 @@
                     </table>
                 </div>
             </div>
-        </main>
+        
+        </div>
+    </main>
     </div>
 
     <!-- Zoho Books Style New / Edit Payment Drawer -->

@@ -143,4 +143,59 @@ exports.deleteCampaign = async (req, res) => {
     }
 };
 
+exports.getCampaignLeads = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { month, year } = req.query;
+
+        const [campRows] = await db.query('SELECT id, campaign_id, tag_line, product_name, ad_spend, status FROM campaigns WHERE id = ?', [id]);
+        if (!campRows.length) {
+            return res.status(404).json({ success: false, message: 'Campaign not found' });
+        }
+        const campaign = campRows[0];
+
+        const conds = [`(
+            TRIM(REPLACE(REPLACE(l.first_message, '\\n', ''), '\\r', '')) = TRIM(REPLACE(REPLACE(?, '\\n', ''), '\\r', ''))
+            OR l.lead_id IN (SELECT lead_id FROM lead_campaign_clicks WHERE campaign_id = ?)
+        )`];
+        const params = [campaign.tag_line || '', campaign.id];
+
+        if (month) {
+            conds.push('MONTH(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) = ?');
+            params.push(Number(month));
+        }
+        if (year) {
+            conds.push('YEAR(DATE_ADD(l.created_at, INTERVAL 330 MINUTE)) = ?');
+            params.push(Number(year));
+        }
+
+        const [leads] = await db.query(`
+            SELECT
+                l.lead_id,
+                DATE_FORMAT(DATE_ADD(l.created_at, INTERVAL 330 MINUTE), '%Y-%m-%d %h:%i %p') AS lead_date,
+                l.customer_name,
+                l.phone_number,
+                l.district,
+                l.state,
+                l.village,
+                l.taluk,
+                l.pincode,
+                l.status,
+                l.source,
+                l.interested_product,
+                l.first_message,
+                u.name AS assigned_to_name
+            FROM leads l
+            LEFT JOIN users u ON l.assigned_to = u.user_id
+            WHERE ${conds.join(' AND ')}
+            ORDER BY l.created_at DESC
+        `, params);
+
+        res.json({ success: true, campaign, leads });
+    } catch (err) {
+        console.error('Error fetching campaign leads:', err);
+        res.status(500).json({ success: false, message: 'Failed to fetch campaign leads' });
+    }
+};
+
 

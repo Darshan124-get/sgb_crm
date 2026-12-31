@@ -377,11 +377,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const catOptions = flattenCategories(state.categories).map(c => `<option value="${c.category_id}">${c.name}</option>`).join('');
         const content = `
             <form id="productForm" style="display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; padding:0.5rem;">
-                <div style="grid-column:1 / -1; background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:1rem;">
-                    <label class="premium-label" style="color:#166534; font-weight:800; display:flex; justify-content:space-between; margin-bottom:0.5rem;">
+                <div style="grid-column:1 / -1; background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:1rem; position:relative;">
+                    <label for="addZohoItemSearch" class="premium-label" style="color:#166534; font-weight:800; display:flex; justify-content:space-between; margin-bottom:0.5rem;">
                         <span>🔗 Link with Zoho Item (Auto-fills Name & SKU)</span>
                         <span style="font-size:0.75rem; color:#15803d; font-weight:600;">Optional</span>
                     </label>
+                    <input type="text" id="addZohoItemSearch" class="form-control-premium" autocomplete="off" placeholder="🔍 Type Zoho item name, SKU, or HSN for live recommendations..." onfocus="window.showZohoRecommendations('add')" oninput="window.filterZohoItemOptions('addZohoItemSearch', 'addZohoItemSelect', 'addZohoRecommendList', 'add')" style="background:white; border-color:#86efac; margin-bottom:0.45rem; font-size:0.85rem;">
+                    <div id="addZohoRecommendList" style="display:none; max-height:200px; overflow-y:auto; background:white; border:1.5px solid #86efac; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.12); margin-bottom:0.5rem;"></div>
                     <select id="addZohoItemSelect" name="zoho_item_id" class="form-control-premium" onchange="window.onZohoItemSelectChange(this, 'add')" style="background:white; border-color:#86efac; font-weight:600;">
                         <option value="">-- Select Zoho Books Item to Map --</option>
                         ${(state.zohoItems || []).map(z => `<option value="${z.item_id}" data-name="${(z.name || '').replace(/"/g, '&quot;')}" data-sku="${(z.sku || '').replace(/"/g, '&quot;')}" data-hsn="${(z.hsn_or_sac || '').replace(/"/g, '&quot;')}" data-gst="${z.gst_rate !== undefined ? z.gst_rate : 5}" data-rate="${z.rate || 0}">${z.name} ${z.sku ? '[' + z.sku + ']' : ''} ${z.gst_rate !== undefined ? '(GST ' + z.gst_rate + '%)' : ''}</option>`).join('')}
@@ -389,27 +391,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
 
                 <div style="grid-column:1 / -1;">
-                    <label class="premium-label">Product Name</label>
-                    <input type="text" id="addProductNameInput" name="name" class="form-control-premium" required placeholder="e.g. Battery Sprayer 16L">
+                    <label for="addProductNameInput" class="premium-label">Product Name</label>
+                    <input type="text" id="addProductNameInput" name="name" autocomplete="off" class="form-control-premium" required placeholder="e.g. Battery Sprayer 16L">
                 </div>
                 
                 <div>
-                    <label class="premium-label">Category</label>
-                    <select name="category_id" class="form-control-premium">
+                    <label for="addProductCategorySelect" class="premium-label">Category</label>
+                    <select id="addProductCategorySelect" name="category_id" class="form-control-premium">
                         <option value="">Choose Category...</option>
                         ${catOptions}
                     </select>
                 </div>
                 <div>
-                    <label class="premium-label">SKU (Zoho SKU)</label>
-                    <input type="text" id="addProductSkuInput" name="sku" class="form-control-premium" placeholder="Leave empty for auto">
+                    <label for="addProductSkuInput" class="premium-label">SKU (Zoho SKU)</label>
+                    <input type="text" id="addProductSkuInput" name="sku" autocomplete="off" class="form-control-premium" placeholder="Leave empty for auto">
                 </div>
                 <div>
-                    <label class="premium-label">HSN/SAC Code</label>
-                    <input type="text" id="addProductHsnInput" name="hsn_code" class="form-control-premium" placeholder="e.g. 8424">
+                    <label for="addProductHsnInput" class="premium-label">HSN/SAC Code</label>
+                    <input type="text" id="addProductHsnInput" name="hsn_code" autocomplete="off" class="form-control-premium" placeholder="e.g. 8424">
                 </div>
                 <div>
-                    <label class="premium-label">GST Tax Rate (%)</label>
+                    <label for="addProductGstInput" class="premium-label">GST Tax Rate (%)</label>
                     <select id="addProductGstInput" name="gst_rate" class="form-control-premium" style="font-weight:600;">
                         <option value="5" selected>5% (Standard Agri / Machinery)</option>
                         <option value="12">12%</option>
@@ -420,39 +422,39 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
 
                 <div style="grid-column:1 / -1;">
-                    <label class="premium-label">Description</label>
-                    <textarea name="description" class="form-control-premium" rows="2" placeholder="Product details..."></textarea>
+                    <label for="addProductDescInput" class="premium-label">Description</label>
+                    <textarea id="addProductDescInput" name="description" class="form-control-premium" rows="2" placeholder="Product details..."></textarea>
                 </div>
 
                 <div style="background:#f8fafc; padding:1rem; border-radius:12px; grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; border:1px solid #e2e8f0;">
                     <div style="grid-column:1/-1; margin-bottom:0.5rem; font-weight:700; font-size:0.8rem; color:#64748b; text-transform:uppercase;">💰 Pricing & Discounts</div>
                     <div>
-                        <label class="premium-label">Base Price (MRP)</label>
-                        <input type="number" name="selling_price" class="form-control-premium" required value="0">
+                        <label for="addProductPriceInput" class="premium-label">Base Price (MRP)</label>
+                        <input type="number" id="addProductPriceInput" name="selling_price" class="form-control-premium" required value="0">
                     </div>
                     <div>
-                        <label class="premium-label">Dealer Price</label>
-                        <input type="number" name="dealer_price" class="form-control-premium" value="0">
+                        <label for="addProductDealerPriceInput" class="premium-label">Dealer Price</label>
+                        <input type="number" id="addProductDealerPriceInput" name="dealer_price" class="form-control-premium" value="0">
                     </div>
                     <div>
-                        <label class="premium-label">Discount %</label>
-                        <input type="number" name="discount_percentage" class="form-control-premium" value="0" min="0" max="100">
+                        <label for="addProductDiscountInput" class="premium-label">Discount %</label>
+                        <input type="number" id="addProductDiscountInput" name="discount_percentage" class="form-control-premium" value="0" min="0" max="100">
                     </div>
                 </div>
 
                 <div style="background:#f0f9ff; padding:1rem; border-radius:12px; grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; border:1px solid #bae6fd;">
                     <div style="grid-column:1/-1; margin-bottom:0.5rem; font-weight:700; font-size:0.8rem; color:#0369a1; text-transform:uppercase;">📦 Inventory Settings</div>
                     <div>
-                        <label class="premium-label">Opening Stock</label>
-                        <input type="number" name="opening_stock" class="form-control-premium" value="0">
+                        <label for="addProductOpeningStockInput" class="premium-label">Opening Stock</label>
+                        <input type="number" id="addProductOpeningStockInput" name="opening_stock" class="form-control-premium" value="0">
                     </div>
                     <div>
-                        <label class="premium-label">Min Stock Alert</label>
-                        <input type="number" name="min_stock_alert" class="form-control-premium" value="10">
+                        <label for="addProductMinStockInput" class="premium-label">Min Stock Alert</label>
+                        <input type="number" id="addProductMinStockInput" name="min_stock_alert" class="form-control-premium" value="10">
                     </div>
                     <div>
-                        <label class="premium-label">Unit</label>
-                        <input type="text" name="unit" class="form-control-premium" placeholder="PCS, KGs, etc.">
+                        <label for="addProductUnitInput" class="premium-label">Unit</label>
+                        <input type="text" id="addProductUnitInput" name="unit" autocomplete="off" class="form-control-premium" placeholder="PCS, KGs, etc.">
                     </div>
                 </div>
 
@@ -464,6 +466,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         window.showModal({ title: 'Add New Product', content, hideFooter: true });
+
+        const addSearchEl = document.getElementById('addZohoItemSearch');
+        if (addSearchEl) {
+            addSearchEl.addEventListener('input', () => window.filterZohoItemOptions('addZohoItemSearch', 'addZohoItemSelect', 'addZohoRecommendList', 'add'));
+            addSearchEl.addEventListener('focus', () => window.showZohoRecommendations('add'));
+        }
 
         const form = document.getElementById('productForm');
         if (form) {
@@ -641,11 +649,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const content = `
             <form id="editProductForm" style="display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; padding:0.5rem;">
-                <div style="grid-column:1 / -1; background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:1rem;">
-                    <label class="premium-label" style="color:#166534; font-weight:800; display:flex; justify-content:space-between; margin-bottom:0.5rem;">
+                <div style="grid-column:1 / -1; background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:1rem; position:relative;">
+                    <label for="editZohoItemSearch" class="premium-label" style="color:#166534; font-weight:800; display:flex; justify-content:space-between; margin-bottom:0.5rem;">
                         <span>🔗 Linked Zoho Item (Auto-maps to Zoho Books)</span>
                         <span style="font-size:0.75rem; color:#15803d; font-weight:600;">${p.zoho_item_id ? '✅ Currently Linked' : '⚠️ Not Linked'}</span>
                     </label>
+                    <input type="text" id="editZohoItemSearch" class="form-control-premium" autocomplete="off" placeholder="🔍 Type Zoho item name, SKU, or HSN for live recommendations..." onfocus="window.showZohoRecommendations('edit')" oninput="window.filterZohoItemOptions('editZohoItemSearch', 'editZohoItemSelect', 'editZohoRecommendList', 'edit')" style="background:white; border-color:#86efac; margin-bottom:0.45rem; font-size:0.85rem;">
+                    <div id="editZohoRecommendList" style="display:none; max-height:200px; overflow-y:auto; background:white; border:1.5px solid #86efac; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.12); margin-bottom:0.5rem;"></div>
                     <select id="editZohoItemSelect" name="zoho_item_id" class="form-control-premium" onchange="window.onZohoItemSelectChange(this, 'edit')" style="background:white; border-color:#86efac; font-weight:600;">
                         <option value="">-- Select Zoho Books Item to Map --</option>
                         ${(state.zohoItems || []).map(z => {
@@ -656,27 +666,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
 
                 <div style="grid-column:1 / -1;">
-                    <label class="premium-label">Product Name</label>
-                    <input type="text" id="editProductNameInput" name="name" class="form-control-premium" required value="${p.name}">
+                    <label for="editProductNameInput" class="premium-label">Product Name</label>
+                    <input type="text" id="editProductNameInput" name="name" autocomplete="off" class="form-control-premium" required value="${p.name}">
                 </div>
                 
                 <div>
-                    <label class="premium-label">Category</label>
-                    <select name="category_id" class="form-control-premium">
+                    <label for="editProductCategorySelect" class="premium-label">Category</label>
+                    <select id="editProductCategorySelect" name="category_id" class="form-control-premium">
                         <option value="">Choose Category...</option>
                         ${catOptions}
                     </select>
                 </div>
                 <div>
-                    <label class="premium-label">SKU (Zoho SKU)</label>
-                    <input type="text" id="editProductSkuInput" name="sku" class="form-control-premium" value="${p.sku || ''}">
+                    <label for="editProductSkuInput" class="premium-label">SKU (Zoho SKU)</label>
+                    <input type="text" id="editProductSkuInput" name="sku" autocomplete="off" class="form-control-premium" value="${p.sku || ''}">
                 </div>
                 <div>
-                    <label class="premium-label">HSN/SAC Code</label>
-                    <input type="text" id="editProductHsnInput" name="hsn_code" class="form-control-premium" value="${p.hsn_code || ''}">
+                    <label for="editProductHsnInput" class="premium-label">HSN/SAC Code</label>
+                    <input type="text" id="editProductHsnInput" name="hsn_code" autocomplete="off" class="form-control-premium" value="${p.hsn_code || ''}">
                 </div>
                 <div>
-                    <label class="premium-label">GST Tax Rate (%)</label>
+                    <label for="editProductGstInput" class="premium-label">GST Tax Rate (%)</label>
                     <select id="editProductGstInput" name="gst_rate" class="form-control-premium" style="font-weight:600;">
                         <option value="5" ${parseFloat(p.gst_rate || 5) === 5 ? 'selected' : ''}>5% (Standard Agri / Machinery)</option>
                         <option value="12" ${parseFloat(p.gst_rate) === 12 ? 'selected' : ''}>12%</option>
@@ -687,36 +697,36 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
 
                 <div style="grid-column:1 / -1;">
-                    <label class="premium-label">Description</label>
-                    <textarea name="description" class="form-control-premium" rows="2">${p.description || ''}</textarea>
+                    <label for="editProductDescInput" class="premium-label">Description</label>
+                    <textarea id="editProductDescInput" name="description" class="form-control-premium" rows="2">${p.description || ''}</textarea>
                 </div>
 
                 <div style="background:#f8fafc; padding:1rem; border-radius:12px; grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; border:1px solid #e2e8f0;">
                     <div style="grid-column:1/-1; margin-bottom:0.5rem; font-weight:700; font-size:0.8rem; color:#64748b; text-transform:uppercase;">💰 Pricing & Discounts</div>
                     <div>
-                        <label class="premium-label">Base Price</label>
-                        <input type="number" name="selling_price" class="form-control-premium" required value="${p.selling_price}">
+                        <label for="editProductPriceInput" class="premium-label">Base Price</label>
+                        <input type="number" id="editProductPriceInput" name="selling_price" class="form-control-premium" required value="${p.selling_price}">
                     </div>
                     <div>
-                        <label class="premium-label">Dealer Price</label>
-                        <input type="number" name="dealer_price" class="form-control-premium" value="${p.dealer_price}">
+                        <label for="editProductDealerPriceInput" class="premium-label">Dealer Price</label>
+                        <input type="number" id="editProductDealerPriceInput" name="dealer_price" class="form-control-premium" value="${p.dealer_price}">
                     </div>
                     <div>
-                        <label class="premium-label">Discount %</label>
-                        <input type="number" name="discount_percentage" class="form-control-premium" value="${p.discount_percentage}" min="0" max="100">
+                        <label for="editProductDiscountInput" class="premium-label">Discount %</label>
+                        <input type="number" id="editProductDiscountInput" name="discount_percentage" class="form-control-premium" value="${p.discount_percentage}" min="0" max="100">
                     </div>
                 </div>
 
                 <div>
-                    <label class="premium-label">Status</label>
-                    <select name="status" class="form-control-premium">
+                    <label for="editProductStatusSelect" class="premium-label">Status</label>
+                    <select id="editProductStatusSelect" name="status" class="form-control-premium">
                         <option value="active" ${p.status === 'active' ? 'selected' : ''}>Active</option>
                         <option value="inactive" ${p.status === 'inactive' ? 'selected' : ''}>Inactive</option>
                     </select>
                 </div>
                 <div>
-                    <label class="premium-label">Unit</label>
-                    <input type="text" name="unit" class="form-control-premium" value="${p.unit || ''}">
+                    <label for="editProductUnitInput" class="premium-label">Unit</label>
+                    <input type="text" id="editProductUnitInput" name="unit" autocomplete="off" class="form-control-premium" value="${p.unit || ''}">
                 </div>
 
                 <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:0.75rem; margin-top:1rem;">
@@ -727,6 +737,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         window.showModal({ title: 'Edit Product', content, hideFooter: true });
+
+        const editSearchEl = document.getElementById('editZohoItemSearch');
+        if (editSearchEl) {
+            editSearchEl.addEventListener('input', () => window.filterZohoItemOptions('editZohoItemSearch', 'editZohoItemSelect', 'editZohoRecommendList', 'edit'));
+            editSearchEl.addEventListener('focus', () => window.showZohoRecommendations('edit'));
+        }
 
         document.getElementById('editProductForm').onsubmit = async (e) => {
             e.preventDefault();
@@ -1205,8 +1221,108 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.onSetProductCheckChange = onSetProductCheckChange;
     window.onSetProductInputChange = onSetProductInputChange;
     window.deleteProductSet = deleteProductSet;
-});
 
+    window.showZohoRecommendations = function(mode) {
+        const searchId = mode === 'add' ? 'addZohoItemSearch' : 'editZohoItemSearch';
+        const selectId = mode === 'add' ? 'addZohoItemSelect' : 'editZohoItemSelect';
+        const listId = mode === 'add' ? 'addZohoRecommendList' : 'editZohoRecommendList';
+        window.filterZohoItemOptions(searchId, selectId, listId, mode);
+    };
+
+    window.pickZohoRecommendation = function(itemId, mode) {
+        const searchEl = document.getElementById(mode === 'add' ? 'addZohoItemSearch' : 'editZohoItemSearch');
+        const selectEl = document.getElementById(mode === 'add' ? 'addZohoItemSelect' : 'editZohoItemSelect');
+        const listEl = document.getElementById(mode === 'add' ? 'addZohoRecommendList' : 'editZohoRecommendList');
+        if (!selectEl) return;
+        const z = (state.zohoItems || []).find(i => i.item_id === itemId);
+        if (searchEl && z) searchEl.value = `${z.name}${z.sku ? ' [' + z.sku + ']' : ''}`;
+        if (listEl) listEl.style.display = 'none';
+        selectEl.value = itemId;
+        window.onZohoItemSelectChange(selectEl, mode);
+    };
+
+    window.filterZohoItemOptions = function(searchInputId, selectId, listId, mode) {
+        const searchEl = document.getElementById(searchInputId);
+        const selectEl = document.getElementById(selectId);
+        const listEl = listId ? document.getElementById(listId) : null;
+        if (!searchEl || !selectEl) return;
+
+        if (!state.zohoItems || state.zohoItems.length === 0) {
+            if (listEl) {
+                listEl.innerHTML = '<div style="padding:0.65rem 0.85rem; color:#64748b; font-size:0.82rem;">Loading Zoho Books items...</div>';
+                listEl.style.display = 'block';
+            }
+            fetchZohoItems().then(() => {
+                if (state.zohoItems && state.zohoItems.length > 0) {
+                    window.filterZohoItemOptions(searchInputId, selectId, listId, mode);
+                } else if (listEl) {
+                    listEl.innerHTML = '<div style="padding:0.65rem 0.85rem; color:#dc2626; font-size:0.82rem;">No Zoho Books items available. Check Zoho Books connection.</div>';
+                    listEl.style.display = 'block';
+                }
+            });
+            return;
+        }
+
+        const q = (searchEl.value || '').trim().toLowerCase();
+        const currentVal = selectEl.value;
+        const filtered = (state.zohoItems || []).filter(z => {
+            if (!q) return true;
+            return (
+                (z.name || '').toLowerCase().includes(q) ||
+                (z.sku || '').toLowerCase().includes(q) ||
+                (z.hsn_or_sac || '').toLowerCase().includes(q)
+            );
+        }).sort((a, b) => {
+            if (!q) return (a.name || '').localeCompare(b.name || '');
+            const an = (a.name || '').toLowerCase();
+            const bn = (b.name || '').toLowerCase();
+            const aStarts = an.startsWith(q) ? 0 : 1;
+            const bStarts = bn.startsWith(q) ? 0 : 1;
+            if (aStarts !== bStarts) return aStarts - bStarts;
+            return an.localeCompare(bn);
+        });
+
+        const placeholder = q
+            ? `-- Select Zoho Books Item (${filtered.length} match${filtered.length === 1 ? '' : 'es'}) --`
+            : '-- Select Zoho Books Item to Map --';
+
+        const selectList = filtered.some(z => z.item_id === currentVal) || !currentVal
+            ? filtered
+            : [...(state.zohoItems || []).filter(z => z.item_id === currentVal), ...filtered];
+
+        selectEl.innerHTML = `<option value="">${placeholder}</option>` + selectList.map(z => {
+            const isSel = (currentVal && currentVal === z.item_id);
+            return `<option value="${z.item_id}" data-name="${(z.name || '').replace(/"/g, '&quot;')}" data-sku="${(z.sku || '').replace(/"/g, '&quot;')}" data-hsn="${(z.hsn_or_sac || '').replace(/"/g, '&quot;')}" data-gst="${z.gst_rate !== undefined ? z.gst_rate : 5}" data-rate="${z.rate || 0}" ${isSel ? 'selected' : ''}>${z.name} ${z.sku ? '[' + z.sku + ']' : ''} ${z.gst_rate !== undefined ? '(GST ' + z.gst_rate + '%)' : ''}</option>`;
+        }).join('');
+
+        if (listEl) {
+            if (!q && document.activeElement !== searchEl) {
+                listEl.style.display = 'none';
+                return;
+            }
+            const topMatches = filtered.slice(0, 30);
+            if (!topMatches.length) {
+                listEl.innerHTML = '<div style="padding:0.65rem 0.85rem; color:#64748b; font-size:0.82rem;">No matching Zoho Books items found.</div>';
+            } else {
+                listEl.innerHTML = topMatches.map(z => `
+                    <div onclick="window.pickZohoRecommendation('${String(z.item_id).replace(/'/g, "\\'")}', '${mode}')"
+                         style="padding:0.55rem 0.85rem; cursor:pointer; border-bottom:1px solid #f1f5f9; display:flex; justify-content:space-between; align-items:center; font-size:0.82rem;"
+                         onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='white'">
+                        <div>
+                            <div style="font-weight:700; color:#1e293b;">${z.name}</div>
+                            <div style="font-size:0.72rem; color:#64748b;">${z.sku ? 'SKU: ' + z.sku : 'No SKU'}${z.hsn_or_sac ? ' · HSN: ' + z.hsn_or_sac : ''}</div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="font-weight:700; color:#15803d;">₹${Number(z.rate || 0).toLocaleString('en-IN')}</div>
+                            <div style="font-size:0.7rem; color:#64748b;">GST ${z.gst_rate !== undefined ? z.gst_rate : 5}%</div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+            listEl.style.display = 'block';
+        }
+    };
+});
 
     window.onZohoItemSelectChange = function(selectEl, mode) {
         const opt = selectEl.options[selectEl.selectedIndex];

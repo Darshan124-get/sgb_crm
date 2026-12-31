@@ -16,7 +16,7 @@
         }
 
         .main-content {
-            padding: 0.75rem;
+            padding: 0;
             background: #f8fafc;
             min-height: 100vh;
         }
@@ -243,7 +243,19 @@
     <div class="dashboard-wrapper">
         <div id="sidebar-container"></div>
         <main class="main-content">
-            <div id="topbar-container"></div>
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="globalSearch" placeholder="Search...">
+            </div>
+            <div class="profile-section">
+                <span class="profile-name" id="profileName">Administrator</span>
+                <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            </div>
+        </header>
+            
+        <div class="content-body" style="padding:0.75rem;">
+<div id="topbar-container"></div>
 
             <div class="header-intro" style="margin-bottom: 2rem;">
                 <h1 style="font-size: 2rem; font-weight: 800; color: #0f172a; margin-bottom: 0.5rem; font-family: 'Outfit';">Billing Workstation</h1>
@@ -325,7 +337,9 @@
                     <div class="loader"></div>
                 </div>
             </div>
-        </main>
+        
+        </div>
+    </main>
     </div>
 
     <!-- WORKSTATION MODAL -->

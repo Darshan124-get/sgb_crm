@@ -12,6 +12,7 @@ router.get('/reviews', authenticateToken, dealerController.getDealerReviews);
 router.post('/reviews', authenticateToken, dealerController.saveDealerReview);
 router.delete('/reviews/:reviewId', authenticateToken, isAdmin, dealerController.deleteDealerReview);
 router.get('/orders', authenticateToken, dealerController.getDealerOrders);
+router.get('/sales-order-records', authenticateToken, dealerController.getDealerSalesOrderRecords);
 router.get('/orders/:orderId/payments', authenticateToken, dealerController.getOrderPaymentHistory);
 router.put('/orders/:orderId', authenticateToken, isAdminOrSales, dealerController.updateDealerOrder);
 router.delete('/orders/:orderId', authenticateToken, isAdmin, dealerController.deleteDealerOrder);

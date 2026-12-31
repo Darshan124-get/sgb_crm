@@ -27,23 +27,38 @@ document.addEventListener('DOMContentLoaded', () => {
     // Default custom date input values
     const now = new Date();
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+    const fmtIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const sInput = document.getElementById('dashStartDate');
     const eInput = document.getElementById('dashEndDate');
-    if (sInput) sInput.value = firstDay.toISOString().split('T')[0];
-    if (eInput) eInput.value = now.toISOString().split('T')[0];
+    if (sInput) sInput.value = fmtIso(firstDay);
+    if (eInput) eInput.value = fmtIso(now);
 
-    // Document click to close date dropdown popover
-    document.addEventListener('click', (e) => {
-        const badge = document.getElementById('dateRangeBadge');
-        const pop = document.getElementById('customDatePopover');
-        const chevron = document.getElementById('dateRangeChevron');
-        if (pop && pop.style.display === 'flex') {
-            if (badge && !badge.contains(e.target)) {
-                pop.style.display = 'none';
+    const fpInput = document.getElementById('dashFlatpickrInput');
+    const badge = document.getElementById('dateRangeBadge');
+    if (fpInput && typeof flatpickr !== 'undefined') {
+        window.dashRangePicker = flatpickr(fpInput, {
+            mode: 'range',
+            dateFormat: 'Y-m-d',
+            maxDate: 'today',
+            positionElement: badge || fpInput,
+            defaultDate: [fmtIso(firstDay), fmtIso(now)],
+            onOpen: () => {
+                const chevron = document.getElementById('dateRangeChevron');
+                if (chevron) chevron.style.transform = 'rotate(180deg)';
+            },
+            onClose: () => {
+                const chevron = document.getElementById('dateRangeChevron');
                 if (chevron) chevron.style.transform = 'rotate(0deg)';
+            },
+            onChange: (selectedDates) => {
+                if (selectedDates.length === 2) {
+                    if (sInput) sInput.value = fmtIso(selectedDates[0]);
+                    if (eInput) eInput.value = fmtIso(selectedDates[1]);
+                    applyCustomDateFilter();
+                }
             }
-        }
-    });
+        });
+    }
 
     fetchDealerDashboardData();
 });
@@ -124,21 +139,9 @@ function formatDateDisplay(startDate, endDate) {
 
 function toggleCustomDatePopover(e) {
     if (e) e.stopPropagation();
-    const pop = document.getElementById('customDatePopover');
-    const chevron = document.getElementById('dateRangeChevron');
-    if (!pop) return;
-
-    const isHidden = pop.style.display === 'none' || !pop.style.display;
-    pop.style.display = isHidden ? 'flex' : 'none';
-
-    if (chevron) {
-        chevron.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
-    }
-
-    if (isHidden) {
-        document.querySelectorAll('.filter-btn-pill').forEach(btn => btn.classList.remove('active'));
-        const btnCustom = document.getElementById('btnPeriodCustom');
-        if (btnCustom) btnCustom.classList.add('active');
+    if (window.dashRangePicker) {
+        if (window.dashRangePicker.isOpen) window.dashRangePicker.close();
+        else window.dashRangePicker.open();
     }
 }
 
@@ -146,17 +149,13 @@ function setDashboardPeriod(period) {
     currentPeriod = period;
     document.querySelectorAll('.filter-btn-pill').forEach(btn => btn.classList.remove('active'));
 
-    const pop = document.getElementById('customDatePopover');
-    const chevron = document.getElementById('dateRangeChevron');
-
     if (period === 'custom') {
         const btnCustom = document.getElementById('btnPeriodCustom');
         if (btnCustom) btnCustom.classList.add('active');
-        toggleCustomDatePopover();
+        if (window.dashRangePicker) window.dashRangePicker.open();
         return;
     } else {
-        if (pop) pop.style.display = 'none';
-        if (chevron) chevron.style.transform = 'rotate(0deg)';
+        if (window.dashRangePicker && window.dashRangePicker.isOpen) window.dashRangePicker.close();
         const activeBtn = document.querySelector(`.filter-btn-pill[onclick="setDashboardPeriod('${period}')"]`);
         if (activeBtn) activeBtn.classList.add('active');
     }
@@ -167,24 +166,12 @@ function setDashboardPeriod(period) {
 function applyCustomDateFilter() {
     const sVal = document.getElementById('dashStartDate')?.value;
     const eVal = document.getElementById('dashEndDate')?.value;
-    if (!sVal || !eVal) {
-        alert('Please select both From and To dates.');
-        return;
-    }
-    if (new Date(sVal) > new Date(eVal)) {
-        alert('From Date cannot be later than To Date.');
-        return;
-    }
+    if (!sVal || !eVal) return;
 
     currentPeriod = 'custom';
     document.querySelectorAll('.filter-btn-pill').forEach(btn => btn.classList.remove('active'));
     const btnCustom = document.getElementById('btnPeriodCustom');
     if (btnCustom) btnCustom.classList.add('active');
-
-    const pop = document.getElementById('customDatePopover');
-    const chevron = document.getElementById('dateRangeChevron');
-    if (pop) pop.style.display = 'none';
-    if (chevron) chevron.style.transform = 'rotate(0deg)';
 
     processAndRenderDashboard();
 }

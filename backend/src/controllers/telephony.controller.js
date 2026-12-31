@@ -350,8 +350,8 @@ class TelephonyController {
 
     static async getPerformance(req, res) {
         try {
-            const data = await TelephonyService.getPerformanceMetrics();
-            return res.json({ success: true, performance: data });
+            const data = await TelephonyService.getPerformanceMetrics(req.query || {});
+            return res.json({ success: true, ...data });
         } catch (err) {
             return res.status(500).json({ success: false, error: err.message });
         }

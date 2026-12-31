@@ -18,29 +18,19 @@
     <main class="main-content">                    
         <!-- Top Navigation Header -->    
         <header class="topbar">
-            <div style="display:flex; align-items:center; gap:1rem;">
-                <i class="fa-solid fa-bars" style="font-size:1.2rem; color:#64748b; cursor:pointer;" id="sidebarToggleBtn"></i>
-                <h1 style="font-size:1.1rem; font-weight:800; color:#1e293b; margin:0;" id="pageControlTowerTitle">admin's Control Tower</h1>
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="globalSearch" placeholder="Search profile, activity...">
             </div>
-            <div class="profile-section" id="topHeaderProfileSection" title="View My Profile" style="cursor:pointer;">
-                <div class="notif-bell" style="margin-right:1rem;position:relative;">
-                    <i class="far fa-bell" style="font-size:1.2rem;color:#6b7280;"></i>
-                    <span id="notifBadge" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;border-radius:50%;width:14px;height:14px;font-size:8px;display:flex;align-items:center;justify-content:center;font-weight:700;">0</span>
-                </div>
-                <div class="notif-envelope" style="margin-right:1.5rem;position:relative;">
-                    <i class="far fa-envelope" style="font-size:1.2rem;color:#6b7280;"></i>
-                    <span id="msgBadge" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;border-radius:50%;width:14px;height:14px;font-size:8px;display:flex;align-items:center;justify-content:center;font-weight:700;">0</span>
-                </div>
-                <div style="text-align:right;">
-                    <p class="profile-name" id="profileName" style="margin:0; line-height:1.2; font-size:0.8rem; font-weight:700;">admin</p>
-                    <p class="profile-role" id="profileRole" style="margin:0; font-size:0.65rem; color:#64748b; font-weight:600;">Super Admin</p>
-                </div>
+            <div class="profile-section" id="topHeaderProfileSection">
+                <span class="profile-name" id="profileName">Administrator</span>
                 <div class="avatar" id="topHeaderAvatar"><i class="fa-solid fa-user"></i></div>
             </div>
         </header>
 
         <!-- Profile Page Content -->
         <div class="content-body" style="padding: 1.5rem 2rem;">
+            <h1 style="font-size:1.25rem; font-weight:800; color:#1e293b; margin:0 0 0.75rem;" id="pageControlTowerTitle">Control Tower</h1>
             <!-- Breadcrumb Header -->
             <div class="profile-breadcrumb">
                 <a href="javascript:void(0)" id="btnBreadcrumbHome"><i class="fas fa-users"></i> Users</a>
@@ -53,9 +43,13 @@
                 <div class="profile-header-flex-wrapper">
                     <!-- Left: Avatar + Identity details -->
                     <div class="profile-header-left">
-                        <div class="profile-avatar-container">
-                            <div class="profile-avatar-circle" id="myProfileAvatar">-</div>
+                        <div class="profile-avatar-container" style="position:relative; cursor:pointer;" onclick="document.getElementById('profileAvatarInput').click()" title="Click to update Profile Picture">
+                            <div class="profile-avatar-circle" id="myProfileAvatar" style="overflow:hidden;">-</div>
                             <div class="profile-online-dot" id="myProfileStatusDot"></div>
+                            <button type="button" id="btnUploadProfileDp" style="position:absolute; bottom:-2px; left:-2px; width:26px; height:26px; border-radius:50%; background:#2563eb; color:#fff; border:2px solid #fff; display:flex; align-items:center; justify-content:center; font-size:0.7rem; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.2);" title="Update Profile DP">
+                                <i class="fas fa-camera"></i>
+                            </button>
+                            <input type="file" id="profileAvatarInput" accept="image/*" style="display:none;">
                         </div>
                         <div class="profile-header-info">
                             <div class="profile-name-row">
@@ -148,7 +142,7 @@
             </div>
 
             <!-- Profile Content Grid (3 Columns matching Image 0) -->
-            <div class="profile-content-grid" style="grid-template-columns: 1fr 1.1fr 1fr; gap: 1.25rem;">
+            <div id="profileTabOverview" class="profile-content-grid" style="grid-template-columns: 1fr 1.1fr 1fr; gap: 1.25rem;">
                 <!-- Column 1: User Information & Recent Activity -->
                 <div>
                     <!-- User Information Card -->
@@ -360,18 +354,17 @@
                             <span class="badge-pill-outline" style="background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;font-size:0.75rem;">Enabled</span>
                         </div>
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.1rem;font-size:0.82rem;">
-                            <span style="color:#64748b;">Last Password Change</span>
-                            <span style="font-weight:600;color:#1e293b;">12 Jul 2026, 11:20 AM</span>
+                            <span style="color:#64748b;">Last Profile Update</span>
+                            <span id="secLastPasswordChange" style="font-weight:600;color:#1e293b;">--</span>
                         </div>
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.1rem;font-size:0.82rem;">
-                            <span style="color:#64748b;">Active Sessions</span>
-                            <span style="font-weight:600;color:#1e293b;">2 Sessions</span>
+                            <span style="color:#64748b;">Recent Logins</span>
+                            <span id="secActiveSessions" style="font-weight:600;color:#1e293b;">--</span>
                         </div>
                         <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;">
-                            <span style="color:#64748b;">Security Question</span>
+                            <span style="color:#64748b;">Account Status</span>
                             <div style="display:flex;align-items:center;gap:0.5rem;">
-                                <span style="font-weight:600;color:#1e293b;">Configured</span>
-                                <button class="btn btn-outline" style="font-size:0.75rem;padding:0.25rem 0.6rem;border-radius:6px;">Manage</button>
+                                <span id="secAccountStatus" style="font-weight:600;color:#15803d;">Active</span>
                             </div>
                         </div>
                     </div>
@@ -385,29 +378,29 @@
                             <div class="quick-stat-box">
                                 <div class="quick-stat-icon" style="background:#eff6ff;color:#3b82f6;"><i class="fas fa-users"></i></div>
                                 <div>
-                                    <div class="quick-stat-val" id="statUsersManaged">18</div>
-                                    <div class="quick-stat-lbl">Users Managed</div>
+                                    <div class="quick-stat-val" id="statUsersManaged">--</div>
+                                    <div class="quick-stat-lbl" id="statUsersManagedLbl">Users</div>
                                 </div>
                             </div>
                             <div class="quick-stat-box">
                                 <div class="quick-stat-icon" style="background:#f0fdf4;color:#10b981;"><i class="fas fa-lock"></i></div>
                                 <div>
-                                    <div class="quick-stat-val" id="statTotalPermissions">126</div>
-                                    <div class="quick-stat-lbl">Permissions</div>
+                                    <div class="quick-stat-val" id="statTotalPermissions">--</div>
+                                    <div class="quick-stat-lbl" id="statTotalPermissionsLbl">Permissions</div>
                                 </div>
                             </div>
                             <div class="quick-stat-box">
                                 <div class="quick-stat-icon" style="background:#f0fdfa;color:#14b8a6;"><i class="fas fa-shield-check"></i></div>
                                 <div>
-                                    <div class="quick-stat-val" id="statSystemAccess">98%</div>
-                                    <div class="quick-stat-lbl">System Access</div>
+                                    <div class="quick-stat-val" id="statSystemAccess">--</div>
+                                    <div class="quick-stat-lbl" id="statSystemAccessLbl">System Access</div>
                                 </div>
                             </div>
                             <div class="quick-stat-box">
                                 <div class="quick-stat-icon" style="background:#eff6ff;color:#2563eb;"><i class="fas fa-chart-line"></i></div>
                                 <div>
-                                    <div class="quick-stat-val" id="statUptimeAccess">100%</div>
-                                    <div class="quick-stat-lbl">Uptime Access</div>
+                                    <div class="quick-stat-val" id="statUptimeAccess">--</div>
+                                    <div class="quick-stat-lbl" id="statUptimeAccessLbl">Orders Created</div>
                                 </div>
                             </div>
                         </div>
@@ -420,23 +413,169 @@
                         </div>
                         <div class="assigned-overview-list">
                             <div class="assigned-overview-row">
-                                <span class="assigned-overview-label">Teams Managed</span>
-                                <span class="assigned-overview-val" id="overviewTeamsManaged">6</span>
+                                <span class="assigned-overview-label" id="overviewRow1Lbl">Departments</span>
+                                <span class="assigned-overview-val" id="overviewTeamsManaged">--</span>
                             </div>
                             <div class="assigned-overview-row">
-                                <span class="assigned-overview-label">Users Managed</span>
-                                <span class="assigned-overview-val" id="overviewUsersManaged">18</span>
+                                <span class="assigned-overview-label" id="overviewRow2Lbl">Total Users</span>
+                                <span class="assigned-overview-val" id="overviewUsersManaged">--</span>
                             </div>
                             <div class="assigned-overview-row">
-                                <span class="assigned-overview-label">Roles Created</span>
-                                <span class="assigned-overview-val" id="overviewRolesCreated">7</span>
+                                <span class="assigned-overview-label" id="overviewRow3Lbl">Roles Defined</span>
+                                <span class="assigned-overview-val" id="overviewRolesCreated">--</span>
                             </div>
                             <div class="assigned-overview-row">
                                 <span class="assigned-overview-label">Last Activity</span>
-                                <span class="assigned-overview-val" id="overviewLastActivity">Today, 02:45 PM</span>
+                                <span class="assigned-overview-val" id="overviewLastActivity">--</span>
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 2: ACTIVITY & HISTORY -->
+            <div id="profileTabActivity" class="profile-subtab-panel" style="display:none;">
+                <div class="profile-card-panel">
+                    <div class="profile-card-header" style="flex-wrap:wrap; gap:0.75rem;">
+                        <div>
+                            <h3 class="profile-card-title" style="margin:0;">Activity &amp; History</h3>
+                            <div style="font-size:0.78rem; color:#64748b; margin-top:2px;">Real-time audit trail from system logs, lead updates &amp; orders</div>
+                        </div>
+                        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                            <select id="actFilterType" style="padding:0.4rem 0.7rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; color:#1e293b;">
+                                <option value="all">All Activities</option>
+                                <option value="system">System / Auth</option>
+                                <option value="lead">Leads</option>
+                                <option value="order">Orders</option>
+                            </select>
+                            <input type="text" id="actSearchInput" placeholder="Search activity..." style="padding:0.4rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; min-width:190px;">
+                        </div>
+                    </div>
+                    <div id="fullActivityList" style="display:flex; flex-direction:column; gap:0.65rem;"></div>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 3: ROLES & PERMISSIONS -->
+            <div id="profileTabPermissions" class="profile-subtab-panel" style="display:none;">
+                <div class="profile-card-panel" style="margin-bottom:1.25rem;">
+                    <div class="profile-card-header">
+                        <h3 class="profile-card-title">Role &amp; Access Summary</h3>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:1rem;">
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0.9rem;">
+                            <div style="font-size:0.72rem; color:#64748b; font-weight:700; text-transform:uppercase;">Primary Role</div>
+                            <div id="tabPermRoleName" style="font-size:1.05rem; font-weight:800; color:#7e22ce; margin-top:0.25rem;">--</div>
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0.9rem;">
+                            <div style="font-size:0.72rem; color:#64748b; font-weight:700; text-transform:uppercase;">Department</div>
+                            <div id="tabPermDeptName" style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-top:0.25rem;">--</div>
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0.9rem;">
+                            <div style="font-size:0.72rem; color:#64748b; font-weight:700; text-transform:uppercase;">Access Tier</div>
+                            <div id="tabPermAccessTier" style="font-size:1.05rem; font-weight:800; color:#15803d; margin-top:0.25rem;">--</div>
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0.9rem;">
+                            <div style="font-size:0.72rem; color:#64748b; font-weight:700; text-transform:uppercase;">Modules Granted</div>
+                            <div id="tabPermModuleCount" style="font-size:1.05rem; font-weight:800; color:#2563eb; margin-top:0.25rem;">--</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="profile-card-panel">
+                    <div class="profile-card-header">
+                        <h3 class="profile-card-title">Module Access Matrix</h3>
+                    </div>
+                    <div id="fullPermissionsMatrix" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:0.75rem;"></div>
+                    <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid #e2e8f0;">
+                        <div style="font-size:0.78rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:0.5rem;">Assigned Permission Keys</div>
+                        <div id="rawPermissionTags" style="display:flex; flex-wrap:wrap; gap:0.4rem;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 4: DEVICES -->
+            <div id="profileTabDevices" class="profile-subtab-panel" style="display:none;">
+                <div class="profile-card-panel" style="margin-bottom:1.25rem;">
+                    <div class="profile-card-header">
+                        <h3 class="profile-card-title">Current Active Device</h3>
+                        <span class="badge-pill-outline" style="background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;font-size:0.75rem;">Online Now</span>
+                    </div>
+                    <div id="currentDeviceCard" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:1rem;"></div>
+                </div>
+                <div class="profile-card-panel">
+                    <div class="profile-card-header">
+                        <h3 class="profile-card-title">Known IP Addresses &amp; Recent Sessions</h3>
+                    </div>
+                    <div id="knownDevicesList" style="display:flex; flex-direction:column; gap:0.65rem;"></div>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 5: LOGIN HISTORY -->
+            <div id="profileTabLoginHistory" class="profile-subtab-panel" style="display:none;">
+                <div class="profile-card-panel">
+                    <div class="profile-card-header" style="flex-wrap:wrap; gap:0.75rem;">
+                        <div>
+                            <h3 class="profile-card-title" style="margin:0;">Login History</h3>
+                            <div style="font-size:0.78rem; color:#64748b; margin-top:2px;">Authentication events recorded in system logs</div>
+                        </div>
+                        <input type="text" id="loginHistorySearch" placeholder="Filter by IP or action..." style="padding:0.4rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; min-width:200px;">
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.83rem;">
+                            <thead>
+                                <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; color:#475569; text-align:left; font-size:0.73rem; text-transform:uppercase;">
+                                    <th style="padding:0.7rem 0.85rem;">#</th>
+                                    <th style="padding:0.7rem 0.85rem;">Date &amp; Time</th>
+                                    <th style="padding:0.7rem 0.85rem;">Action</th>
+                                    <th style="padding:0.7rem 0.85rem;">IP Address</th>
+                                    <th style="padding:0.7rem 0.85rem;">Details</th>
+                                    <th style="padding:0.7rem 0.85rem;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fullLoginHistoryBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 6: PREFERENCES -->
+            <div id="profileTabPreferences" class="profile-subtab-panel" style="display:none;">
+                <div class="profile-card-panel" style="max-width:680px;">
+                    <div class="profile-card-header">
+                        <h3 class="profile-card-title">Workspace Preferences</h3>
+                    </div>
+                    <form id="profilePreferencesForm" style="display:flex; flex-direction:column; gap:1.1rem;">
+                        <div>
+                            <label for="prefLanguage" class="premium-label" style="display:block; margin-bottom:0.35rem;">Preferred CRM Language</label>
+                            <select id="prefLanguage" class="form-control-premium">
+                                <option value="English">English</option>
+                                <option value="Kannada">Kannada</option>
+                                <option value="Hindi">Hindi</option>
+                                <option value="Tamil">Tamil</option>
+                                <option value="Telugu">Telugu</option>
+                                <option value="Malayalam">Malayalam</option>
+                                <option value="Marathi">Marathi</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 1rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                            <div>
+                                <div style="font-weight:700; font-size:0.86rem; color:#1e293b;">Compact Sidebar by Default</div>
+                                <div style="font-size:0.75rem; color:#64748b;">Keep the left navigation sidebar minimized across pages</div>
+                            </div>
+                            <input type="checkbox" id="prefCompactSidebar" style="width:18px; height:18px; cursor:pointer;">
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 1rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                            <div>
+                                <div style="font-weight:700; font-size:0.86rem; color:#1e293b;">Desktop &amp; Sound Notifications</div>
+                                <div style="font-size:0.75rem; color:#64748b;">Play alert chime for new WhatsApp messages and lead assignments</div>
+                            </div>
+                            <input type="checkbox" id="prefSoundAlerts" style="width:18px; height:18px; cursor:pointer;">
+                        </div>
+                        <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                            <button type="submit" class="btn" style="background:#2563eb; color:#fff; padding:0.55rem 1.4rem; border-radius:8px; font-weight:700;">
+                                <i class="fas fa-check"></i> Save Preferences
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
 

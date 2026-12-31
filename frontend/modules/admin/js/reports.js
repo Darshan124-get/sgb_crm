@@ -31,18 +31,42 @@ document.addEventListener('DOMContentLoaded', () => {
         await fetchTelecallerPerformance();
     }
 
+    function fmtLocalDate(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
     function setupTcEvents() {
         const btnToday = document.getElementById('btnTcPeriodToday');
         const btnMonth = document.getElementById('btnTcPeriodMonth');
         const btnCustom = document.getElementById('btnTcPeriodCustom');
         const monthContainer = document.getElementById('tcMonthContainer');
         const customMonthContainer = document.getElementById('tcCustomMonthContainer');
+        const monthPicker = document.getElementById('tcMonthPicker');
+        const customStartInput = document.getElementById('tcCustomStartDate');
+        const customEndInput = document.getElementById('tcCustomEndDate');
+
+        const now = new Date();
+        const todayStr = fmtLocalDate(now);
+        const currentYm = todayStr.slice(0, 7);
+        if (monthPicker && !monthPicker.value) monthPicker.value = currentYm;
+        if (customStartInput && !customStartInput.value) customStartInput.value = `${currentYm}-01`;
+        if (customEndInput && !customEndInput.value) customEndInput.value = todayStr;
+        if (!tcState.startDate) {
+            tcState.startDate = todayStr;
+            tcState.endDate = todayStr;
+        }
 
         const btnYesterday = document.getElementById('btnTcPeriodYesterday');
         const btnWeek = document.getElementById('btnTcPeriodWeek');
 
         if (btnToday) {
             btnToday.onclick = () => {
+                const t = fmtLocalDate(new Date());
+                tcState.startDate = t;
+                tcState.endDate = t;
                 setTcPeriod('day', btnToday);
                 if (monthContainer) monthContainer.style.display = 'none';
                 if (customMonthContainer) customMonthContainer.style.display = 'none';
@@ -52,6 +76,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnYesterday) {
             btnYesterday.onclick = () => {
+                const d = new Date();
+                d.setDate(d.getDate() - 1);
+                const yStr = fmtLocalDate(d);
+                tcState.startDate = yStr;
+                tcState.endDate = yStr;
                 setTcPeriod('day', btnYesterday);
                 if (monthContainer) monthContainer.style.display = 'none';
                 if (customMonthContainer) customMonthContainer.style.display = 'none';
@@ -61,6 +90,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnWeek) {
             btnWeek.onclick = () => {
+                const endD = new Date();
+                const startD = new Date(endD);
+                const dow = startD.getDay(); // 0=Sun..6=Sat
+                const diffToMon = dow === 0 ? 6 : dow - 1;
+                startD.setDate(startD.getDate() - diffToMon);
+                tcState.startDate = fmtLocalDate(startD);
+                tcState.endDate = fmtLocalDate(endD);
                 setTcPeriod('day', btnWeek);
                 if (monthContainer) monthContainer.style.display = 'none';
                 if (customMonthContainer) customMonthContainer.style.display = 'none';
@@ -70,6 +106,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnMonth) {
             btnMonth.onclick = () => {
+                const ym = (monthPicker && monthPicker.value) ? monthPicker.value : fmtLocalDate(new Date()).slice(0, 7);
+                tcState.selectedMonth = ym;
+                const [y, m] = ym.split('-').map(Number);
+                const lastDay = new Date(y, m, 0).getDate();
+                tcState.startDate = `${ym}-01`;
+                tcState.endDate = `${ym}-${String(lastDay).padStart(2, '0')}`;
                 setTcPeriod('month', btnMonth);
                 if (monthContainer) monthContainer.style.display = 'flex';
                 if (customMonthContainer) customMonthContainer.style.display = 'none';
@@ -82,6 +124,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 setTcPeriod('custom', btnCustom);
                 if (monthContainer) monthContainer.style.display = 'none';
                 if (customMonthContainer) customMonthContainer.style.display = 'flex';
+                tcState.startDate = (customStartInput && customStartInput.value) ? customStartInput.value : `${fmtLocalDate(new Date()).slice(0, 7)}-01`;
+                tcState.endDate = (customEndInput && customEndInput.value) ? customEndInput.value : fmtLocalDate(new Date());
                 fetchTelecallerPerformance();
             };
         }
@@ -89,7 +133,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnApplyMonth = document.getElementById('btnTcApplyMonth');
         if (btnApplyMonth) {
             btnApplyMonth.onclick = () => {
-                tcState.selectedMonth = document.getElementById('tcMonthPicker').value;
+                const ym = (monthPicker && monthPicker.value) ? monthPicker.value : fmtLocalDate(new Date()).slice(0, 7);
+                tcState.selectedMonth = ym;
+                const [y, m] = ym.split('-').map(Number);
+                const lastDay = new Date(y, m, 0).getDate();
+                tcState.startDate = `${ym}-01`;
+                tcState.endDate = `${ym}-${String(lastDay).padStart(2, '0')}`;
                 fetchTelecallerPerformance();
             };
         }
@@ -97,8 +146,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnApplyCustom = document.getElementById('btnTcApplyCustomMonths');
         if (btnApplyCustom) {
             btnApplyCustom.onclick = () => {
-                tcState.fromMonth = document.getElementById('tcFromMonthSelect').value;
-                tcState.toMonth = document.getElementById('tcToMonthSelect').value;
+                if (customStartInput && customStartInput.value) tcState.startDate = customStartInput.value;
+                if (customEndInput && customEndInput.value) tcState.endDate = customEndInput.value;
+                if (tcState.startDate && tcState.endDate && tcState.startDate > tcState.endDate) {
+                    const tmp = tcState.startDate;
+                    tcState.startDate = tcState.endDate;
+                    tcState.endDate = tmp;
+                }
                 fetchTelecallerPerformance();
             };
         }
@@ -157,12 +211,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchTelecallerPerformance() {
         try {
             let url = `${window.API_URL}/reports/telecaller-performance?period=${tcState.period}&telecaller_id=${tcState.telecallerId}`;
+            if (tcState.startDate) url += `&start_date=${encodeURIComponent(tcState.startDate)}`;
+            if (tcState.endDate) url += `&end_date=${encodeURIComponent(tcState.endDate)}`;
             if (tcState.period === 'month' && tcState.selectedMonth) {
-                url += `&month=${tcState.selectedMonth}`;
-            }
-            if (tcState.period === 'custom') {
-                if (tcState.fromMonth) url += `&from_month=${tcState.fromMonth}`;
-                if (tcState.toMonth) url += `&to_month=${tcState.toMonth}`;
+                url += `&month=${encodeURIComponent(tcState.selectedMonth)}`;
             }
 
             const res = await fetch(url, {
@@ -185,30 +237,94 @@ document.addEventListener('DOMContentLoaded', () => {
         // Date Label
         const dateLabel = document.getElementById('tcReportDateLabel');
         if (dateLabel) {
-            if (tcState.period === 'day') {
-                dateLabel.textContent = `Date: ${start_date || 'Today'}`;
-            } else if (tcState.period === 'month') {
-                dateLabel.textContent = `Month: ${tcState.selectedMonth || 'August 2026'}`;
+            if (tcState.period === 'month') {
+                dateLabel.textContent = `Month: ${tcState.selectedMonth || (start_date ? start_date.slice(0, 7) : '')} (${start_date} to ${end_date})`;
+            } else if (start_date && end_date && start_date !== end_date) {
+                dateLabel.textContent = `Date: ${start_date} to ${end_date}`;
             } else {
-                dateLabel.textContent = `Comparative Period: June - August 2026`;
+                dateLabel.textContent = `Date: ${start_date || 'Today'}`;
             }
         }
 
-        // KPI Summary Cards
+        // KPI Summary Cards (100% Live Database Data)
+        const fmtTalkTime = (sec) => {
+            const totalSec = Math.max(0, Math.round(Number(sec) || 0));
+            const h = Math.floor(totalSec / 3600);
+            const m = Math.floor((totalSec % 3600) / 60);
+            const s = totalSec % 60;
+            return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+        };
+        const renderDelta = (elId, cur, prev) => {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const c = Number(cur) || 0;
+            const p = Number(prev) || 0;
+            if (p === 0 && c === 0) {
+                el.style.color = '#64748b';
+                el.innerHTML = `0.0% <span style="color: #94a3b8; font-weight: 400;">vs prev</span>`;
+                return;
+            }
+            if (p === 0) {
+                el.style.color = '#10b981';
+                el.innerHTML = `<i class="fa-solid fa-arrow-up"></i> +100% <span style="color: #94a3b8; font-weight: 400;">vs prev</span>`;
+                return;
+            }
+            const pct = (((c - p) / p) * 100).toFixed(1);
+            const isUp = Number(pct) >= 0;
+            el.style.color = isUp ? '#10b981' : '#ef4444';
+            el.innerHTML = `<i class="fa-solid fa-arrow-${isUp ? 'up' : 'down'}"></i> ${isUp ? '+' : ''}${pct}% <span style="color: #94a3b8; font-weight: 400;">vs prev</span>`;
+        };
+
+        const prevTotals = data.prev_totals || {};
+        const totalCallsVal = Number(totals.no_of_calls) || 0;
+        const connCallsVal = Number(totals.calls_connected) || 0;
+        const talkTimeSec = Number(totals.total_talk_time_seconds) || 0;
+        const newLeadsVal = Number(totals.new_leads_given ?? totals.new_leads_called) || 0;
+        const folVal = Number(totals.followups_count) || 0;
+        const compVal = Number(totals.complaints_count) || 0;
+        const soldVal = Number(totals.sold_count) || 0;
+        const convRateVal = newLeadsVal > 0
+            ? Number(((soldVal / newLeadsVal) * 100).toFixed(2))
+            : (connCallsVal > 0 ? Number(((soldVal / connCallsVal) * 100).toFixed(2)) : 0);
+
         const elTotal = document.getElementById('tcKpiTotalCalls');
-        if (elTotal) elTotal.textContent = totals.no_of_calls || (comparative_totals.calls_made ? comparative_totals.calls_made.aug : 0);
+        if (elTotal) elTotal.textContent = totalCallsVal.toLocaleString('en-IN');
+        renderDelta('tcKpiTotalCallsDelta', totalCallsVal, prevTotals.no_of_calls);
 
         const elConn = document.getElementById('tcKpiConnected');
-        if (elConn) elConn.textContent = totals.calls_connected || (comparative_totals.calls_conn ? comparative_totals.calls_conn.aug : 0);
+        if (elConn) elConn.textContent = connCallsVal.toLocaleString('en-IN');
+        renderDelta('tcKpiConnectedDelta', connCallsVal, prevTotals.calls_connected);
+
+        const elTalk = document.getElementById('tcKpiTalkTime');
+        if (elTalk) elTalk.textContent = fmtTalkTime(talkTimeSec);
+        renderDelta('tcKpiTalkTimeDelta', talkTimeSec, prevTotals.total_talk_time_seconds);
 
         const elSold = document.getElementById('tcKpiSold');
-        if (elSold) elSold.textContent = totals.sold_and_value || (comparative_totals.sold_val ? comparative_totals.sold_val.aug : '0 - ₹0');
+        if (elSold) elSold.textContent = totals.sold_and_value || '0 - ₹0';
 
         const elNewCalled = document.getElementById('tcKpiNewLeadsCalled');
-        if (elNewCalled) elNewCalled.textContent = totals.new_leads_called || totals.no_of_calls || 0;
+        if (elNewCalled) elNewCalled.textContent = newLeadsVal.toLocaleString('en-IN');
+        renderDelta('tcKpiNewLeadsDelta', newLeadsVal, prevTotals.new_leads_called);
 
         const elFolComp = document.getElementById('tcKpiFollowupsComplaints');
-        if (elFolComp) elFolComp.textContent = `${totals.followups_count || 18} / ${totals.complaints_count || 1}`;
+        if (elFolComp) elFolComp.textContent = `${folVal} / ${compVal}`;
+        renderDelta('tcKpiFollowupsDelta', folVal + compVal, (Number(prevTotals.followups_count) || 0) + (Number(prevTotals.complaints_count) || 0));
+
+        const elConvRate = document.getElementById('tcKpiConversionRate');
+        if (elConvRate) elConvRate.textContent = `${convRateVal.toFixed(2)}%`;
+        renderDelta('tcKpiConversionDelta', convRateVal, prevTotals.conversion_rate);
+
+        // Conversion Funnel (Live Database Data)
+        const elFTotal = document.getElementById('tcFunnelTotalCalls');
+        if (elFTotal) elFTotal.textContent = totalCallsVal.toLocaleString('en-IN');
+        const elFConn = document.getElementById('tcFunnelConnected');
+        if (elFConn) elFConn.textContent = connCallsVal.toLocaleString('en-IN');
+        const elFLeads = document.getElementById('tcFunnelLeads');
+        if (elFLeads) elFLeads.textContent = newLeadsVal.toLocaleString('en-IN');
+        const elFSold = document.getElementById('tcFunnelSold');
+        if (elFSold) elFSold.textContent = soldVal.toLocaleString('en-IN');
+        const elFRate = document.getElementById('tcFunnelRate');
+        if (elFRate) elFRate.textContent = `Overall Conversion Rate: ${convRateVal.toFixed(2)}%`;
 
         const table = document.getElementById('telecallerMatrixTable');
         const tbody = document.getElementById('telecallerMatrixBody');
@@ -217,98 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!table || !tbody) return;
 
         // DYNAMIC TABLE RENDERING BASED ON PERIOD
-        if (tcState.period === 'custom') {
-            const months = data.months_labels || ['June', 'July', 'Aug'];
-            const mCount = months.length;
-
-            let row1Html = `<tr style="background: #e2e8f0; border-bottom: 1px solid #cbd5e1; color: #1e293b; font-size: 0.725rem; font-weight: 800; text-transform: uppercase;">`;
-            row1Html += `<th rowspan="2" style="padding: 0.75rem; border-right: 1px solid #cbd5e1; text-align: left; vertical-align: middle;">Telecaller</th>`;
-            row1Html += `<th colspan="${mCount}" style="padding: 0.5rem; border-right: 1px solid #cbd5e1; text-align: center; background: #dbeafe;">No of calls Made</th>`;
-            row1Html += `<th colspan="${mCount}" style="padding: 0.5rem; border-right: 1px solid #cbd5e1; text-align: center; background: #e0e7ff;">No of calls connected</th>`;
-            row1Html += `<th colspan="${mCount}" style="padding: 0.5rem; border-right: 1px solid #cbd5e1; text-align: center; background: #fae8ff;">Connection Ratio</th>`;
-            row1Html += `<th colspan="${mCount}" style="padding: 0.5rem; border-right: 1px solid #cbd5e1; text-align: center; background: #dcfce7;">Value of product sold</th>`;
-            row1Html += `<th colspan="${mCount * 2}" style="padding: 0.5rem; text-align: center; background: #fef3c7;">No of products Sold</th>`;
-            row1Html += `</tr>`;
-
-            let row2Html = `<tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; color: #334155; font-size: 0.7rem; font-weight: 700; text-align: center;">`;
-            months.forEach((m, idx) => { row2Html += `<th style="padding: 0.4rem; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${m}</th>`; });
-            months.forEach((m, idx) => { row2Html += `<th style="padding: 0.4rem; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${m}</th>`; });
-            months.forEach((m, idx) => { row2Html += `<th style="padding: 0.4rem; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${m}</th>`; });
-            months.forEach((m, idx) => { row2Html += `<th style="padding: 0.4rem; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${m}</th>`; });
-            months.forEach(m => { row2Html += `<th style="padding: 0.4rem 0.2rem;" colspan="2">${m}<br><span style="font-size:0.65rem; color:#64748b;">(Trolley | Dumper)</span></th>`; });
-            row2Html += `</tr>`;
-
-            table.querySelector('thead').innerHTML = row1Html + row2Html;
-
-            tbody.innerHTML = '';
-            comparative_matrix.forEach(row => {
-                const tr = document.createElement('tr');
-                tr.style.borderBottom = '1px solid #f1f5f9';
-
-                let rowCells = `<td style="padding: 0.75rem 0.85rem; font-weight: 800; color: #1e293b; border-right: 1px solid #cbd5e1;">${row.telecaller}</td>`;
-
-                // Calls Made
-                months.forEach((m, idx) => {
-                    const val = (row.calls_made && row.calls_made[m] !== undefined) ? row.calls_made[m].toLocaleString() : '0';
-                    rowCells += `<td style="padding: 0.75rem 0.5rem; text-align: center; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-
-                // Calls Connected
-                months.forEach((m, idx) => {
-                    const val = (row.calls_conn && row.calls_conn[m] !== undefined) ? row.calls_conn[m].toLocaleString() : '0';
-                    rowCells += `<td style="padding: 0.75rem 0.5rem; text-align: center; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-
-                // Connection Ratio
-                months.forEach((m, idx) => {
-                    const val = (row.conn_ratio && row.conn_ratio[m] !== undefined) ? row.conn_ratio[m] : '0.0%';
-                    rowCells += `<td style="padding: 0.75rem 0.5rem; text-align: center; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-
-                // Value Sold
-                months.forEach((m, idx) => {
-                    const val = (row.sold_val && row.sold_val[m] !== undefined) ? row.sold_val[m] : '₹0';
-                    rowCells += `<td style="padding: 0.75rem 0.5rem; text-align: center; font-weight: 600; color: #047857; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-
-                // Products Sold (Trolley & Dumper)
-                months.forEach((m) => {
-                    const p = (row.products && row.products[m]) ? row.products[m] : { trolley: 0, dumper: 0 };
-                    rowCells += `<td style="padding: 0.75rem 0.5rem; text-align: center;">${p.trolley || 0}</td>`;
-                    rowCells += `<td style="padding: 0.75rem 0.5rem; text-align: center;">${p.dumper || 0}</td>`;
-                });
-
-                tr.innerHTML = rowCells;
-                tbody.appendChild(tr);
-            });
-
-            if (tfoot) {
-                let footCells = `<td style="padding: 0.85rem; border-right: 1px solid #cbd5e1;">TEAM TOTAL</td>`;
-                months.forEach((m, idx) => {
-                    const val = comparative_totals.calls_made && comparative_totals.calls_made[m] !== undefined ? comparative_totals.calls_made[m].toLocaleString() : '0';
-                    footCells += `<td style="padding: 0.85rem; text-align: center; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-                months.forEach((m, idx) => {
-                    const val = comparative_totals.calls_conn && comparative_totals.calls_conn[m] !== undefined ? comparative_totals.calls_conn[m].toLocaleString() : '0';
-                    footCells += `<td style="padding: 0.85rem; text-align: center; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-                months.forEach((m, idx) => {
-                    const val = comparative_totals.conn_ratio && comparative_totals.conn_ratio[m] !== undefined ? comparative_totals.conn_ratio[m] : '0.0%';
-                    footCells += `<td style="padding: 0.85rem; text-align: center; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-                months.forEach((m, idx) => {
-                    const val = comparative_totals.sold_val && comparative_totals.sold_val[m] !== undefined ? comparative_totals.sold_val[m] : '₹0';
-                    footCells += `<td style="padding: 0.85rem; text-align: center; color: #047857; ${idx === mCount - 1 ? 'border-right: 1px solid #cbd5e1;' : ''}">${val}</td>`;
-                });
-                months.forEach((m) => {
-                    const p = (comparative_totals.products && comparative_totals.products[m]) ? comparative_totals.products[m] : { trolley: 0, dumper: 0 };
-                    footCells += `<td style="padding: 0.85rem; text-align: center;">${p.trolley || 0}</td>`;
-                    footCells += `<td style="padding: 0.85rem; text-align: center;">${p.dumper || 0}</td>`;
-                });
-
-                tfoot.innerHTML = `<tr style="background: #fef08a; font-weight: 800; border-top: 2px solid #cbd5e1; color: #0f172a;">${footCells}</tr>`;
-            }
-        } else if (tcState.period === 'month') {
+        if (tcState.period === 'month') {
             // SINGLE MONTH VIEW (Total calls, calls connected, connection ratio %, sold value, followups, not interested, calls remaining, complaints)
             table.querySelector('thead').innerHTML = `
                 <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; color: #334155; text-transform: uppercase; font-size: 0.725rem; letter-spacing: 0.05em;">
@@ -361,10 +386,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } else {
             // TODAY (DAILY) VIEW
+            const callsHeaderLabel = (start_date && end_date && start_date !== end_date) ? 'No Of Calls' : 'No Of Calls Today';
             table.querySelector('thead').innerHTML = `
                 <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; color: #334155; text-transform: uppercase; font-size: 0.725rem; letter-spacing: 0.05em;">
                     <th style="padding: 0.85rem 1rem; font-weight: 800;">Telecaller</th>
-                    <th style="padding: 0.85rem 1rem; font-weight: 800; text-align: center;">No Of Calls Today</th>
+                    <th style="padding: 0.85rem 1rem; font-weight: 800; text-align: center;">${callsHeaderLabel}</th>
                     <th style="padding: 0.85rem 1rem; font-weight: 800; text-align: center;">Calls Connected</th>
                     <th style="padding: 0.85rem 1rem; font-weight: 800; text-align: center;">Sold & Value</th>
                     <th style="padding: 0.85rem 1rem; font-weight: 800; text-align: center;">New Leads Given</th>
@@ -421,30 +447,35 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Render Analytics Charts
-        renderTcCharts(matrix, totals);
+        renderTcCharts(matrix, totals, data);
     }
 
-    function renderTcCharts(matrix, totals) {
+    function renderTcCharts(matrix, totals, data = {}) {
         if (typeof Chart === 'undefined') return;
 
         const labels = matrix.map(m => m.telecaller);
         const callsData = matrix.map(m => m.no_of_calls);
         const connectedData = matrix.map(m => m.calls_connected);
 
-        // 1. Line Chart: Calls Overview Trend
+        // 1. Line Chart: Calls Overview Trend (Live Hourly Buckets)
         const overviewCanvas = document.getElementById('tcCallsOverviewChart');
         if (overviewCanvas) {
             const ctx = overviewCanvas.getContext('2d');
             if (tcCharts.overviewChart) tcCharts.overviewChart.destroy();
+            const hourly = data.hourly_overview || {
+                labels: ['12 AM', '3 AM', '6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'],
+                total_calls: Array(8).fill(0),
+                connected_calls: Array(8).fill(0)
+            };
 
             tcCharts.overviewChart = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: ['12 AM', '3 AM', '6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'],
+                    labels: hourly.labels,
                     datasets: [
                         {
                             label: 'Total Calls',
-                            data: [120, 310, 450, 780, 890, 680, 1120, 640],
+                            data: hourly.total_calls,
                             borderColor: '#3b82f6',
                             backgroundColor: 'rgba(59, 130, 246, 0.1)',
                             fill: true,
@@ -454,7 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         },
                         {
                             label: 'Connected Calls',
-                            data: [40, 120, 210, 390, 420, 310, 520, 290],
+                            data: hourly.connected_calls,
                             borderColor: '#10b981',
                             backgroundColor: 'rgba(16, 185, 129, 0.05)',
                             fill: true,
@@ -531,13 +562,20 @@ document.addEventListener('DOMContentLoaded', () => {
             const ctx = talkCanvas.getContext('2d');
             if (tcCharts.talkTimeChart) tcCharts.talkTimeChart.destroy();
 
+            const topTalkRows = [...matrix]
+                .sort((a, b) => (Number(b.talk_time_seconds) || 0) - (Number(a.talk_time_seconds) || 0))
+                .slice(0, 7);
+            const talkLabels = topTalkRows.map(r => r.telecaller);
+            const talkHours = topTalkRows.map(r => Number(((Number(r.talk_time_seconds) || 0) / 3600).toFixed(2)));
+            const talkSecs = topTalkRows.map(r => Number(r.talk_time_seconds) || 0);
+
             tcCharts.talkTimeChart = new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: labels.length ? labels : ['Amaresh', 'Hari', 'Kavya', 'Mandara', 'Shaila', 'Shashi', 'Sheela'],
+                    labels: talkLabels,
                     datasets: [{
                         label: 'Talk Time (Hours)',
-                        data: [7.2, 5.1, 11.7, 8.0, 2.6, 4.7, 9.1],
+                        data: talkHours,
                         backgroundColor: '#a855f7',
                         borderRadius: 4
                     }]
@@ -545,7 +583,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const sec = talkSecs[context.dataIndex] || 0;
+                                    const h = Math.floor(sec / 3600);
+                                    const m = Math.floor((sec % 3600) / 60);
+                                    const s = sec % 60;
+                                    return `Talk Time: ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                                }
+                            }
+                        }
+                    },
                     scales: {
                         x: { grid: { display: false }, ticks: { font: { size: 10 } } },
                         y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } }
@@ -554,34 +605,35 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // 4. Line Chart: Call Trend (Last 3 Months)
+        // 4. Line Chart: Call Trend (Last 3 Months - Live Data)
         const trendCanvas = document.getElementById('tcCallTrendChart');
         if (trendCanvas) {
             const ctx = trendCanvas.getContext('2d');
             if (tcCharts.trendChart) tcCharts.trendChart.destroy();
+            const trend = data.monthly_trend || { labels: [], total_calls: [], connected_calls: [], leads: [] };
 
             tcCharts.trendChart = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: ['Feb \'26', 'Mar \'26', 'Apr \'26'],
+                    labels: trend.labels,
                     datasets: [
                         {
                             label: 'Total Calls',
-                            data: [2500, 3200, 3700],
+                            data: trend.total_calls,
                             borderColor: '#3b82f6',
                             tension: 0.3,
                             borderWidth: 3
                         },
                         {
                             label: 'Connected Calls',
-                            data: [1400, 1700, 2100],
+                            data: trend.connected_calls,
                             borderColor: '#10b981',
                             tension: 0.3,
                             borderWidth: 3
                         },
                         {
                             label: 'Leads',
-                            data: [550, 720, 950],
+                            data: trend.leads,
                             borderColor: '#f59e0b',
                             tension: 0.3,
                             borderWidth: 3
@@ -602,26 +654,25 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // 5. Donut Chart: Call Disposition
+        // 5. Donut Chart: Call Disposition (Live Data)
         const donutCanvas = document.getElementById('tcDonutChart');
         if (donutCanvas) {
             const donutCtx = donutCanvas.getContext('2d');
             if (tcCharts.donutChart) tcCharts.donutChart.destroy();
 
-            const unanswered = Math.max(0, (totals.no_of_calls || 3210) - (totals.calls_connected || 1842));
+            const disp = data.dispositions || {};
+            const connected = Number(disp.connected ?? totals.calls_connected) || 0;
+            const sold = Number(disp.sold ?? totals.sold_count) || 0;
+            const notInterested = Number(disp.not_interested ?? totals.not_interested) || 0;
+            const wrongNumber = Number(disp.wrong_number) || 0;
+            const unreachable = Number(disp.unreachable ?? Math.max(0, (Number(totals.no_of_calls) || 0) - connected)) || 0;
 
             tcCharts.donutChart = new Chart(donutCtx, {
                 type: 'doughnut',
                 data: {
                     labels: ['Connected', 'Sold', 'Not Interested', 'Wrong Number', 'Unreachable / RNR'],
                     datasets: [{
-                        data: [
-                            totals.calls_connected || 1842,
-                            totals.sold_count || 842,
-                            totals.not_interested || 286,
-                            156,
-                            unanswered || 84
-                        ],
+                        data: [connected, sold, notInterested, wrongNumber, unreachable],
                         backgroundColor: ['#10b981', '#059669', '#ef4444', '#f59e0b', '#cbd5e1'],
                         borderWidth: 2,
                         borderColor: '#ffffff',
@@ -1059,7 +1110,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 interaction: { mode: 'index', intersect: false },
                 scales: {
                     x: { grid: { display: false } },
-                    y1: { type: 'linear', display: true, position: 'left', beginAtZero: true, grid: { borderDash: [4, 4] }, ticks: { stepSize: 1 } },
+                    y1: { type: 'linear', display: true, position: 'left', beginAtZero: true, grid: { borderDash: [4, 4] }, ticks: { precision: 0, autoSkip: true, maxTicksLimit: 8 } },
                     y2: { type: 'linear', display: true, position: 'right', beginAtZero: true, grid: { display: false } }
                 }
             }

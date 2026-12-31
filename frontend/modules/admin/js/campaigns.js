@@ -13,6 +13,76 @@ document.addEventListener('DOMContentLoaded', () => {
     const globalModal = document.getElementById('globalModal');
     const campaignTableBody = document.getElementById('campaignTableBody');
     let campaignsList = [];
+    let visibleCampaigns = [];
+    const selectedCampaignIds = new Set();
+    const fltMonth = document.getElementById('fltCampaignMonth');
+    const fltYear = document.getElementById('fltCampaignYear');
+    const clearFiltersBtn = document.getElementById('clearCampaignFiltersBtn');
+    const globalSearch = document.getElementById('globalSearch');
+    const selectAllChk = document.getElementById('selectAllCampaignsChk');
+
+    const updateSelectedButtons = () => {
+        const cnt = selectedCampaignIds.size;
+        const bXl = document.getElementById('btnExportSelectedXlsx');
+        const bCsv = document.getElementById('btnExportSelectedCsv');
+        if (bXl) bXl.title = cnt > 0 ? `Export ${cnt} Selected Campaigns (Excel)` : 'Export All Visible Campaigns (Excel)';
+        if (bCsv) bCsv.title = cnt > 0 ? `Export ${cnt} Selected Campaigns (CSV)` : 'Export All Visible Campaigns (CSV)';
+    };
+
+    selectAllChk?.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        document.querySelectorAll('.camp-row-chk').forEach(chk => {
+            chk.checked = checked;
+            const cid = Number(chk.value);
+            if (checked) selectedCampaignIds.add(cid);
+            else selectedCampaignIds.delete(cid);
+        });
+        updateSelectedButtons();
+    });
+
+    window.toggleCampaignSelect = (id, checked) => {
+        if (checked) selectedCampaignIds.add(id);
+        else selectedCampaignIds.delete(id);
+        updateSelectedButtons();
+    };
+
+    if (fltYear) {
+        const curY = new Date().getFullYear();
+        fltYear.innerHTML = '<option value="">All Years</option>';
+        for (let y = curY + 1; y >= curY - 3; y--) {
+            fltYear.innerHTML += `<option value="${y}">${y}</option>`;
+        }
+    }
+
+    const applyCampaignFilters = () => {
+        const m = fltMonth?.value || '';
+        const y = fltYear?.value || '';
+        const q = (globalSearch?.value || '').trim().toLowerCase();
+        const filtered = campaignsList.filter(c => {
+            if (q) {
+                const hay = `${c.campaign_id || ''} ${c.tag_line || ''} ${c.product_name || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            if (m || y) {
+                const dt = c.created_at ? new Date(c.created_at) : null;
+                if (!dt || isNaN(dt.getTime())) return false;
+                if (m && (dt.getMonth() + 1) !== Number(m)) return false;
+                if (y && dt.getFullYear() !== Number(y)) return false;
+            }
+            return true;
+        });
+        renderTable(filtered);
+    };
+
+    fltMonth?.addEventListener('change', applyCampaignFilters);
+    fltYear?.addEventListener('change', applyCampaignFilters);
+    globalSearch?.addEventListener('input', applyCampaignFilters);
+    clearFiltersBtn?.addEventListener('click', () => {
+        if (fltMonth) fltMonth.value = '';
+        if (fltYear) fltYear.value = '';
+        if (globalSearch) globalSearch.value = '';
+        renderTable(campaignsList);
+    });
 
     // Load Data
     loadCampaigns();
@@ -41,7 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const data = await res.json();
             campaignsList = data;
-            renderTable(data);
+            applyCampaignFilters();
         } catch (error) {
             console.error('Error:', error);
             campaignTableBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: red;">Error loading campaigns</td></tr>`;
@@ -49,13 +119,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderTable(campaigns) {
+        visibleCampaigns = campaigns || [];
+        updateSelectedButtons();
+        if (selectAllChk) selectAllChk.checked = false;
         if (!campaigns || campaigns.length === 0) {
-            campaignTableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #64748b;">No campaigns found.</td></tr>`;
+            campaignTableBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #64748b;">No campaigns found.</td></tr>`;
             return;
         }
 
         campaignTableBody.innerHTML = campaigns.map(c => `
             <tr>
+                <td style="text-align:center;">
+                    <input type="checkbox" class="camp-row-chk" value="${c.id}" aria-label="Select campaign ${c.campaign_id}" ${selectedCampaignIds.has(c.id) ? 'checked' : ''} onchange="window.toggleCampaignSelect(${c.id}, this.checked)" style="cursor:pointer; width:15px; height:15px;">
+                </td>
                 <td style="font-weight: 600; color: #1e293b;">${c.campaign_id}</td>
                 <td>${c.tag_line || ''}</td>
                 <td><span style="font-weight: 600; color: #059669;">${c.product_name || '-'}</span></td>
@@ -65,7 +141,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${c.status.toUpperCase()}
                     </span>
                 </td>
-                <td class="action-btns">
+                <td class="action-btns" style="white-space:nowrap;">
+                    <button onclick="window.exportCampaignLeads(${c.id}, 'xlsx')" title="Export Leads (Excel)" style="color:#10b981;"><i class="fas fa-file-excel"></i></button>
+                    <button onclick="window.exportCampaignLeads(${c.id}, 'csv')" title="Export Leads (CSV)" style="color:#0284c7;"><i class="fas fa-file-csv"></i></button>
                     <button onclick="window.editCampaign(${c.id})" title="Edit"><i class="fas fa-edit"></i></button>
                     <button onclick="window.toggleCampaignStatus(${c.id})" title="${c.status === 'active' ? 'Deactivate' : 'Activate'}">
                         <i class="fas ${c.status === 'active' ? 'fa-ban' : 'fa-check'}"></i>
@@ -342,6 +420,162 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.goToCampaignAnalytics = function (id) {
         window.location.href = `reports.html?tab=campaign-analytics&campaign_id=${id}`;
+    };
+
+    function getMonthYearFileTag() {
+        const m = document.getElementById('fltCampaignMonth')?.value || '';
+        const y = document.getElementById('fltCampaignYear')?.value || '';
+        const monthNames = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        if (m && y) return `${monthNames[Number(m)] || m}_${y}`;
+        if (m) return `${monthNames[Number(m)] || m}_AllYears`;
+        if (y) return `${y}`;
+        return 'All_Months';
+    }
+
+    function mapLeadRow(l, camp, idx) {
+        return {
+            '#': idx + 1,
+            'Campaign Name': camp.campaign_id || '',
+            'Product': l.interested_product || camp.product_name || '',
+            'Lead ID': l.lead_id,
+            'Lead Date': l.lead_date || '',
+            'Customer Name': l.customer_name || '',
+            'Phone Number': l.phone_number || '',
+            'District': l.district || '',
+            'State': l.state || '',
+            'Taluk': l.taluk || '',
+            'Village': l.village || '',
+            'Pincode': l.pincode || '',
+            'Status': l.status || '',
+            'Source': l.source || '',
+            'Assigned To': l.assigned_to_name || '',
+            'First Message': l.first_message || ''
+        };
+    }
+
+    function downloadCsvRows(rows, fileName) {
+        const headers = Object.keys(rows[0]);
+        const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+        const csvContent = [headers.map(escCsv).join(','), ...rows.map(r => headers.map(h => escCsv(r[h])).join(','))].join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
+    window.exportSelectedCampaigns = async (format = 'xlsx') => {
+        const ids = selectedCampaignIds.size > 0
+            ? Array.from(selectedCampaignIds)
+            : visibleCampaigns.map(c => c.id);
+        if (!ids.length) return alert('No campaigns available to export.');
+
+        try {
+            const m = document.getElementById('fltCampaignMonth')?.value || '';
+            const y = document.getElementById('fltCampaignYear')?.value || '';
+            const params = new URLSearchParams();
+            if (m) params.append('month', m);
+            if (y) params.append('year', y);
+
+            const results = await Promise.all(ids.map(async (id) => {
+                const res = await fetch(`${window.API_URL}/campaigns/${id}/leads?${params.toString()}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.message || `Failed for campaign ${id}`);
+                return data;
+            }));
+
+            const periodTag = getMonthYearFileTag();
+            const prefix = selectedCampaignIds.size > 0 ? 'Selected_Campaigns_Leads' : 'All_Campaigns_Leads';
+            const fileName = `${prefix}_${periodTag}.${format === 'csv' ? 'csv' : 'xlsx'}`;
+
+            if (format === 'csv') {
+                const combinedRows = [];
+                results.forEach(d => {
+                    const camp = d.campaign || {};
+                    (d.leads || []).forEach(l => combinedRows.push(mapLeadRow(l, camp, combinedRows.length)));
+                });
+                if (!combinedRows.length) return alert('No leads found for the selected campaigns in this Month/Year.');
+                downloadCsvRows(combinedRows, fileName);
+            } else {
+                const wb = XLSX.utils.book_new();
+                const usedSheetNames = new Set();
+                let totalLeads = 0;
+
+                results.forEach((d, idx) => {
+                    const camp = d.campaign || {};
+                    const leads = d.leads || [];
+                    totalLeads += leads.length;
+                    const rows = leads.length
+                        ? leads.map((l, i) => mapLeadRow(l, camp, i))
+                        : [{ 'Campaign Name': camp.campaign_id || '', Message: 'No leads in selected period' }];
+
+                    let sheetName = String(camp.campaign_id || camp.product_name || `Campaign_${idx + 1}`)
+                        .replace(/[\[\]\*\?\/\\:]/g, '_')
+                        .slice(0, 31) || `Sheet_${idx + 1}`;
+                    let suffix = 1;
+                    while (usedSheetNames.has(sheetName)) {
+                        const tail = `_${suffix++}`;
+                        sheetName = sheetName.slice(0, 31 - tail.length) + tail;
+                    }
+                    usedSheetNames.add(sheetName);
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), sheetName);
+                });
+
+                if (totalLeads === 0) return alert('No leads found for the selected campaigns in this Month/Year.');
+                XLSX.writeFile(wb, fileName);
+            }
+        } catch (err) {
+            console.error('Bulk export campaigns error:', err);
+            alert(err.message || 'Failed to export selected campaigns');
+        }
+    };
+
+    window.exportCampaignLeads = async (id, format = 'xlsx') => {
+        try {
+            const m = document.getElementById('fltCampaignMonth')?.value || '';
+            const y = document.getElementById('fltCampaignYear')?.value || '';
+            const params = new URLSearchParams();
+            if (m) params.append('month', m);
+            if (y) params.append('year', y);
+
+            const res = await fetch(`${window.API_URL}/campaigns/${id}/leads?${params.toString()}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || 'Failed to fetch campaign leads');
+
+            const leads = data.leads || [];
+            if (!leads.length) {
+                alert('No leads found for this campaign in the selected Month/Year.');
+                return;
+            }
+
+            const camp = data.campaign || {};
+            const baseLabel = (camp.campaign_id || camp.product_name || `Campaign_${id}`).replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const periodTag = getMonthYearFileTag();
+            const fileName = `${baseLabel}_Leads_${periodTag}.${format === 'csv' ? 'csv' : 'xlsx'}`;
+            const rows = leads.map((l, idx) => mapLeadRow(l, camp, idx));
+
+            if (format === 'csv') {
+                downloadCsvRows(rows, fileName);
+            } else {
+                const wb = XLSX.utils.book_new();
+                const sheetName = String(camp.campaign_id || camp.product_name || 'Campaign_Leads')
+                    .replace(/[\[\]\*\?\/\\:]/g, '_')
+                    .slice(0, 31) || 'Campaign_Leads';
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), sheetName);
+                XLSX.writeFile(wb, fileName);
+            }
+        } catch (err) {
+            console.error('Export campaign leads error:', err);
+            alert(err.message || 'Failed to export campaign leads');
+        }
     };
 
     window.deleteCampaign = async function (id) {

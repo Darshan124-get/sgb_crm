@@ -181,6 +181,9 @@ function setupTabs() {
                         window.loadLiveAgentStatus();
                         window.startLiveStatusAutoRefresh();
                     }
+                    if (targetTab === 'performance' && window.loadPerformanceData) {
+                        window.loadPerformanceData();
+                    }
                 } else {
                     panel.style.display = 'none';
                 }
@@ -658,17 +661,19 @@ function initTopTelecallersRecordingChart() {
     });
 }
 
+window._perfCharts = window._perfCharts || {};
+
 // 11. Performance Tab: Call Status Distribution Doughnut Chart
 function initPerfStatusDistChart() {
     const ctx = document.getElementById('perfStatusDistChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.statusDist = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Connected', 'Missed', 'No Answer', 'Busy', 'Failed'],
             datasets: [{
-                data: [892, 213, 81, 42, 20],
+                data: [0, 0, 0, 0, 0],
                 backgroundColor: ['#10b981', '#ef4444', '#f59e0b', '#8b5cf6', '#334155'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
@@ -687,21 +692,19 @@ function initPerfStatusDistChart() {
     });
 }
 
-// 12. Performance Tab: Call Trend (Last 14 Days) Line Chart
+// 12. Performance Tab: Call Trend Line Chart
 function initPerfCallTrendChart() {
     const ctx = document.getElementById('perfCallTrendChart');
     if (!ctx) return;
 
-    const days = ['17 Sep', '18 Sep', '19 Sep', '20 Sep', '21 Sep', '22 Sep', '23 Sep', '24 Sep', '25 Sep', '26 Sep', '27 Sep', '28 Sep', '29 Sep', '30 Sep'];
-
-    new Chart(ctx, {
+    window._perfCharts.callTrend = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: days,
+            labels: [],
             datasets: [
                 {
                     label: 'Total Calls',
-                    data: [80, 120, 100, 115, 135, 120, 125, 140, 180, 150, 148, 130, 160, 140],
+                    data: [],
                     borderColor: '#2563eb',
                     backgroundColor: '#2563eb',
                     borderWidth: 2,
@@ -711,7 +714,7 @@ function initPerfCallTrendChart() {
                 },
                 {
                     label: 'Connected',
-                    data: [50, 85, 72, 70, 75, 70, 72, 85, 105, 102, 98, 88, 100, 85],
+                    data: [],
                     borderColor: '#10b981',
                     backgroundColor: '#10b981',
                     borderWidth: 2,
@@ -721,7 +724,7 @@ function initPerfCallTrendChart() {
                 },
                 {
                     label: 'Missed',
-                    data: [20, 22, 18, 25, 20, 18, 22, 28, 30, 25, 22, 20, 24, 20],
+                    data: [],
                     borderColor: '#ef4444',
                     backgroundColor: '#ef4444',
                     borderWidth: 2,
@@ -741,12 +744,11 @@ function initPerfCallTrendChart() {
             scales: {
                 x: {
                     grid: { color: '#f1f5f9' },
-                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } }
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, maxTicksLimit: 10 }
                 },
                 y: {
-                    min: 0,
-                    max: 200,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -759,13 +761,13 @@ function initPerfCallTypeDistChart() {
     const ctx = document.getElementById('perfCallTypeDistChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.callType = new Chart(ctx, {
         type: 'doughnut',
         data: {
-            labels: ['Outbound', 'Inbound', 'Manual', 'Others'],
+            labels: ['Outbound', 'Inbound', 'Others'],
             datasets: [{
-                data: [980, 156, 72, 40],
-                backgroundColor: ['#2563eb', '#06b6d4', '#f59e0b', '#8b5cf6'],
+                data: [0, 0, 0],
+                backgroundColor: ['#2563eb', '#06b6d4', '#8b5cf6'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
                 hoverOffset: 3
@@ -788,29 +790,21 @@ function initPerfCallTimeAnalysisChart() {
     const ctx = document.getElementById('perfCallTimeAnalysisChart');
     if (!ctx) return;
 
-    const hours = ['8 AM', '9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM', '6 PM', '7 PM'];
-
-    new Chart(ctx, {
+    window._perfCharts.timeAnalysis = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: hours,
+            labels: ['9 AM - 12 PM', '12 PM - 3 PM', '3 PM - 6 PM', '6 PM - 9 PM'],
             datasets: [
                 {
                     label: 'Connected',
-                    data: [20, 40, 70, 80, 95, 60, 75, 65, 45, 30, 25, 15],
+                    data: [0, 0, 0, 0],
                     backgroundColor: '#10b981',
                     borderRadius: 2
                 },
                 {
                     label: 'Missed',
-                    data: [8, 15, 20, 25, 22, 15, 18, 15, 12, 8, 6, 4],
+                    data: [0, 0, 0, 0],
                     backgroundColor: '#ef4444',
-                    borderRadius: 2
-                },
-                {
-                    label: 'Busy',
-                    data: [4, 8, 12, 15, 14, 8, 10, 8, 6, 4, 3, 2],
-                    backgroundColor: '#f59e0b',
                     borderRadius: 2
                 }
             ]
@@ -830,9 +824,8 @@ function initPerfCallTimeAnalysisChart() {
                 },
                 y: {
                     stacked: true,
-                    min: 0,
-                    max: 200,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -845,15 +838,15 @@ function initPerfAvgCallDurationChart() {
     const ctx = document.getElementById('perfAvgCallDurationChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.avgDuration = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Rahul', 'Priya', 'Arun', 'Sneha', 'Vikram'],
+            labels: [],
             datasets: [{
-                data: [245, 210, 168, 142, 98],
-                backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'],
+                data: [],
+                backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'],
                 borderRadius: 4,
-                barThickness: 32
+                barThickness: 28
             }]
         },
         options: {
@@ -865,19 +858,18 @@ function initPerfAvgCallDurationChart() {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
                     callbacks: {
-                        label: (ctx) => ` Duration: ${ctx.raw}s`
+                        label: (c) => ` Avg Talk Time: ${c.raw}s`
                     }
                 }
             },
             scales: {
                 x: {
                     grid: { display: false },
-                    ticks: { color: '#475569', font: { family: 'Inter', size: 10, weight: '600' } }
+                    ticks: { color: '#475569', font: { family: 'Inter', size: 9, weight: '600' } }
                 },
                 y: {
-                    min: 0,
-                    max: 300,
-                    ticks: { stepSize: 100, color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}s` },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}s` },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -890,13 +882,13 @@ function initPerfBestCallingDaysChart() {
     const ctx = document.getElementById('perfBestCallingDaysChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.bestDays = new Chart(ctx, {
         type: 'bar',
         data: {
             labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
             datasets: [{
                 label: 'Total Calls',
-                data: [128, 156, 142, 178, 168, 94, 82],
+                data: [0, 0, 0, 0, 0, 0, 0],
                 backgroundColor: '#2563eb',
                 borderRadius: 4,
                 barThickness: 24
@@ -915,9 +907,8 @@ function initPerfBestCallingDaysChart() {
                     ticks: { color: '#475569', font: { family: 'Inter', size: 9, weight: '600' } }
                 },
                 y: {
-                    min: 0,
-                    max: 200,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -2580,17 +2571,253 @@ function renderOverviewLogsPreview(calls) {
     `).join('');
 }
 
-// 5. Fetch Performance Metrics
-async function loadPerformanceData() {
+function fmtTalkDuration(secs) {
+    const s = Math.max(0, Math.round(Number(secs || 0)));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return `${h}h ${m}m`;
+}
+
+function renderDeltaBadge(el, pct) {
+    if (!el) return;
+    const n = Number(pct || 0);
+    const up = n >= 0;
+    el.style.background = up ? '#dcfce7' : '#fee2e2';
+    el.style.color = up ? '#15803d' : '#b91c1c';
+    el.innerHTML = `<i class="fas fa-arrow-${up ? 'up' : 'down'}" style="font-size: 0.6rem;"></i> ${Math.abs(n)}%`;
+}
+
+window.resetPerformanceFilters = function () {
+    const setVal = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+    setVal('perfRangeSelect', '30d');
+    setVal('perfTelecallerSelect', 'all');
+    setVal('perfTeamSelect', 'all');
+    setVal('perfCallTypeSelect', 'all');
+    setVal('perfCallStatusSelect', 'all');
+    window.loadPerformanceData();
+};
+
+// 5. Fetch & Render Real-Time Performance Metrics
+window.loadPerformanceData = async function loadPerformanceData() {
     try {
-        const data = await safeFetchJson('/telephony/performance');
-        if (data.success && Array.isArray(data.performance)) {
-            console.log("📊 Telecaller performance loaded:", data.performance);
+        const range = document.getElementById('perfRangeSelect')?.value || '30d';
+        const telecallerId = document.getElementById('perfTelecallerSelect')?.value || 'all';
+        const team = document.getElementById('perfTeamSelect')?.value || 'all';
+        const callType = document.getElementById('perfCallTypeSelect')?.value || 'all';
+        const callStatus = document.getElementById('perfCallStatusSelect')?.value || 'all';
+
+        const qs = new URLSearchParams({ range, telecallerId, team, callType, callStatus }).toString();
+        const data = await safeFetchJson(`/telephony/performance?${qs}`);
+        if (!data || !data.success) return;
+
+        // Populate dynamic filter dropdowns while preserving selection
+        if (data.filterOptions) {
+            const tcSel = document.getElementById('perfTelecallerSelect');
+            if (tcSel && Array.isArray(data.filterOptions.telecallers)) {
+                const prev = tcSel.value;
+                tcSel.innerHTML = '<option value="all">All Telecallers</option>' +
+                    data.filterOptions.telecallers.map(u => `<option value="${u.user_id}">${String(u.name || '').replace(/</g, '&lt;')}</option>`).join('');
+                if ([...tcSel.options].some(o => o.value === prev)) tcSel.value = prev;
+            }
+            const tmSel = document.getElementById('perfTeamSelect');
+            if (tmSel && Array.isArray(data.filterOptions.teams)) {
+                const prev = tmSel.value;
+                tmSel.innerHTML = '<option value="all">All Groups</option>' +
+                    data.filterOptions.teams.map(t => `<option value="${String(t).replace(/"/g, '&quot;')}">${String(t).replace(/</g, '&lt;')}</option>`).join('');
+                if ([...tmSel.options].some(o => o.value === prev)) tmSel.value = prev;
+            }
+        }
+
+        const k = data.kpis || {};
+        const setText = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+        setText('perfKpiTotal', Number(k.totalCalls || 0).toLocaleString());
+        renderDeltaBadge(document.getElementById('perfKpiTotalDelta'), k.callsDeltaPct);
+        setText('perfKpiConnected', Number(k.connectedCalls || 0).toLocaleString());
+        setText('perfKpiConnectRate', `${k.connectRate || 0}%`);
+        setText('perfKpiMissed', Number(k.missedCalls || 0).toLocaleString());
+        setText('perfKpiMissedRate', `${k.missedRate || 0}%`);
+        setText('perfKpiTalkTime', fmtTalkDuration(k.totalTalkTimeSeconds));
+        renderDeltaBadge(document.getElementById('perfKpiTalkDelta'), k.talkTimeDeltaPct);
+        setText('perfKpiCustomers', Number(k.uniqueCustomers || 0).toLocaleString());
+        renderDeltaBadge(document.getElementById('perfKpiCustomersDelta'), k.customersDeltaPct);
+
+        // Status Distribution Chart & Legend
+        const sd = data.statusDistribution || {};
+        const totalForPct = Math.max(1, Number(k.totalCalls || 0));
+        setText('perfStatusCenterTotal', Number(k.totalCalls || 0).toLocaleString());
+        if (window._perfCharts?.statusDist) {
+            window._perfCharts.statusDist.data.datasets[0].data = [
+                sd.connected || 0, sd.missed || 0, sd.noAnswer || 0, sd.busy || 0, sd.failed || 0
+            ];
+            window._perfCharts.statusDist.update();
+        }
+        const statusLegendEl = document.getElementById('perfStatusLegend');
+        if (statusLegendEl) {
+            const items = [
+                ['Connected', sd.connected || 0, '#10b981'],
+                ['Missed', sd.missed || 0, '#ef4444'],
+                ['No Answer', sd.noAnswer || 0, '#f59e0b'],
+                ['Busy', sd.busy || 0, '#8b5cf6'],
+                ['Failed', sd.failed || 0, '#334155']
+            ];
+            statusLegendEl.innerHTML = items.map(([lbl, cnt, col]) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.73rem;">
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;"></span>
+                        <span style="color:#475569;font-weight:500;">${lbl}</span>
+                    </div>
+                    <div style="font-weight:700;color:#0f172a;">${Number(cnt).toLocaleString()} <span style="color:#64748b;font-size:0.68rem;font-weight:500;">(${Math.round((cnt / totalForPct) * 100)}%)</span></div>
+                </div>
+            `).join('');
+        }
+
+        // Call Trend Line Chart
+        if (window._perfCharts?.callTrend && Array.isArray(data.callTrend)) {
+            window._perfCharts.callTrend.data.labels = data.callTrend.map(r => r.label);
+            window._perfCharts.callTrend.data.datasets[0].data = data.callTrend.map(r => Number(r.total || 0));
+            window._perfCharts.callTrend.data.datasets[1].data = data.callTrend.map(r => Number(r.connected || 0));
+            window._perfCharts.callTrend.data.datasets[2].data = data.callTrend.map(r => Number(r.missed || 0));
+            window._perfCharts.callTrend.update();
+        }
+
+        // Call Type Distribution
+        const ct = data.callTypeDistribution || {};
+        setText('perfTypeCenterTotal', Number(k.totalCalls || 0).toLocaleString());
+        if (window._perfCharts?.callType) {
+            window._perfCharts.callType.data.datasets[0].data = [ct.outbound || 0, ct.inbound || 0, ct.other || 0];
+            window._perfCharts.callType.update();
+        }
+        const typeLegendEl = document.getElementById('perfTypeLegend');
+        if (typeLegendEl) {
+            const items = [
+                ['Outbound (Click to Call)', ct.outbound || 0, '#2563eb'],
+                ['Inbound', ct.inbound || 0, '#06b6d4'],
+                ['Others', ct.other || 0, '#8b5cf6']
+            ];
+            typeLegendEl.innerHTML = items.map(([lbl, cnt, col]) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.73rem;">
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;"></span>
+                        <span style="color:#475569;font-weight:500;">${lbl}</span>
+                    </div>
+                    <div style="font-weight:700;color:#0f172a;">${Number(cnt).toLocaleString()} <span style="color:#64748b;font-size:0.68rem;font-weight:500;">(${Math.round((cnt / totalForPct) * 100)}%)</span></div>
+                </div>
+            `).join('');
+        }
+
+        // Table 1: Top Telecallers
+        const tcBody = document.getElementById('perfTopTelecallersBody');
+        const agents = data.performance || [];
+        if (tcBody) {
+            const maxCalls = Math.max(1, ...agents.map(a => Number(a.total_calls || 0)));
+            const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+            tcBody.innerHTML = agents.length ? agents.map((a, idx) => {
+                const tot = Number(a.total_calls || 0);
+                const conn = Number(a.connected_calls || 0);
+                const rate = tot > 0 ? Math.round((conn / tot) * 100) : 0;
+                const barW = Math.round((tot / maxCalls) * 100);
+                const col = colors[idx % colors.length];
+                return `
+                    <tr style="border-bottom:1px solid #f1f5f9;">
+                        <td style="padding:0.55rem 0.85rem;color:#94a3b8;font-weight:500;">${idx + 1}</td>
+                        <td style="padding:0.55rem 0.85rem;font-weight:700;color:#0f172a;">${String(a.agent_name || '').replace(/</g, '&lt;')}</td>
+                        <td style="padding:0.55rem 0.85rem;text-align:center;">
+                            <div style="display:flex;align-items:center;gap:0.5rem;justify-content:center;">
+                                <div style="width:50px;height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                                    <div style="width:${barW}%;height:100%;background:${col};border-radius:4px;"></div>
+                                </div>
+                                <span style="font-weight:700;color:#0f172a;">${tot.toLocaleString()}</span>
+                            </div>
+                        </td>
+                        <td style="padding:0.55rem 0.85rem;text-align:center;color:#475569;">${conn.toLocaleString()}</td>
+                        <td style="padding:0.55rem 0.85rem;text-align:center;color:#475569;font-weight:500;">${fmtTalkDuration(a.total_talk_time_seconds)}</td>
+                        <td style="padding:0.55rem 0.85rem;text-align:right;">
+                            <span style="background:${rate >= 45 ? '#ecfdf5' : '#fff7ed'};color:${rate >= 45 ? '#047857' : '#c2410c'};padding:0.15rem 0.5rem;border-radius:12px;font-weight:700;font-size:0.7rem;border:1px solid ${rate >= 45 ? '#a7f3d0' : '#fed7aa'};">${rate}%</span>
+                        </td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="6" style="padding:1.5rem;text-align:center;color:#94a3b8;">No telecaller calls in this range</td></tr>';
+        }
+
+        // Table 2: Top Outcomes
+        const outBody = document.getElementById('perfTopOutcomesBody');
+        const outcomes = data.topOutcomes || [];
+        if (outBody) {
+            const maxOut = Math.max(1, ...outcomes.map(o => Number(o.count || 0)));
+            const colors = ['#00ab55', '#2563eb', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b'];
+            outBody.innerHTML = outcomes.length ? outcomes.map((o, idx) => `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:0.5rem 0.85rem;color:#94a3b8;font-weight:500;">${idx + 1}</td>
+                    <td style="padding:0.5rem 0.85rem;font-weight:700;color:#0f172a;">${String(o.outcome || '').replace(/</g, '&lt;')}</td>
+                    <td style="padding:0.5rem 0.85rem;text-align:center;">
+                        <div style="display:flex;align-items:center;gap:0.5rem;justify-content:center;">
+                            <div style="width:65px;height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                                <div style="width:${Math.round((o.count / maxOut) * 100)}%;height:100%;background:${colors[idx % colors.length]};border-radius:4px;"></div>
+                            </div>
+                            <span style="font-weight:700;color:#0f172a;">${Number(o.count).toLocaleString()}</span>
+                        </div>
+                    </td>
+                    <td style="padding:0.5rem 0.85rem;text-align:right;color:#475569;font-weight:600;">${o.pct}%</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" style="padding:1.5rem;text-align:center;color:#94a3b8;">No outcomes recorded</td></tr>';
+        }
+
+        // Table 3: Team / Group Performance
+        const teamBody = document.getElementById('perfTeamPerformanceBody');
+        const teams = data.teamPerformance || [];
+        if (teamBody) {
+            teamBody.innerHTML = teams.length ? teams.map((t, idx) => `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:0.65rem 0.85rem;color:#94a3b8;font-weight:500;">${idx + 1}</td>
+                    <td style="padding:0.65rem 0.85rem;font-weight:700;color:#0f172a;">${String(t.group_name || '').replace(/</g, '&lt;')}</td>
+                    <td style="padding:0.65rem 0.85rem;text-align:center;font-weight:600;color:#0f172a;">${Number(t.total_calls).toLocaleString()}</td>
+                    <td style="padding:0.65rem 0.85rem;text-align:center;color:#475569;">${Number(t.connected_calls).toLocaleString()}</td>
+                    <td style="padding:0.65rem 0.85rem;text-align:right;">
+                        <span style="background:#ecfdf5;color:#047857;padding:0.15rem 0.55rem;border-radius:12px;font-weight:700;font-size:0.7rem;border:1px solid #a7f3d0;">${t.connect_rate}%</span>
+                    </td>
+                </tr>
+            `).join('') : '<tr><td colspan="5" style="padding:1.5rem;text-align:center;color:#94a3b8;">No team data</td></tr>';
+        }
+
+        // Chart 4: Call Time Analysis
+        if (window._perfCharts?.timeAnalysis && Array.isArray(data.timeAnalysis)) {
+            const slots = ['9 AM - 12 PM', '12 PM - 3 PM', '3 PM - 6 PM', '6 PM - 9 PM'];
+            const slotMap = new Map(data.timeAnalysis.map(r => [r.slot, r]));
+            window._perfCharts.timeAnalysis.data.labels = slots;
+            window._perfCharts.timeAnalysis.data.datasets[0].data = slots.map(s => Number(slotMap.get(s)?.connected || 0));
+            window._perfCharts.timeAnalysis.data.datasets[1].data = slots.map(s => Number(slotMap.get(s)?.missed || 0));
+            window._perfCharts.timeAnalysis.update();
+        }
+
+        // Chart 5: Avg Call Duration by Agent
+        if (window._perfCharts?.avgDuration) {
+            const top6 = agents.slice(0, 6);
+            window._perfCharts.avgDuration.data.labels = top6.map(a => String(a.agent_name || '').split(' ')[0]);
+            window._perfCharts.avgDuration.data.datasets[0].data = top6.map(a => Number(a.avg_duration_seconds || 0));
+            window._perfCharts.avgDuration.update();
+        }
+
+        // Chart 6: Best Calling Days
+        if (window._perfCharts?.bestDays && Array.isArray(data.bestCallingDays)) {
+            window._perfCharts.bestDays.data.labels = data.bestCallingDays.map(d => d.day);
+            window._perfCharts.bestDays.data.datasets[0].data = data.bestCallingDays.map(d => Number(d.total || 0));
+            window._perfCharts.bestDays.update();
+        }
+
+        // Dynamic Insights Banner
+        const insEl = document.getElementById('perfInsightsList');
+        if (insEl && Array.isArray(data.insights)) {
+            insEl.innerHTML = data.insights.map((txt, idx) => `
+                <div style="flex:1;min-width:220px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:20px;padding:0.35rem 0.85rem;display:flex;align-items:center;gap:0.5rem;font-size:0.73rem;color:#475569;">
+                    <span style="background:#93c5fd;color:#ffffff;width:18px;height:18px;border-radius:50%;font-size:0.65rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${idx + 1}</span>
+                    <span>${String(txt).replace(/</g, '&lt;')}</span>
+                </div>
+            `).join('');
         }
     } catch (err) {
         console.warn("Failed to load performance data:", err.message);
     }
-}
+};
 
 // Play Real Audio Recording from Cloudflare R2 Stream
 window.playRealRecording = function (objectKey) {

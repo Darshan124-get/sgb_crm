@@ -17,6 +17,115 @@ function getAuthHeader() {
     return { 'Authorization': `Bearer ${localStorage.getItem('token')}` };
 }
 
+/**
+ * Pixel-precise inline SVG WhatsApp status tick component
+ * Supports: pending/sending, sent, delivered, read, failed
+ */
+function WhatsAppStatusIcon(status, errorReason = '', extraMargin = 'margin-left: 4px;') {
+    const s = String(status || 'sent').toLowerCase();
+    const safeReason = String(errorReason || '').replace(/"/g, '&quot;');
+
+    if (s === 'pending' || s === 'sending') {
+        return `<span class="wa-status-tick" style="display:inline-flex;align-items:center;vertical-align:middle;flex-shrink:0;${extraMargin}" title="Sending..."><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="#8696A0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg></span>`;
+    }
+    if (s === 'failed') {
+        const titleText = safeReason || 'Failed to deliver';
+        return `<span class="wa-status-tick" style="display:inline-flex;align-items:center;vertical-align:middle;flex-shrink:0;${extraMargin}" title="${titleText}"><svg viewBox="0 0 16 16" width="13" height="13" fill="none"><circle cx="8" cy="8" r="6.5" fill="#EF4444"/><path d="M8 4.5v4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.2" r="0.95" fill="#FFFFFF"/></svg></span>`;
+    }
+    if (s === 'read') {
+        return `<span class="wa-status-tick" style="display:inline-flex;align-items:center;vertical-align:middle;flex-shrink:0;${extraMargin}" title="Read"><svg viewBox="0 0 20 14" width="17" height="12" fill="none" stroke="#53BDEB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M 2.2 7.4 L 5.6 10.8 L 12.6 3.2"/><path d="M 7.2 7.4 L 10.6 10.8 L 17.6 3.2"/></svg></span>`;
+    }
+    if (s === 'delivered') {
+        return `<span class="wa-status-tick" style="display:inline-flex;align-items:center;vertical-align:middle;flex-shrink:0;${extraMargin}" title="Delivered"><svg viewBox="0 0 20 14" width="17" height="12" fill="none" stroke="#8696A0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M 2.2 7.4 L 5.6 10.8 L 12.6 3.2"/><path d="M 7.2 7.4 L 10.6 10.8 L 17.6 3.2"/></svg></span>`;
+    }
+    // Default: sent (Single Grey Tick)
+    return `<span class="wa-status-tick" style="display:inline-flex;align-items:center;vertical-align:middle;flex-shrink:0;${extraMargin}" title="Sent"><svg viewBox="0 0 20 14" width="17" height="12" fill="none" stroke="#8696A0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M 4.2 7.4 L 7.6 10.8 L 14.6 3.2"/></svg></span>`;
+}
+
+let waEventSource = null;
+function handleWhatsAppStatusEvent(ev) {
+    if (!ev || !ev.waMessageId || !ev.status) return;
+    const nextStatus = String(ev.status).toLowerCase();
+    const isDowngrade = (cur, nxt) => (cur === 'read' && (nxt === 'delivered' || nxt === 'sent')) || (cur === 'delivered' && nxt === 'sent');
+
+    // 1. Update active chat messages cache & DOM bubble in-place
+    if (Array.isArray(currentHistory)) {
+        currentHistory.forEach(m => {
+            if (m.message_id === ev.waMessageId) {
+                const cur = String(m.status || '').toLowerCase();
+                if (!isDowngrade(cur, nextStatus)) {
+                    m.status = nextStatus;
+                    m.errorReason = ev.errorReason || m.errorReason || '';
+                    const el = document.getElementById(`msg-${m.chat_id}`);
+                    if (el) {
+                        const timeEl = el.querySelector('.message-time');
+                        if (timeEl) {
+                            const existingTick = timeEl.querySelector('.wa-status-tick');
+                            const newTickHtml = WhatsAppStatusIcon(nextStatus, m.errorReason);
+                            if (existingTick) {
+                                existingTick.outerHTML = newTickHtml;
+                            } else {
+                                timeEl.insertAdjacentHTML('beforeend', ' ' + newTickHtml);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 2. Update cached histories
+    chatHistoryCache.forEach(hist => {
+        if (Array.isArray(hist)) {
+            hist.forEach(m => {
+                if (m.message_id === ev.waMessageId && !isDowngrade(String(m.status || '').toLowerCase(), nextStatus)) {
+                    m.status = nextStatus;
+                }
+            });
+        }
+    });
+
+    // 3. Update active conversation list snippet if last message matches
+    if (activeCustomer && Array.isArray(currentHistory) && currentHistory.length > 0) {
+        const lastMsg = currentHistory[currentHistory.length - 1];
+        if (lastMsg && lastMsg.message_id === ev.waMessageId && lastMsg.direction === 'outgoing') {
+            const cust = (allCustomers || []).find(c => c.phone === activeCustomer.phone);
+            if (cust && !isDowngrade(String(cust.last_message_status || '').toLowerCase(), nextStatus)) {
+                cust.last_message_status = nextStatus;
+                const item = customerListEl ? customerListEl.querySelector(`.customer-item[data-phone="${activeCustomer.phone}"]`) : null;
+                const tickEl = item ? item.querySelector('.last-message-snippet .wa-status-tick') : null;
+                if (tickEl) tickEl.outerHTML = WhatsAppStatusIcon(nextStatus, ev.errorReason || '', 'margin-right: 4px;');
+            }
+        }
+    }
+
+    if (nextStatus === 'failed' && ev.errorReason && typeof window.showAlert === 'function') {
+        window.showAlert('WhatsApp Delivery Failed', ev.errorReason, 'error');
+    }
+}
+
+function initWhatsAppSse() {
+    if (waEventSource) return;
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+        waEventSource = new EventSource(`${API_BASE}/events?token=${encodeURIComponent(token)}`);
+        waEventSource.onmessage = (event) => {
+            try {
+                const payload = JSON.parse(event.data);
+                if (payload.type === 'status') {
+                    handleWhatsAppStatusEvent(payload);
+                }
+            } catch (e) { /* ignore keepalive/parse */ }
+        };
+        waEventSource.onerror = () => {
+            // EventSource auto-reconnects; polling fallback continues running
+        };
+    } catch (e) {
+        console.warn('[WhatsApp SSE] init skipped:', e.message);
+    }
+}
+
 let activeCustomer = null;
 let currentHistory = [];
 let allCustomers = [];
@@ -448,6 +557,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Connect real-time SSE for instant status tick updates
+    initWhatsAppSse();
+
     // Refresh customer list every 10 seconds if page is visible
     setInterval(() => {
         if (!document.hidden) {
@@ -461,6 +573,9 @@ document.addEventListener('DOMContentLoaded', () => {
             loadChatHistory(activeCustomer.phone, true);
         }
     }, 10000);
+
+    // Connect real-time SSE for instant status tick updates
+    initWhatsAppSse();
 
     // Refresh customer list every 10 seconds if page is visible
 
@@ -1604,13 +1719,7 @@ function renderCustomerList(shouldResetLimit = true) {
         let tickHtml = '';
         if (customer.last_message_sender_type === 'admin') {
             const status = (customer.last_message_status || 'sent').toLowerCase();
-            if (status === 'read') {
-                tickHtml = `<i class="fa-solid fa-check-double" style="color: #53bdeb; font-size: 0.85rem; margin-right: 4px;" title="Read"></i>`;
-            } else if (status === 'delivered') {
-                tickHtml = `<i class="fa-solid fa-check-double" style="color: #94a3b8; font-size: 0.85rem; margin-right: 4px;" title="Delivered"></i>`;
-            } else {
-                tickHtml = `<i class="fa-solid fa-check" style="color: #94a3b8; font-size: 0.85rem; margin-right: 4px;" title="Sent"></i>`;
-            }
+            tickHtml = WhatsAppStatusIcon(status, '', 'margin-right: 4px;');
         }
         const scoreClass = (customer.score || 'cold').toLowerCase();
         const scoreLabel = customer.score ? customer.score.toUpperCase() : '';
@@ -2414,9 +2523,7 @@ async function loadChatHistory(phone, isPolling = false, forceScrollToBottom = f
                         // Update tick icon for status changes (delivered/read)
                         const tickContainer = lastEl.querySelector('.message-time');
                         if (tickContainer) {
-                            let tickIcon = '<i class="fas fa-check" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>';
-                            if (lastMsg.status === 'delivered') tickIcon = '<i class="fas fa-check-double" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>';
-                            else if (lastMsg.status === 'read') tickIcon = '<i class="fas fa-check-double" style="margin-left: 5px; font-size: 0.75rem; color: #53bdeb;"></i>';
+                            const tickIcon = WhatsAppStatusIcon(lastMsg.status || 'sent', lastMsg.errorReason || '');
                             const date = new Date(lastMsg.timestamp);
                             tickContainer.innerHTML = `${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${tickIcon}`;
                         }
@@ -3310,13 +3417,7 @@ function updateCustomerItemSnippet(phone, messageText, senderType = 'admin', sta
         if (snippetEl) {
             let tickHtml = '';
             if (senderType === 'admin') {
-                if (status === 'read') {
-                    tickHtml = `<i class="fa-solid fa-check-double" style="color: #53bdeb; font-size: 0.85rem; margin-right: 4px;" title="Read"></i>`;
-                } else if (status === 'delivered') {
-                    tickHtml = `<i class="fa-solid fa-check-double" style="color: #94a3b8; font-size: 0.85rem; margin-right: 4px;" title="Delivered"></i>`;
-                } else {
-                    tickHtml = `<i class="fa-solid fa-check" style="color: #94a3b8; font-size: 0.85rem; margin-right: 4px;" title="Sent"></i>`;
-                }
+                tickHtml = WhatsAppStatusIcon(status, '', 'margin-right: 4px;');
             }
             snippetEl.innerHTML = `${tickHtml}${messageText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}`;
         }
@@ -3533,19 +3634,7 @@ function createSingleMessageElement(msg, history = []) {
 
     let tickHtml = '';
     if (msg.direction === 'outgoing') {
-        if (msg.status === 'sent') {
-            tickHtml = `<i class="fas fa-check" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>`;
-        } else if (msg.status === 'delivered') {
-            tickHtml = `<i class="fas fa-check-double" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>`;
-        } else if (msg.status === 'read') {
-            tickHtml = `<i class="fas fa-check-double" style="margin-left: 5px; font-size: 0.75rem; color: #53bdeb;"></i>`;
-        } else if (msg.status === 'failed') {
-            tickHtml = `<i class="fas fa-exclamation-circle" style="margin-left: 5px; font-size: 0.75rem; color: #ef4444;"></i>`;
-        } else if (msg.status === 'sending') {
-            tickHtml = `<i class="fas fa-clock" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>`;
-        } else {
-            tickHtml = `<i class="fas fa-check" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>`;
-        }
+        tickHtml = WhatsAppStatusIcon(msg.status || 'sent', msg.errorReason || '');
     }
 
     let senderTagHtml = '';
@@ -3892,16 +3981,18 @@ async function handleSend() {
         });
 
         if (response.ok) {
-            tempMsg.status = 'sent';
+            const resData = await response.json().catch(() => ({}));
+            if (resData.waMessageId) tempMsg.message_id = resData.waMessageId;
+            tempMsg.status = resData.status || 'sent';
             const renderedMsgEl = document.getElementById(`msg-${tempChatId}`);
             if (renderedMsgEl) {
                 const tickContainer = renderedMsgEl.querySelector('.message-time');
                 if (tickContainer) {
                     const date = new Date(tempMsg.timestamp);
-                    tickContainer.innerHTML = `${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} <i class="fas fa-check" style="margin-left: 5px; font-size: 0.75rem; color: #8696a0;"></i>`;
+                    tickContainer.innerHTML = `${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${WhatsAppStatusIcon(tempMsg.status)}`;
                 }
             }
-            updateCustomerItemSnippet(activeCustomer.phone, text, 'admin', 'sent');
+            updateCustomerItemSnippet(activeCustomer.phone, text, 'admin', tempMsg.status);
             if (parseInt(activeCustomer.unread_msg_count || 0) > 0) {
                 activeCustomer.unread_msg_count = 0;
                 if (typeof totalUnreadCount === 'number' && totalUnreadCount > 0) {

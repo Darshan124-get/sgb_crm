@@ -860,23 +860,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 sidebarFileName = `sidebar-${normalizedRole}.html`;
             }
 
-            let response = await fetch(`${window.ROOT_PATH}components/${sidebarFileName}`);
+            const cacheKey = `sgb_sidebar_html_${sidebarFileName}_${role}_${isDealerMode ? '1' : '0'}`;
+            const cachedRaw = sessionStorage.getItem(cacheKey);
 
-            // Fallback to dynamic sidebar if the role-specific file doesn't exist
-            if (!response.ok && sidebarFileName !== 'sidebar-dynamic.html') {
-                sidebarFileName = 'sidebar-dynamic.html';
-                response = await fetch(`${window.ROOT_PATH}components/${sidebarFileName}`);
-            }
-
-            if (response.ok) {
-                sidebarContainer.innerHTML = await response.text();
+            const applySidebarHtml = (rawHtml) => {
+                sidebarContainer.innerHTML = rawHtml;
 
                 // 🔐 Filter Sidebar by Permissions 🔐
                 const navItems = sidebarContainer.querySelectorAll('.nav-item');
                 navItems.forEach(item => {
                     const reqPerm = item.getAttribute('data-perm');
                     if (reqPerm && !userPermissions.includes('ALL') && !userPermissions.includes(reqPerm)) {
-                        item.remove(); // Remove unauthorized module link
+                        item.remove();
                     }
                 });
 
@@ -890,7 +885,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                         else link.remove();
                     });
 
-                    // 🔐 Dealer Activity Log & Admin-only nav items are strictly restricted to Admin only 🔐
                     const adminOnlyLinks = sidebarContainer.querySelectorAll('#nav-dealer-activity-log, a[href*="activity_log.html"], .admin-only-nav');
                     adminOnlyLinks.forEach(link => {
                         const item = link.closest('.nav-item');
@@ -915,6 +909,58 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 initSidebar(sidebarContainer.querySelectorAll('a'));
+
+                // Preserve exact sidebar scroll position across page navigations
+                const navMenu = sidebarContainer.querySelector('.nav-menu');
+                if (navMenu) {
+                    const savedScroll = Number(sessionStorage.getItem('sgb_sidebar_scroll') || 0);
+                    if (savedScroll > 0) {
+                        navMenu.style.scrollBehavior = 'auto';
+                        navMenu.scrollTop = savedScroll;
+                    }
+                    navMenu.addEventListener('scroll', () => {
+                        sessionStorage.setItem('sgb_sidebar_scroll', String(navMenu.scrollTop));
+                    }, { passive: true });
+                    sidebarContainer.querySelectorAll('a.nav-link').forEach(a => {
+                        a.addEventListener('click', () => {
+                            sessionStorage.setItem('sgb_sidebar_scroll', String(navMenu.scrollTop));
+                        });
+                    });
+                }
+            };
+
+            let loadedFromCache = false;
+            if (cachedRaw) {
+                applySidebarHtml(cachedRaw);
+                loadedFromCache = true;
+            }
+
+            if (!loadedFromCache) {
+                let response = await fetch(`${window.ROOT_PATH}components/${sidebarFileName}`);
+
+                // Fallback to dynamic sidebar if the role-specific file doesn't exist
+                if (!response.ok && sidebarFileName !== 'sidebar-dynamic.html') {
+                    sidebarFileName = 'sidebar-dynamic.html';
+                    response = await fetch(`${window.ROOT_PATH}components/${sidebarFileName}`);
+                }
+
+                if (response.ok) {
+                    const freshHtml = await response.text();
+                    try { sessionStorage.setItem(cacheKey, freshHtml); } catch (e) {}
+                    applySidebarHtml(freshHtml);
+                } else {
+                    console.error(`Sidebar file not found: sidebar-dynamic.html`);
+                }
+            } else {
+                // Silent background refresh only if sidebar HTML actually changed
+                fetch(`${window.ROOT_PATH}components/${sidebarFileName}`).then(r => r.ok ? r.text() : null).then(freshHtml => {
+                    if (freshHtml && freshHtml !== cachedRaw) {
+                        try { sessionStorage.setItem(cacheKey, freshHtml); } catch (e) {}
+                    }
+                }).catch(() => {});
+            }
+
+            if (sidebarContainer.children.length > 0) {
 
                 // ── Update Sidebar Role Label ──
                 const sidebarLabel = document.getElementById('sidebar-role-label');
@@ -1109,7 +1155,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // ── Update Profile Name, Role & Avatar ──
+    // ── Update Profile Name, Role & Avatar (Unified Topbar DP across all pages) ──
     const profileNameEl = document.getElementById('profileName') || document.querySelector('.profile-name');
     if (profileNameEl && user.name) {
         profileNameEl.textContent = user.name;
@@ -1120,7 +1166,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     const avatarEl = document.querySelector('.profile-section .avatar');
     if (avatarEl && user.name) {
-        avatarEl.innerHTML = `<span style="font-weight:700;font-size:0.9rem;">${user.name.charAt(0).toUpperCase()}</span>`;
+        const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
+        if (user.avatar_url) {
+            const src = user.avatar_url.startsWith('http') ? user.avatar_url : `${base}${user.avatar_url}`;
+            avatarEl.innerHTML = `<img src="${src}" alt="${user.name}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
+        } else {
+            avatarEl.innerHTML = `<span style="font-weight:700;font-size:0.9rem;">${user.name.charAt(0).toUpperCase()}</span>`;
+        }
     }
 
     // ── Bind Profile Section Navigation to profile.html ──
@@ -7186,37 +7238,46 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         const style = document.createElement('style');
         style.id = 'sidebarCollapseStyles';
         style.textContent = `
-            .sidebar { transition: width 0.2s ease, min-width 0.2s ease; }
+            .sidebar { overflow: visible !important; transition: width 0.2s ease, min-width 0.2s ease; }
             .main-content, .main-wrapper, main { transition: margin-left 0.2s ease, width 0.2s ease; }
             #sidebarCollapseBtn {
-                position: fixed;
-                top: 20px;
-                left: 236px;
-                width: 28px;
-                height: 28px;
-                border-radius: 50%;
-                border: 1px solid #cbd5e1;
-                background: #ffffff;
-                color: #0f172a;
+                position: absolute;
+                top: 50%;
+                right: -18px;
+                transform: translateY(-50%);
+                width: 18px;
+                height: 46px;
+                border-radius: 0 8px 8px 0;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-left: none;
+                background: var(--sidebar-bg, #0f172a);
+                color: #94a3b8;
                 cursor: pointer;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 0.78rem;
+                font-size: 0.72rem;
                 z-index: 99999;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.18);
-                transition: left 0.2s ease, background 0.2s ease, color 0.2s ease;
+                box-shadow: 3px 0 10px rgba(15, 23, 42, 0.25);
+                transition: background 0.2s ease, color 0.2s ease, width 0.15s ease, right 0.15s ease;
             }
-            #sidebarCollapseBtn:hover { background: #10b981; color: #fff; border-color: #10b981; }
+            #sidebarCollapseBtn:hover {
+                background: #10b981;
+                color: #ffffff;
+                border-color: #10b981;
+                width: 21px;
+                right: -21px;
+            }
             body.sidebar-collapsed .sidebar {
                 overflow: visible !important;
-                width: 85px !important;
-                min-width: 85px !important;
-                padding: 1rem 0.5rem !important;
+                width: 68px !important;
+                min-width: 68px !important;
+                padding: 0.65rem 0.3rem !important;
             }
             body.sidebar-collapsed .nav-menu {
                 overflow-y: auto !important;
                 overflow-x: hidden !important;
+                padding: 0 0.15rem 0.65rem !important;
             }
             body.sidebar-collapsed .main-content,
             body.sidebar-collapsed .main-wrapper,
@@ -7227,7 +7288,26 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
             }
             body.sidebar-collapsed .sidebar-logo {
                 justify-content: center !important;
-                padding: 0.25rem 0 1rem !important;
+                padding: 0.15rem 0 0.6rem !important;
+            }
+            body.sidebar-collapsed .sidebar-logo img {
+                max-width: 32px !important;
+                height: auto !important;
+            }
+            body.sidebar-collapsed .nav-group-title {
+                display: block !important;
+                font-size: 0.44rem !important;
+                letter-spacing: 0 !important;
+                text-align: center !important;
+                padding: 0.35rem 2px 0.15rem !important;
+                margin: 0 !important;
+                width: 100% !important;
+                box-sizing: border-box !important;
+                line-height: 1.15 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                color: #64748b !important;
             }
             body.sidebar-collapsed .sidebar-logo > div,
             body.sidebar-collapsed .sidebar-logo span,
@@ -7250,50 +7330,115 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
             }
             #collapsedSubmenuFlyout {
                 position: fixed;
-                left: 85px;
-                min-width: 220px;
-                background: #0f172a;
-                border: 1px solid rgba(255,255,255,0.12);
-                border-radius: 0 12px 12px 0;
-                box-shadow: 8px 12px 30px rgba(0,0,0,0.32);
-                padding: 0.65rem 0.5rem;
+                left: 68px;
+                min-width: 195px;
+                max-width: 230px;
+                background: linear-gradient(145deg, #161b2c 0%, #0f1423 65%, #151c30 100%);
+                border: 1px solid rgba(255, 255, 255, 0.11);
+                border-left: 2.5px solid #10b981;
+                border-top-left-radius: 8px;
+                border-bottom-left-radius: 8px;
+                border-top-right-radius: 56px 50%;
+                border-bottom-right-radius: 56px 50%;
+                box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.1), 10px 18px 40px rgba(2, 6, 23, 0.5);
+                padding: 0.6rem 1.3rem 0.6rem 0.6rem;
                 z-index: 99999;
                 display: none;
                 animation: flyoutSlideIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
             }
+            #collapsedSubmenuFlyout .flyout-header {
+                font-size: 0.58rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                color: #94a3b8;
+                padding: 0.1rem 0.35rem 0.38rem;
+                margin-bottom: 0.35rem;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            }
             #collapsedSubmenuFlyout a {
                 display: flex;
                 align-items: center;
-                gap: 0.55rem;
-                padding: 0.55rem 0.85rem;
+                justify-content: space-between;
+                gap: 0.45rem;
+                padding: 0.42rem 0.65rem;
+                margin-bottom: 0.28rem;
                 color: #e2e8f0;
-                font-size: 0.85rem;
-                font-weight: 500;
+                font-size: 0.72rem;
+                font-weight: 600;
+                line-height: 1.25;
                 text-decoration: none;
                 white-space: nowrap;
-                border-radius: 8px;
-                transition: background 0.15s ease, color 0.15s ease;
+                background: rgba(255, 255, 255, 0.035);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 9px;
+                transition: all 0.16s ease;
+            }
+            #collapsedSubmenuFlyout a:last-child {
+                margin-bottom: 0;
+            }
+            #collapsedSubmenuFlyout a .flyout-link-left {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.45rem;
+                min-width: 0;
+            }
+            #collapsedSubmenuFlyout a i.flyout-chevron {
+                font-size: 0.62rem;
+                opacity: 0.65;
+                transition: transform 0.16s ease, opacity 0.16s ease;
             }
             #collapsedSubmenuFlyout a:hover {
-                background: rgba(16,185,129,0.2);
-                color: #fff;
+                background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0.06));
+                border-color: rgba(16, 185, 129, 0.55);
+                color: #ffffff;
+                box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15);
+            }
+            #collapsedSubmenuFlyout a:hover i.flyout-chevron {
+                opacity: 1;
+                transform: translateX(2px);
+                color: #34d399;
+            }
+            #collapsedSidebarTooltip {
+                position: fixed;
+                left: 80px;
+                transform: translateY(-50%);
+                background: #0f172a;
+                color: #f8fafc;
+                border: 1px solid rgba(16, 185, 129, 0.45);
+                border-left: 3px solid #10b981;
+                padding: 0.36rem 0.7rem;
+                border-radius: 7px;
+                font-size: 0.74rem;
+                font-weight: 600;
+                white-space: nowrap;
+                box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+                pointer-events: none;
+                z-index: 999999;
+                display: none;
             }
             body.sidebar-collapsed .nav-link,
             body.sidebar-collapsed .sidebar-footer a,
             body.sidebar-collapsed .sidebar-footer button {
                 justify-content: center !important;
-                padding: 0.8rem !important;
+                padding: 0.42rem 0.3rem !important;
+                margin-bottom: 2px !important;
                 gap: 0 !important;
+                border-radius: 8px !important;
             }
             body.sidebar-collapsed .nav-link i,
             body.sidebar-collapsed .sidebar-footer i {
-                font-size: 1.25rem !important;
+                font-size: 0.88rem !important;
+                width: auto !important;
                 margin: 0 !important;
             }
-            body.sidebar-collapsed #sidebarCollapseBtn {
-                left: 71px;
+            .content-body {
+                padding: 1.5rem 2rem !important;
             }
         `;
+        if (window.location.pathname.includes('whatsapp.html') || window.location.pathname.includes('chatbot.html') || window.location.pathname.includes('monthly-analysis.html')) {
+            style.textContent = style.textContent.replace('.content-body {\n                padding: 1.5rem 2rem !important;\n            }', '');
+        }
         document.head.appendChild(style);
     }
 
@@ -7310,27 +7455,52 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         btn.id = 'sidebarCollapseBtn';
         btn.type = 'button';
         btn.title = 'Minimize / Maximize Sidebar';
-        btn.innerHTML = '<i class="fas fa-angles-left"></i>';
+        btn.innerHTML = '<i class="fas fa-chevron-left"></i>';
 
         const applyState = (collapsed) => {
             document.body.classList.toggle('sidebar-collapsed', collapsed);
             btn.innerHTML = collapsed
-                ? '<i class="fas fa-angles-right"></i>'
-                : '<i class="fas fa-angles-left"></i>';
-            setTimeout(() => {
-                const r = sidebar.getBoundingClientRect();
-                if (r.right > 0) btn.style.left = `${r.right - 14}px`;
-            }, 220);
-            const rNow = sidebar.getBoundingClientRect();
-            if (rNow.right > 0) btn.style.left = `${rNow.right - 14}px`;
-            sidebar.querySelectorAll('.nav-link').forEach(link => {
-                const label = link.querySelector('span')?.textContent?.trim();
+                ? '<i class="fas fa-chevron-right"></i>'
+                : '<i class="fas fa-chevron-left"></i>';
+            sidebar.querySelectorAll('.nav-link, .sidebar-footer a, .sidebar-footer button').forEach(link => {
+                const label = link.querySelector('span')?.textContent?.trim() || link.textContent?.trim();
                 if (label) {
-                    if (collapsed) link.setAttribute('title', label);
-                    else link.removeAttribute('title');
+                    link.setAttribute('data-collapsed-label', label);
+                    link.removeAttribute('title');
                 }
             });
         };
+
+        // Themed hover tooltip for collapsed sidebar icons
+        let tooltipEl = document.getElementById('collapsedSidebarTooltip');
+        if (!tooltipEl) {
+            tooltipEl = document.createElement('div');
+            tooltipEl.id = 'collapsedSidebarTooltip';
+            document.body.appendChild(tooltipEl);
+        }
+
+        sidebar.addEventListener('mouseover', (e) => {
+            if (!document.body.classList.contains('sidebar-collapsed')) {
+                tooltipEl.style.display = 'none';
+                return;
+            }
+            const target = e.target.closest('.nav-link, .sidebar-footer a, .sidebar-footer button');
+            if (!target) {
+                tooltipEl.style.display = 'none';
+                return;
+            }
+            const label = target.getAttribute('data-collapsed-label') || target.querySelector('span')?.textContent?.trim() || target.textContent?.trim();
+            if (!label) return;
+            const rect = target.getBoundingClientRect();
+            tooltipEl.textContent = label;
+            tooltipEl.style.top = `${rect.top + rect.height / 2}px`;
+            tooltipEl.style.left = `${rect.right + 10}px`;
+            tooltipEl.style.display = 'block';
+        });
+
+        sidebar.addEventListener('mouseleave', () => {
+            tooltipEl.style.display = 'none';
+        });
 
         btn.addEventListener('click', () => {
             const next = !document.body.classList.contains('sidebar-collapsed');
@@ -7338,7 +7508,7 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
             applyState(next);
         });
 
-        document.body.appendChild(btn);
+        sidebar.appendChild(btn);
         applyState(localStorage.getItem('sidebarCollapsed') === 'true');
 
         // Dedicated floating submenu flyout on document.body when collapsed
@@ -7369,11 +7539,13 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
                 return;
             }
 
+            const parentTitle = toggle.querySelector('span')?.textContent?.trim() || 'Menu';
             flyout.dataset.sourceId = toggle.textContent || '';
-            flyout.innerHTML = links.map(a => `<a href="${a.getAttribute('href') || '#'}">${a.innerHTML}</a>`).join('');
+            flyout.innerHTML = `<div class="flyout-header">${parentTitle}</div>` + links.map(a => `<a href="${a.getAttribute('href') || '#'}"><span class="flyout-link-left">${a.innerHTML}</span><i class="fas fa-chevron-right flyout-chevron"></i></a>`).join('');
             const rect = toggle.getBoundingClientRect();
             flyout.style.top = `${rect.top}px`;
             flyout.style.display = 'block';
+            if (tooltipEl) tooltipEl.style.display = 'none';
         }, true);
 
         document.addEventListener('click', (e) => {
@@ -7396,7 +7568,7 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
 // ─── Logout Confirmation Modal ─────────────────────────────────────
 (function initLogoutConfirmation() {
     document.addEventListener('click', (e) => {
-        const trigger = e.target.closest('.sidebar-footer a, .sidebar-footer button, [onclick*="logout"]');
+        const trigger = e.target.closest('#logoutBtn, .logout-link, [onclick*="logout"]');
         if (!trigger || trigger.dataset.logoutConfirmed === '1') return;
 
         e.preventDefault();
@@ -7428,4 +7600,459 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
             trigger.click();
         });
     }, true);
+})();
+
+// ─── Monday & 1st-of-Month Leaderboard Celebration + Winner Messages ─────────
+(function initLeaderboardCelebration() {
+    if (window.__sgbCelebrationInit) return;
+    window.__sgbCelebrationInit = true;
+
+    function resolveAssetPrefix() {
+        const p = window.location.pathname || '';
+        if (p.includes('/modules/')) return '../../';
+        return '';
+    }
+
+    function crownSrcForRank(rank) {
+        const prefix = resolveAssetPrefix();
+        if (rank === 1) return `${prefix}assets/crowns/crown-gold.png?v=20261231_1`;
+        if (rank === 2) return `${prefix}assets/crowns/crown-silver.png?v=20261231_1`;
+        return `${prefix}assets/crowns/crown-bronze.png?v=20261231_1`;
+    }
+
+    function resolveAvatar(url) {
+        if (!url) return null;
+        if (url.startsWith('http')) return url;
+        const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
+        return `${base}${url}`;
+    }
+
+    function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function fmtINR(v) {
+        return '₹' + Math.round(Number(v) || 0).toLocaleString('en-IN');
+    }
+
+    function formatNiceDate(iso) {
+        if (!iso) return '';
+        const d = new Date(iso + 'T00:00:00Z');
+        if (isNaN(d.getTime())) return iso;
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    }
+
+    function ensureCelebrationStyles() {
+        if (document.getElementById('sgbCelebrationStyles')) return;
+        const st = document.createElement('style');
+        st.id = 'sgbCelebrationStyles';
+        st.textContent = `
+            @keyframes sgbCelFadeIn { from { opacity: 0; transform: scale(0.95) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+            @keyframes sgbFloatSpark { 0%, 100% { transform: translateY(0px) rotate(0deg); opacity: 0.7; } 50% { transform: translateY(-10px) rotate(12deg); opacity: 1; } }
+            .sgb-cel-card { animation: sgbCelFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+            .sgb-cel-spark { position: absolute; pointer-events: none; animation: sgbFloatSpark 3.6s ease-in-out infinite; }
+            .sgb-cel-btn-primary {
+                background: linear-gradient(135deg, #9333ea 0%, #6366f1 100%);
+                color: #fff; border: 1px solid rgba(255,255,255,0.22);
+                box-shadow: 0 10px 28px rgba(147, 51, 234, 0.45), inset 0 1px 0 rgba(255,255,255,0.25);
+                transition: transform 0.16s ease, box-shadow 0.16s ease;
+            }
+            .sgb-cel-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(147, 51, 234, 0.6); }
+            .sgb-cel-btn-gold {
+                background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+                color: #1e1b4b; border: 1px solid rgba(255,255,255,0.35);
+                box-shadow: 0 10px 28px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255,255,255,0.45);
+                transition: transform 0.16s ease, box-shadow 0.16s ease;
+            }
+            .sgb-cel-btn-gold:hover { transform: translateY(-1px); box-shadow: 0 14px 34px rgba(245, 158, 11, 0.58); }
+        `;
+        document.head.appendChild(st);
+    }
+
+    function avatarWithCrownHtml(name, avatarUrl, rank, sizePx = 62, bg = '#2563eb', showRankPin = false) {
+        const src = resolveAvatar(avatarUrl);
+        const rim = rank === 1 ? '#fbbf24' : rank === 2 ? '#e2e8f0' : '#fb923c';
+        const glow = rank === 1 ? '0 0 24px rgba(251,191,36,0.55)' : rank === 2 ? '0 0 20px rgba(226,232,240,0.45)' : '0 0 20px rgba(251,146,60,0.48)';
+        const pinBg = rank === 1 ? 'linear-gradient(135deg,#fde68a,#d97706);color:#451a03;' : rank === 2 ? 'linear-gradient(135deg,#f8fafc,#94a3b8);color:#0f172a;' : 'linear-gradient(135deg,#fed7aa,#c2410c);color:#431407;';
+        const initial = escHtml((name || 'U').charAt(0).toUpperCase());
+        const inner = src
+            ? `<img src="${escHtml(src)}" alt="${escHtml(name)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.style.display='none';this.parentNode.textContent='${initial}';">`
+            : initial;
+        const crownW = Math.round(sizePx * 0.92);
+        const pinHtml = showRankPin
+            ? `<div style="position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;background:${pinBg};font-weight:900;font-size:0.78rem;display:flex;align-items:center;justify-content:center;border:2px solid #0f0a24;box-shadow:0 4px 10px rgba(0,0,0,0.45);z-index:3;">${rank}</div>`
+            : '';
+        return `
+            <div style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${sizePx}px;height:${sizePx}px;margin-top:${Math.round(sizePx * 0.56)}px;">
+                <img src="${crownSrcForRank(rank)}" alt="Crown" style="position:absolute;top:-${Math.round(sizePx * 0.68)}px;left:50%;transform:translateX(-50%);width:${crownW}px;height:auto;pointer-events:none;z-index:3;">
+                <div style="width:${sizePx}px;height:${sizePx}px;border-radius:50%;background:${bg};color:#fff;font-weight:900;font-size:${Math.round(sizePx * 0.38)}px;display:flex;align-items:center;justify-content:center;border:3px solid ${rim};overflow:hidden;position:relative;z-index:2;">
+                    ${inner}
+                </div>
+                ${pinHtml}
+            </div>
+        `;
+    }
+
+    function catLabel(cat, rank) {
+        const map = {
+            telecaller: 'Telecaller',
+            sales_manager: 'Sales Manager',
+            dealer_salesman: 'Dealer Salesman'
+        };
+        const medal = rank === 1 ? '1st Place' : rank === 2 ? '2nd Place' : '3rd Place';
+        return `${map[cat] || 'Champion'} · ${medal}`;
+    }
+
+    async function apiPost(path, body) {
+        const token = localStorage.getItem('token');
+        if (!token || !window.API_URL) return;
+        try {
+            await fetch(`${window.API_URL}${path}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify(body || {})
+            });
+        } catch (e) {
+            console.warn('[Celebration] POST failed:', path, e);
+        }
+    }
+
+    function showWinnersModal(data, onDone) {
+        if (document.getElementById('sgbCelebrationWinnersModal')) return;
+        ensureCelebrationStyles();
+        const w = data.winners || {};
+        const tc = w.telecallers || [];
+        const sm = w.sales_manager;
+        const ds = w.dealer_salesman;
+        const ch = w.b2c_vs_b2b;
+
+        const periodText = (data.start_date && data.end_date)
+            ? `Performance Period: ${formatNiceDate(data.start_date)} – ${formatNiceDate(data.end_date)}`
+            : (data.subtitle || '');
+
+        const buildPodiumSlot = (u, rank, bg, pedestalStyle, widthPx, padTop, padBot) => {
+            if (!u) {
+                return `<div style="width:${widthPx}px;text-align:center;color:rgba(255,255,255,0.45);font-size:0.8rem;padding:1rem;">#${rank} No data</div>`;
+            }
+            const avatarSz = rank === 1 ? 74 : 62;
+            return `
+                <div style="display:flex;flex-direction:column;align-items:center;width:${widthPx}px;flex-shrink:0;">
+                    <div style="margin-bottom:14px;">
+                        ${avatarWithCrownHtml(u.name, u.avatar_url, rank, avatarSz, bg, true)}
+                    </div>
+                    <div style="width:100%;${pedestalStyle};border-radius:16px 16px 6px 6px;padding:${padTop}px 0.65rem ${padBot}px;text-align:center;position:relative;">
+                        <div style="font-weight:800;font-size:${rank === 1 ? '1rem' : '0.92rem'};color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(u.name)}</div>
+                        <div style="font-weight:900;font-size:${rank === 1 ? '1.12rem' : '0.98rem'};color:${rank === 1 ? '#fde68a' : '#f8fafc'};margin-top:0.2rem;">${fmtINR(u.revenue)}</div>
+                        <div style="font-size:0.74rem;color:rgba(226,232,240,0.78);margin-top:0.12rem;">${Number(u.orders_count || 0)} orders</div>
+                    </div>
+                </div>
+            `;
+        };
+
+        // Podium order: 2nd (left), 1st (center tallest), 3rd (right)
+        const p2 = buildPodiumSlot(
+            tc[1], 2, '#10b981',
+            'background:linear-gradient(180deg,rgba(148,163,184,0.34) 0%,rgba(30,41,59,0.88) 100%);border:1px solid rgba(226,232,240,0.48);box-shadow:0 0 28px rgba(148,163,184,0.28), inset 0 2px 0 rgba(255,255,255,0.45)',
+            175, 16, 16
+        );
+        const p1 = buildPodiumSlot(
+            tc[0], 1, '#2563eb',
+            'background:linear-gradient(180deg,rgba(245,158,11,0.52) 0%,rgba(120,53,15,0.88) 55%,rgba(30,27,75,0.92) 100%);border:1px solid rgba(253,224,71,0.68);box-shadow:0 0 40px rgba(245,158,11,0.42), inset 0 2px 0 rgba(254,240,138,0.65)',
+            205, 22, 26
+        );
+        const p3 = buildPodiumSlot(
+            tc[2], 3, '#f59e0b',
+            'background:linear-gradient(180deg,rgba(234,88,12,0.42) 0%,rgba(67,20,7,0.88) 100%);border:1px solid rgba(251,146,60,0.52);box-shadow:0 0 28px rgba(234,88,12,0.28), inset 0 2px 0 rgba(254,215,170,0.45)',
+            175, 14, 12
+        );
+
+        const catCard = (title, iconCls, userObj, bgGrad, borderCol, avatarBg, valCol, isChannel = false) => {
+            if (!userObj) {
+                return `<div style="background:rgba(15,23,42,0.45);border:1px dashed rgba(148,163,184,0.3);border-radius:14px;padding:1rem;text-align:center;color:rgba(226,232,240,0.5);font-size:0.8rem;">${escHtml(title)}<br>No data</div>`;
+            }
+            const displayName = isChannel ? userObj.label : userObj.name;
+            const shortName = isChannel ? userObj.channel : userObj.name;
+            return `
+                <div style="background:${bgGrad};border:1px solid ${borderCol};border-radius:16px;padding:0.85rem 1rem;backdrop-filter:blur(8px);box-shadow:0 10px 24px rgba(0,0,0,0.32);">
+                    <div style="display:flex;align-items:center;gap:0.45rem;font-size:0.74rem;font-weight:800;color:#e2e8f0;padding-bottom:0.55rem;border-bottom:1px solid rgba(255,255,255,0.1);margin-bottom:0.65rem;">
+                        <i class="${iconCls}" style="color:${valCol};"></i>
+                        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(title)}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:0.85rem;">
+                        <div style="flex-shrink:0;margin-top:-12px;">
+                            ${avatarWithCrownHtml(shortName, userObj.avatar_url, 1, 52, avatarBg, false)}
+                        </div>
+                        <div style="min-width:0;text-align:left;">
+                            <div style="font-weight:800;font-size:0.94rem;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(displayName)}</div>
+                            <div style="font-weight:900;font-size:0.95rem;color:${valCol};margin-top:0.12rem;">${fmtINR(userObj.revenue)}</div>
+                            <div style="font-size:0.72rem;color:rgba(226,232,240,0.75);">${Number(userObj.orders_count || 0)} orders</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+
+        const modal = document.createElement('div');
+        modal.id = 'sgbCelebrationWinnersModal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(6,4,20,0.78);backdrop-filter:blur(8px);z-index:100010;display:flex;align-items:center;justify-content:center;padding:1rem;overflow-y:auto;';
+        modal.innerHTML = `
+            <div class="sgb-cel-card" style="background:radial-gradient(circle at 50% 24%, rgba(124,58,237,0.46) 0%, rgba(28,15,69,0.97) 48%, rgba(11,7,32,0.99) 100%);border-radius:24px;max-width:860px;width:100%;box-shadow:0 30px 80px rgba(0,0,0,0.65), 0 0 0 1px rgba(167,139,250,0.28);overflow:hidden;position:relative;color:#fff;">
+                <!-- High-quality SVG Cosmic Spotlight Beams, Aurora Waves & Metallic Foil Confetti -->
+                <svg viewBox="0 0 860 560" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;">
+                    <defs>
+                        <linearGradient id="sgbBeamGold" x1="0.5" y1="0" x2="0.5" y2="1">
+                            <stop offset="0%" stop-color="#fde68a" stop-opacity="0.22"/>
+                            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                        </linearGradient>
+                        <linearGradient id="sgbWaveGrad" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#7c3aed" stop-opacity="0"/>
+                            <stop offset="35%" stop-color="#a855f7" stop-opacity="0.26"/>
+                            <stop offset="65%" stop-color="#fbbf24" stop-opacity="0.20"/>
+                            <stop offset="100%" stop-color="#7c3aed" stop-opacity="0"/>
+                        </linearGradient>
+                        <linearGradient id="sgbFoilGold" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#fef08a"/>
+                            <stop offset="100%" stop-color="#d97706"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- Center Winner Spotlight Cone -->
+                    <polygon points="430,-10 265,360 595,360" fill="url(#sgbBeamGold)"/>
+                    <!-- Flowing Stage Aurora Waves -->
+                    <path d="M0,330 Q215,280 430,335 T860,315 L860,375 Q645,355 430,370 T0,365 Z" fill="url(#sgbWaveGrad)"/>
+                    <path d="M0,510 Q240,465 480,505 T860,485 L860,560 L0,560 Z" fill="url(#sgbWaveGrad)" opacity="0.55"/>
+                    <!-- Crisp 4-Point Diamond Star Glints -->
+                    <path d="M120,78 L123,88 L133,91 L123,94 L120,104 L117,94 L107,91 L117,88 Z" fill="#fef08a" opacity="0.85"/>
+                    <path d="M740,94 L742,102 L750,104 L742,106 L740,114 L738,106 L730,104 L738,102 Z" fill="#e9d5ff" opacity="0.8"/>
+                    <path d="M210,190 L212,196 L218,198 L212,200 L210,206 L208,200 L202,198 L208,196 Z" fill="#fde68a" opacity="0.65"/>
+                    <path d="M665,175 L667,181 L673,183 L667,185 L665,191 L663,185 L657,183 L663,181 Z" fill="#c4b5fd" opacity="0.7"/>
+                    <!-- Curved Metallic Gold Foil Ribbons -->
+                    <path d="M72,135 C86,122 96,136 108,125 C100,140 84,142 72,135 Z" fill="url(#sgbFoilGold)" opacity="0.78"/>
+                    <path d="M778,152 C765,140 755,154 744,143 C751,158 766,160 778,152 Z" fill="url(#sgbFoilGold)" opacity="0.78"/>
+                    <path d="M150,248 C158,238 168,244 174,234 C170,248 160,253 150,248 Z" fill="#a855f7" opacity="0.65"/>
+                    <path d="M712,245 C704,235 694,241 688,231 C692,245 702,250 712,245 Z" fill="url(#sgbFoilGold)" opacity="0.7"/>
+                </svg>
+
+                <button type="button" id="sgbCelCloseBtn" aria-label="Close" style="position:absolute;top:16px;right:16px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,0.22);background:rgba(15,23,42,0.55);color:#f8fafc;font-size:1.15rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:10;">&times;</button>
+
+                <div style="padding:1.45rem 1.75rem 0.6rem;text-align:center;position:relative;z-index:2;">
+                    <div style="display:inline-flex;align-items:center;gap:0.45rem;background:rgba(15,10,36,0.65);border:1px solid rgba(251,191,36,0.55);color:#fde68a;padding:0.3rem 1rem;border-radius:999px;font-size:0.75rem;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;box-shadow:0 0 18px rgba(245,158,11,0.25);">
+                        <i class="fas fa-crown" style="color:#fbbf24;"></i> ${escHtml(data.title || 'Leaderboard Champions')}
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:center;gap:0.65rem;margin-top:0.55rem;">
+                        <svg width="26" height="30" viewBox="0 0 26 30" style="flex-shrink:0;">
+                            <path d="M18,27 C10,23 7,15 11,4 C13,10 15,15 19,21" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round"/>
+                            <ellipse cx="9" cy="21" rx="4" ry="2" transform="rotate(-35 9 21)" fill="#fde68a"/>
+                            <ellipse cx="7" cy="15" rx="4" ry="2" transform="rotate(-15 7 15)" fill="#fbbf24"/>
+                            <ellipse cx="8" cy="9" rx="3.8" ry="1.9" transform="rotate(10 8 9)" fill="#fde68a"/>
+                        </svg>
+                        <h2 style="margin:0;font-size:1.55rem;font-weight:900;letter-spacing:-0.01em;background:linear-gradient(180deg,#ffffff 20%,#fde68a 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+                            Congratulations to Our Top Performers!
+                        </h2>
+                        <svg width="26" height="30" viewBox="0 0 26 30" style="flex-shrink:0;transform:scaleX(-1);">
+                            <path d="M18,27 C10,23 7,15 11,4 C13,10 15,15 19,21" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round"/>
+                            <ellipse cx="9" cy="21" rx="4" ry="2" transform="rotate(-35 9 21)" fill="#fde68a"/>
+                            <ellipse cx="7" cy="15" rx="4" ry="2" transform="rotate(-15 7 15)" fill="#fbbf24"/>
+                            <ellipse cx="8" cy="9" rx="3.8" ry="1.9" transform="rotate(10 8 9)" fill="#fde68a"/>
+                        </svg>
+                    </div>
+                    <p style="margin:0.25rem 0 0;font-size:0.84rem;color:rgba(226,232,240,0.78);">${escHtml(periodText)}</p>
+                </div>
+
+                <div style="padding:0.6rem 1.5rem 1.5rem;position:relative;z-index:2;">
+                    <div style="display:flex;align-items:flex-end;justify-content:center;gap:1.15rem;flex-wrap:wrap;padding:0.5rem 0 0.35rem;">
+                        ${p2}${p1}${p3}
+                    </div>
+                    <div style="height:6px;max-width:650px;margin:0 auto 1.15rem;border-radius:999px;background:radial-gradient(ellipse at center,rgba(167,139,250,0.55) 0%,rgba(167,139,250,0) 72%);"></div>
+
+                    <div style="background:rgba(15,10,42,0.55);border:1px solid rgba(167,139,250,0.24);border-radius:18px;padding:1rem;">
+                        <div style="text-align:center;margin-top:-1.7rem;margin-bottom:0.85rem;">
+                            <span style="display:inline-flex;align-items:center;gap:0.4rem;background:#1a1040;border:1px solid rgba(251,191,36,0.45);color:#fde68a;padding:0.28rem 1rem;border-radius:999px;font-size:0.76rem;font-weight:800;">
+                                <i class="fas fa-trophy" style="color:#fbbf24;"></i> Category Champions
+                            </span>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.85rem;">
+                            ${catCard('Sales Managers Leaderboard', 'fas fa-chart-line', sm, 'linear-gradient(135deg,rgba(30,58,138,0.55),rgba(15,23,42,0.75))', 'rgba(96,165,250,0.35)', '#7c3aed', '#60a5fa', false)}
+                            ${catCard('Dealer Salesmen Leaderboard', 'fas fa-users', ds, 'linear-gradient(135deg,rgba(88,28,135,0.55),rgba(15,23,42,0.75))', 'rgba(192,132,252,0.38)', '#ea580c', '#fbbf24', false)}
+                            ${catCard('B2C vs B2B Leaderboard', 'fas fa-shopping-cart', ch, 'linear-gradient(135deg,rgba(19,78,74,0.55),rgba(15,23,42,0.75))', 'rgba(45,212,191,0.35)', ch?.channel === 'B2B' ? '#ea580c' : '#2563eb', '#2dd4bf', true)}
+                        </div>
+                    </div>
+
+                    <div style="margin-top:1.15rem;text-align:center;">
+                        <button type="button" id="sgbCelDoneBtn" class="sgb-cel-btn-primary" style="padding:0.7rem 2.4rem;border-radius:999px;font-weight:800;font-size:0.94rem;cursor:pointer;">
+                            Continue &rarr;
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const closeAndMark = async () => {
+            modal.remove();
+            await apiPost('/reports/leaderboard/celebration/seen', { event_key: data.event_key });
+            if (onDone) onDone();
+        };
+        modal.querySelector('#sgbCelCloseBtn').addEventListener('click', closeAndMark);
+        modal.querySelector('#sgbCelDoneBtn').addEventListener('click', closeAndMark);
+    }
+
+    function showComposerModal(data, onDone) {
+        const slot = data.winner_slot;
+        if (!slot || document.getElementById('sgbWinnerComposerModal')) {
+            if (onDone) onDone();
+            return;
+        }
+        ensureCelebrationStyles();
+        const modal = document.createElement('div');
+        modal.id = 'sgbWinnerComposerModal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(6,4,20,0.80);backdrop-filter:blur(8px);z-index:100020;display:flex;align-items:center;justify-content:center;padding:1rem;';
+        modal.innerHTML = `
+            <div class="sgb-cel-card" style="background:radial-gradient(circle at 50% 0%, rgba(245,158,11,0.22) 0%, rgba(28,15,69,0.97) 45%, rgba(11,7,32,0.99) 100%);border-radius:22px;max-width:500px;width:100%;box-shadow:0 28px 70px rgba(0,0,0,0.65), 0 0 0 1px rgba(251,191,36,0.38);overflow:hidden;position:relative;color:#fff;">
+                <button type="button" id="sgbCompCloseBtn" aria-label="Close" style="position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,0.22);background:rgba(15,23,42,0.55);color:#f8fafc;font-size:1.1rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">&times;</button>
+                <div style="padding:1.6rem 1.5rem 1rem;text-align:center;">
+                    ${avatarWithCrownHtml(slot.name, slot.avatar_url, slot.rank, 76, '#2563eb', true)}
+                    <div style="margin-top:0.9rem;">
+                        <span style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.85rem;border-radius:999px;font-size:0.74rem;font-weight:800;background:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.45);color:#fde68a;">
+                            <i class="fas fa-crown" style="color:#fbbf24;"></i> ${escHtml(slot.category_label)} &middot; #${slot.rank} Winner
+                        </span>
+                    </div>
+                    <h3 style="margin:0.55rem 0 0.25rem;font-size:1.3rem;font-weight:900;background:linear-gradient(180deg,#ffffff 20%,#fde68a 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Share Your Winning Message!</h3>
+                    <p style="margin:0;font-size:0.83rem;color:rgba(226,232,240,0.78);">Your message will be broadcast once to all CRM users today alongside your profile &amp; crown.</p>
+                </div>
+                <div style="padding:0.35rem 1.5rem 1.5rem;">
+                    <textarea id="sgbWinnerMsgInput" maxlength="280" rows="3" placeholder="Type your inspiring message for the team..." style="width:100%;box-sizing:border-box;background:rgba(15,23,42,0.7);color:#f8fafc;border:1px solid rgba(167,139,250,0.38);border-radius:14px;padding:0.85rem 1rem;font-family:inherit;font-size:0.92rem;resize:vertical;outline:none;"></textarea>
+                    <div id="sgbWinnerMsgErr" style="color:#fca5a5;font-size:0.78rem;margin-top:0.35rem;display:none;"></div>
+                    <div style="display:flex;gap:0.75rem;justify-content:flex-end;margin-top:1.05rem;">
+                        <button type="button" id="sgbCompSkipBtn" style="padding:0.6rem 1.25rem;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(15,23,42,0.55);color:#e2e8f0;font-weight:700;cursor:pointer;">Skip</button>
+                        <button type="button" id="sgbCompSendBtn" class="sgb-cel-btn-gold" style="padding:0.6rem 1.5rem;border-radius:999px;font-weight:900;cursor:pointer;">Send to All Users</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const dismiss = async () => {
+            modal.remove();
+            await apiPost('/reports/leaderboard/celebration/message', { event_key: data.event_key, dismiss: true });
+            if (onDone) onDone();
+        };
+        modal.querySelector('#sgbCompCloseBtn').addEventListener('click', dismiss);
+        modal.querySelector('#sgbCompSkipBtn').addEventListener('click', dismiss);
+
+        modal.querySelector('#sgbCompSendBtn').addEventListener('click', async () => {
+            const txt = (modal.querySelector('#sgbWinnerMsgInput').value || '').trim();
+            const errEl = modal.querySelector('#sgbWinnerMsgErr');
+            if (!txt) {
+                errEl.textContent = 'Please enter a message or click Skip.';
+                errEl.style.display = 'block';
+                return;
+            }
+            const btn = modal.querySelector('#sgbCompSendBtn');
+            btn.disabled = true;
+            btn.textContent = 'Sending...';
+            await apiPost('/reports/leaderboard/celebration/message', { event_key: data.event_key, message: txt });
+            modal.remove();
+            data.unread_messages = [
+                {
+                    id: 0,
+                    user_name: slot.name,
+                    avatar_url: slot.avatar_url,
+                    category: slot.category,
+                    rank_pos: slot.rank,
+                    message: txt
+                },
+                ...(data.unread_messages || [])
+            ];
+            if (onDone) onDone();
+        });
+    }
+
+    function showMessagesModal(data) {
+        const msgs = data.unread_messages || [];
+        if (!msgs.length || document.getElementById('sgbWinnerFloatingStack')) return;
+        ensureCelebrationStyles();
+
+        const stack = document.createElement('div');
+        stack.id = 'sgbWinnerFloatingStack';
+        stack.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:100030;display:flex;flex-direction:column;gap:0.95rem;max-width:430px;width:calc(100vw - 32px);overflow:visible;padding:0;pointer-events:none;';
+
+        stack.innerHTML = msgs.map((m, idx) => `
+            <div class="sgb-cel-card sgb-wmsg-card" data-msg-id="${m.id}" style="pointer-events:auto;position:relative;background:linear-gradient(135deg, #2e1065 0%, #1e1b4b 55%, #0f172a 100%);border:1.5px solid ${m.rank_pos === 1 ? '#fbbf24' : '#a78bfa'};border-radius:18px;padding:0.9rem 1.15rem;display:flex;align-items:center;gap:1rem;box-shadow:none;color:#fff;">
+                <button type="button" class="sgb-wmsg-close-one" data-msg-id="${m.id}" aria-label="Close message" title="Close" style="position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,0.25);background:rgba(15,23,42,0.65);color:#f8fafc;font-size:1rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.15s;">&times;</button>
+                <div style="flex-shrink:0;margin-top:-14px;">
+                    ${avatarWithCrownHtml(m.user_name, m.avatar_url, m.rank_pos, 56, idx % 2 === 0 ? '#2563eb' : '#7c3aed', true)}
+                </div>
+                <div style="flex:1;min-width:0;padding-right:1.4rem;">
+                    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                        <span style="font-weight:800;font-size:0.95rem;color:#ffffff;">${escHtml(m.user_name)}</span>
+                        <span style="font-size:0.68rem;font-weight:800;padding:0.15rem 0.55rem;border-radius:999px;background:rgba(245,158,11,0.22);border:1px solid rgba(251,191,36,0.45);color:#fde68a;">${escHtml(catLabel(m.category, m.rank_pos))}</span>
+                    </div>
+                    <p style="margin:0.45rem 0 0;font-size:0.86rem;line-height:1.45;color:#e2e8f0;background:rgba(15,23,42,0.58);border-left:3px solid #fbbf24;padding:0.45rem 0.75rem;border-radius:0 10px 10px 0;">&ldquo;${escHtml(m.message)}&rdquo;</p>
+                </div>
+            </div>
+        `).join('');
+
+        document.body.appendChild(stack);
+
+        stack.querySelectorAll('.sgb-wmsg-close-one').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = Number(btn.dataset.msgId);
+                const card = btn.closest('.sgb-wmsg-card');
+                if (card) {
+                    card.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateX(20px)';
+                    setTimeout(() => {
+                        card.remove();
+                        if (!stack.querySelector('.sgb-wmsg-card')) stack.remove();
+                    }, 200);
+                }
+                if (id) await apiPost('/reports/leaderboard/celebration/read-messages', { message_ids: [id] });
+            });
+        });
+    }
+
+    async function checkCelebration(preview = false) {
+        const token = localStorage.getItem('token');
+        if (!token || !window.API_URL) return;
+        const p = window.location.pathname || '';
+        if (p.endsWith('login.html') || p.endsWith('index.html') || p === '/') return;
+
+        try {
+            const qs = preview ? '?preview=1' : '';
+            const res = await fetch(`${window.API_URL}/reports/leaderboard/celebration${qs}`, {
+                headers: { Authorization: `Bearer ${token}` },
+                cache: 'no-store'
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data || !data.active) return;
+
+            const stepMessages = () => showMessagesModal(data);
+            const stepComposer = () => {
+                if (data.should_show_composer) showComposerModal(data, stepMessages);
+                else stepMessages();
+            };
+
+            if (data.should_show_winners) {
+                showWinnersModal(data, stepComposer);
+            } else {
+                stepComposer();
+            }
+        } catch (e) {
+            console.warn('[Celebration] check failed:', e);
+        }
+    }
+
+    window.previewLeaderboardCelebration = () => checkCelebration(true);
+
+    const urlPreview = new URLSearchParams(window.location.search).get('celebration_preview') === '1';
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setTimeout(() => checkCelebration(urlPreview), 600));
+    } else {
+        setTimeout(() => checkCelebration(urlPreview), 600);
+    }
 })();

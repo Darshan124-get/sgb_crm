@@ -196,12 +196,22 @@ function renderAllTables(data) {
     });
     const maBody = document.getElementById('bodyMetaAds');
     const maFoot = document.getElementById('footMetaAds');
+    const fmtMetaDt = (iso) => {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '—';
+        return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'Asia/Kolkata' });
+    };
     if (maBody) {
         maBody.innerHTML = maRows.length ? maRows.map(r => {
             const isActive = String(r.status || '').toUpperCase() === 'ACTIVE';
             const rowBg = isActive ? 'background:#ecfdf5;' : 'background:#fef2f2;';
             const dotColor = isActive ? '#10b981' : '#ef4444';
             const statusTitle = isActive ? 'Active campaign' : `Off (${r.status || 'PAUSED'})`;
+            const createdTxt = fmtMetaDt(r.created_time);
+            const stoppedTxt = isActive
+                ? '<span style="color:#059669;font-weight:700;">Active</span>'
+                : (r.stopped_time ? `<span style="color:#b91c1c;">${fmtMetaDt(r.stopped_time)}</span>` : '<span style="color:#b91c1c;">Off</span>');
             return `
                 <tr style="${rowBg}" title="${escHtml(statusTitle)}">
                     <td title="${escHtml(statusTitle + ' • ' + (r.product_name || r.cac_group))}">
@@ -209,14 +219,16 @@ function renderAllTables(data) {
                     </td>
                     <td class="num">${r.leads}</td>
                     <td class="num">${fmtCurrency(r.amount_spent)}</td>
+                    <td style="white-space:nowrap;color:#475569;">${createdTxt}</td>
+                    <td style="white-space:nowrap;">${stoppedTxt}</td>
                 </tr>
             `;
-        }).join('') : `<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:1rem;">No Meta Ads for selected month</td></tr>`;
+        }).join('') : `<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:1rem;">No Meta Ads for selected month</td></tr>`;
     }
     if (maFoot) {
         const totL = maRows.reduce((s, r) => s + r.leads, 0);
         const totS = maRows.reduce((s, r) => s + r.amount_spent, 0);
-        maFoot.innerHTML = `<tr><td>Total</td><td class="num">${totL}</td><td class="num">${fmtCurrency(totS)}</td></tr>`;
+        maFoot.innerHTML = `<tr><td>Total</td><td class="num">${totL}</td><td class="num">${fmtCurrency(totS)}</td><td></td><td></td></tr>`;
     }
 
     // 4. Calls Connected Ratio
@@ -311,6 +323,201 @@ function renderAllTables(data) {
         const tBook = trRows.reduce((s, r) => s + r.bookings, 0);
         trFoot.innerHTML = `<tr><td>Total</td><td class="num">${tLeads}</td><td class="num"></td><td class="num">${fmtCurrency(tSpent)}</td><td class="num">${tBook}</td><td></td></tr>`;
     }
+
+    // 9. ROAS Table (Draggable columns ONLY on #tblRoas)
+    renderRoasTable(data, q);
+}
+
+const ROAS_COLUMNS_DEF = {
+    product_name: { key: 'product_name', label: 'Product Name', align: '' },
+    campaign_id:  { key: 'campaign_id',  label: 'Campaign ID',  align: '' },
+    amount_spent: { key: 'amount_spent', label: 'Amount Spent', align: 'num' },
+    product_sold: { key: 'product_sold', label: 'Product Sold', align: 'num' },
+    revenue:      { key: 'revenue',      label: 'Revenue',      align: 'num' },
+    state:        { key: 'state',        label: 'State',        align: '' },
+    roas:         { key: 'roas',         label: 'ROAS (%)',     align: 'num' }
+};
+const ROAS_DEFAULT_ORDER = ['product_name', 'campaign_id', 'amount_spent', 'product_sold', 'revenue', 'state', 'roas'];
+
+function getRoasColOrder() {
+    try {
+        const saved = JSON.parse(localStorage.getItem('ma_roas_col_order') || 'null');
+        if (Array.isArray(saved) && saved.length === ROAS_DEFAULT_ORDER.length && saved.every(k => ROAS_COLUMNS_DEF[k])) {
+            return saved;
+        }
+    } catch (e) {}
+    return [...ROAS_DEFAULT_ORDER];
+}
+
+window.resetRoasColumns = function () {
+    localStorage.removeItem('ma_roas_col_order');
+    if (_maData) renderAllTables(_maData);
+};
+
+function renderRoasTable(data, q = '') {
+    const headEl = document.getElementById('headRoas');
+    const bodyEl = document.getElementById('bodyRoas');
+    const footEl = document.getElementById('footRoas');
+    if (!headEl || !bodyEl || !footEl) return;
+
+    const colOrder = getRoasColOrder();
+    const rows = (data.roasTable || []).filter(r => {
+        if (!q) return true;
+        return String(r.product_name || '').toLowerCase().includes(q)
+            || String(r.campaign_id || '').toLowerCase().includes(q)
+            || String(r.state || '').toLowerCase().includes(q);
+    });
+
+    headEl.innerHTML = `<tr>${colOrder.map(key => {
+        const col = ROAS_COLUMNS_DEF[key];
+        return `<th class="roas-th-drag ${col.align}" draggable="true" data-col-key="${key}" title="Drag to reorder column">
+            <span style="display:inline-flex;align-items:center;gap:0.3rem;">
+                <i class="fas fa-grip-vertical" style="font-size:0.65rem;opacity:0.45;"></i>
+                ${escHtml(col.label)}
+            </span>
+        </th>`;
+    }).join('')}</tr>`;
+
+    // Drag & drop handlers (strictly scoped to #headRoas only)
+    let dragSrcKey = null;
+    headEl.querySelectorAll('th.roas-th-drag').forEach(th => {
+        th.addEventListener('dragstart', (e) => {
+            dragSrcKey = th.dataset.colKey;
+            th.classList.add('dragging');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', dragSrcKey);
+            }
+        });
+        th.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            if (th.dataset.colKey !== dragSrcKey) th.classList.add('drag-over');
+        });
+        th.addEventListener('dragleave', () => {
+            th.classList.remove('drag-over');
+        });
+        th.addEventListener('drop', (e) => {
+            e.preventDefault();
+            th.classList.remove('drag-over');
+            const targetKey = th.dataset.colKey;
+            if (!dragSrcKey || !targetKey || dragSrcKey === targetKey) return;
+            const nextOrder = [...colOrder];
+            const fromIdx = nextOrder.indexOf(dragSrcKey);
+            const toIdx = nextOrder.indexOf(targetKey);
+            if (fromIdx === -1 || toIdx === -1) return;
+            const [moved] = nextOrder.splice(fromIdx, 1);
+            nextOrder.splice(toIdx, 0, moved);
+            localStorage.setItem('ma_roas_col_order', JSON.stringify(nextOrder));
+            renderRoasTable(data, q);
+        });
+        th.addEventListener('dragend', () => {
+            headEl.querySelectorAll('th.roas-th-drag').forEach(el => el.classList.remove('dragging', 'drag-over'));
+            dragSrcKey = null;
+        });
+    });
+
+    const updateRoasFooterAndRow = (rowObj, trEl) => {
+        const val = rowObj.amount_spent > 0 ? Number(((rowObj.revenue / rowObj.amount_spent) * 100).toFixed(2)) : 0;
+        rowObj.roas = val;
+        if (trEl) {
+            const roasCell = trEl.querySelector('.roas-val-cell');
+            if (roasCell) {
+                const cls = val >= 200 ? 'ma-pill-good' : val >= 100 ? 'ma-pill-avg' : 'ma-pill-bad';
+                roasCell.innerHTML = `<span class="${cls}">${val.toFixed(2)}%</span>`;
+            }
+        }
+        const totSpent = rows.reduce((s, r) => s + Number(r.amount_spent || 0), 0);
+        const totSold = rows.reduce((s, r) => s + Number(r.product_sold || 0), 0);
+        const totRev = rows.reduce((s, r) => s + Number(r.revenue || 0), 0);
+        const totRoas = totSpent > 0 ? ((totRev / totSpent) * 100).toFixed(2) : '0.00';
+        footEl.innerHTML = `<tr>${colOrder.map((key, idx) => {
+            if (key === 'amount_spent') return `<td class="num">${fmtCurrency(totSpent)}</td>`;
+            if (key === 'product_sold') return `<td class="num">${totSold.toLocaleString('en-IN')}</td>`;
+            if (key === 'revenue') return `<td class="num">${fmtCurrency(totRev)}</td>`;
+            if (key === 'roas') return `<td class="num">${totRoas}%</td>`;
+            if (idx === 0) return `<td>Total (${rows.length})</td>`;
+            return `<td></td>`;
+        }).join('')}</tr>`;
+    };
+
+    const persistRoasRow = async (rowObj) => {
+        if (!_maData) return;
+        try {
+            await fetch(`${window.API_URL}/reports/monthly-analysis/roas-entry`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${localStorage.getItem('token')}`
+                },
+                body: JSON.stringify({
+                    month: _maData.month,
+                    year: _maData.year,
+                    row_id: rowObj.id,
+                    product_sold: rowObj.product_sold,
+                    revenue: rowObj.revenue
+                })
+            });
+        } catch (e) {
+            console.warn('[ROAS] save failed:', e);
+        }
+    };
+
+    const renderCell = (r, key, isActive, dotColor, statusTitle) => {
+        switch (key) {
+            case 'product_name':
+                return `<td><span style="font-weight:700;color:#1e293b;">${escHtml(r.product_name || '-')}</span></td>`;
+            case 'campaign_id':
+                return `<td title="${escHtml(statusTitle)}"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${dotColor};margin-right:6px;vertical-align:middle;"></span><strong>${escHtml(r.campaign_id || '-')}</strong></td>`;
+            case 'amount_spent':
+                return `<td class="num">${fmtCurrency(r.amount_spent)}</td>`;
+            case 'product_sold':
+                return `<td class="num"><input type="number" min="0" step="1" class="roas-manual-input" data-row-id="${escHtml(String(r.id))}" data-field="product_sold" value="${Number(r.product_sold || 0)}" style="width:74px;text-align:right;padding:0.18rem 0.35rem;border:1px solid #cbd5e1;border-radius:6px;font-size:0.76rem;font-weight:700;background:#fff;"></td>`;
+            case 'revenue':
+                return `<td class="num"><input type="number" min="0" step="0.01" class="roas-manual-input" data-row-id="${escHtml(String(r.id))}" data-field="revenue" value="${Number(r.revenue || 0)}" style="width:96px;text-align:right;padding:0.18rem 0.35rem;border:1px solid #cbd5e1;border-radius:6px;font-size:0.76rem;font-weight:700;color:#047857;background:#fff;"></td>`;
+            case 'state':
+                return `<td><span style="display:inline-block;padding:0.12rem 0.45rem;border-radius:6px;background:rgba(255,255,255,0.75);border:1px solid #e2e8f0;color:#334155;font-size:0.7rem;font-weight:600;">${escHtml(r.state || '-')}</span></td>`;
+            case 'roas': {
+                const val = Number(r.roas || 0);
+                const cls = val >= 200 ? 'ma-pill-good' : val >= 100 ? 'ma-pill-avg' : 'ma-pill-bad';
+                return `<td class="num roas-val-cell"><span class="${cls}">${val.toFixed(2)}%</span></td>`;
+            }
+            default:
+                return '<td>-</td>';
+        }
+    };
+
+    bodyEl.innerHTML = rows.length
+        ? rows.map(r => {
+            const isActive = String(r.status || '').toUpperCase() === 'ACTIVE';
+            const rowBg = isActive ? 'background:#ecfdf5;' : 'background:#fef2f2;';
+            const dotColor = isActive ? '#10b981' : '#ef4444';
+            const statusTitle = isActive ? 'Active campaign' : `Off (${r.status || 'PAUSED'})`;
+            return `<tr data-row-id="${escHtml(String(r.id))}" style="${rowBg}" title="${escHtml(statusTitle)}">${colOrder.map(k => renderCell(r, k, isActive, dotColor, statusTitle)).join('')}</tr>`;
+        }).join('')
+        : `<tr><td colspan="${colOrder.length}" style="text-align:center;color:#94a3b8;padding:1rem;">No ROAS records found</td></tr>`;
+
+    bodyEl.querySelectorAll('.roas-manual-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+            const rowId = inp.dataset.rowId;
+            const field = inp.dataset.field;
+            const rowObj = rows.find(x => String(x.id) === String(rowId));
+            if (!rowObj) return;
+            rowObj[field] = Math.max(0, Number(inp.value) || 0);
+            updateRoasFooterAndRow(rowObj, inp.closest('tr'));
+        });
+        inp.addEventListener('change', () => {
+            const rowId = inp.dataset.rowId;
+            const field = inp.dataset.field;
+            const rowObj = rows.find(x => String(x.id) === String(rowId));
+            if (!rowObj) return;
+            rowObj[field] = Math.max(0, Number(inp.value) || 0);
+            updateRoasFooterAndRow(rowObj, inp.closest('tr'));
+            persistRoasRow(rowObj);
+        });
+    });
+
+    updateRoasFooterAndRow(rows[0] || { amount_spent: 0, revenue: 0 }, null);
 }
 
 // ── Settings Modal ───────────────────────────────────────────────────────────

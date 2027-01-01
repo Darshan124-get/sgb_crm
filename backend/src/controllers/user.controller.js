@@ -10,15 +10,16 @@ const otpStore = new Map();
 exports.getAllUsers = async (req, res) => {
     const { role, status } = req.query;
     try {
-        // Ensure address column exists
+        // Ensure address and avatar_url columns exist
         try { await db.execute("ALTER TABLE users ADD COLUMN address VARCHAR(255) NULL"); } catch(e){}
+        await ensureAvatarColumn();
 
         let query = `
             SELECT 
                 u.user_id, u.name, 
                 SUBSTRING_INDEX(u.name, ' ', 1) as first_name,
                 SUBSTRING_INDEX(u.name, ' ', -1) as last_name,
-                u.email, u.phone, u.employee_id, u.address, u.language, u.status, u.permissions, u.role_id, u.department_id, u.created_at, 
+                u.email, u.phone, u.employee_id, u.address, u.avatar_url, u.language, u.status, u.permissions, u.role_id, u.department_id, u.created_at, 
                 r.name as role_name,
                 (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.user_id) as leads_handled,
                 (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.user_id AND l.status = 'converted') as conversions

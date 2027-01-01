@@ -1719,14 +1719,20 @@ async function fetchLiveMetaCampaignSpend(month, year) {
     try {
         let campUrl = `https://graph.facebook.com/v21.0/${adAccountId}/campaigns`;
         let campParams = {
-            fields: 'id,name,effective_status,status',
+            fields: 'id,name,effective_status,status,created_time,stop_time,updated_time',
             limit: 200,
             access_token: token
         };
         while (campUrl) {
             const cResp = await axios.get(campUrl, campParams ? { params: campParams, timeout: 15000 } : { timeout: 15000 });
             (cResp.data?.data || []).forEach(c => {
-                statusMap.set(String(c.id), String(c.effective_status || c.status || 'PAUSED').toUpperCase());
+                const st = String(c.effective_status || c.status || 'PAUSED').toUpperCase();
+                const stoppedAt = c.stop_time || (st !== 'ACTIVE' ? (c.updated_time || null) : null);
+                statusMap.set(String(c.id), {
+                    status: st,
+                    created_time: c.created_time || null,
+                    stopped_time: stoppedAt
+                });
             });
             campUrl = cResp.data?.paging?.next || null;
             campParams = null;
@@ -1752,12 +1758,15 @@ async function fetchLiveMetaCampaignSpend(month, year) {
                 || actions.find(a => a.action_type === 'lead')
                 || actions.find(a => a.action_type === 'onsite_conversion.lead_grouped');
             const cid = String(r.campaign_id || '');
+            const metaInfo = statusMap.get(cid) || {};
             results.push({
                 meta_campaign_id: cid,
                 campaign_name: String(r.campaign_name || '').trim(),
                 spend: parseFloat(r.spend || 0) || 0,
                 meta_leads: parseInt(msgAct?.value || 0, 10) || 0,
-                meta_status: statusMap.get(cid) || 'PAUSED'
+                meta_status: metaInfo.status || 'PAUSED',
+                created_time: metaInfo.created_time || null,
+                stopped_time: metaInfo.stopped_time || null
             });
         });
         nextUrl = resp.data?.paging?.next || null;
@@ -1852,6 +1861,40 @@ exports.saveMonthlyAnalysisSettings = async (req, res) => {
         res.json({ success: true, message: 'Monthly Analysis settings saved' });
     } catch (err) {
         console.error('[MonthlyAnalysis] saveSettings error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+};
+
+exports.saveMonthlyRoasEntry = async (req, res) => {
+    try {
+        const now = new Date();
+        const month = parseInt(req.body?.month, 10) || (now.getMonth() + 1);
+        const year = parseInt(req.body?.year, 10) || now.getFullYear();
+        const rowId = String(req.body?.row_id || '').trim();
+        if (!rowId) return res.status(400).json({ success: false, message: 'row_id is required' });
+
+        const key = `monthly_analysis_data_${year}_${month}`;
+        const monthData = await loadSettingJson(key, {
+            campaignSpend: {},
+            trialRows: [],
+            metaApiCampaigns: [],
+            roasOverrides: {}
+        });
+        if (!monthData.roasOverrides || typeof monthData.roasOverrides !== 'object') {
+            monthData.roasOverrides = {};
+        }
+
+        const ps = req.body.product_sold;
+        const rev = req.body.revenue;
+        monthData.roasOverrides[rowId] = {
+            product_sold: (ps === '' || ps === null || ps === undefined) ? null : Math.max(0, Number(ps) || 0),
+            revenue: (rev === '' || rev === null || rev === undefined) ? null : Math.max(0, Number(rev) || 0)
+        };
+
+        await saveSettingJson(key, monthData);
+        res.json({ success: true, row_id: rowId, entry: monthData.roasOverrides[rowId] });
+    } catch (err) {
+        console.error('[MonthlyAnalysis] saveMonthlyRoasEntry error:', err);
         res.status(500).json({ success: false, message: err.message });
     }
 };
@@ -2053,7 +2096,8 @@ exports.getMonthlyAnalysis = async (req, res) => {
                 c.product_name,
                 c.tag_line,
                 c.status,
-                c.ad_spend
+                c.ad_spend,
+                c.created_at
             FROM campaigns c
             ORDER BY (c.status = 'active') DESC, c.id DESC
         `);
@@ -2096,7 +2140,7 @@ exports.getMonthlyAnalysis = async (req, res) => {
         if (process.env.META_AD_ACCOUNT_ID && process.env.META_ADS_TOKEN) {
             const needsSync = !Array.isArray(monthData.metaApiCampaigns)
                 || monthData.metaApiCampaigns.length === 0
-                || monthData.metaApiCampaigns.some(m => !m.meta_status);
+                || monthData.metaApiCampaigns.some(m => !m.meta_status || m.created_time === undefined);
             if (needsSync) {
                 try {
                     const liveMeta = await fetchLiveMetaCampaignSpend(month, year);
@@ -2132,6 +2176,8 @@ exports.getMonthlyAnalysis = async (req, res) => {
                         ad_name: mc.campaign_name,
                         product_name: 'Meta API',
                         status: mc.meta_status || 'PAUSED',
+                        created_time: mc.created_time || null,
+                        stopped_time: mc.stopped_time || null,
                         cac_group: cacGroup || 'Unmapped',
                         leads: leadsCnt,
                         amount_spent: spend
@@ -2159,6 +2205,8 @@ exports.getMonthlyAnalysis = async (req, res) => {
                         ad_name: c.campaign_id,
                         product_name: c.product_name || '',
                         status: c.status,
+                        created_time: c.created_at || null,
+                        stopped_time: null,
                         cac_group: cacGroup || 'Unmapped',
                         leads: leadsCnt,
                         amount_spent: spend
@@ -2236,6 +2284,113 @@ exports.getMonthlyAnalysis = async (req, res) => {
             };
         });
 
+        // 9. ROAS Table (Product Name, Campaign ID, Amount Spent, Product Sold, Revenue, State, ROAS = Revenue / Amount Spent * 100)
+        const [campOrderRows] = await pool.query(`
+            SELECT
+                c.id AS camp_pk,
+                c.campaign_id,
+                c.product_name AS camp_product_name,
+                COUNT(DISTINCT o.order_id) AS orders_cnt,
+                COALESCE(SUM(oi_sum.qty_sum), 0) AS product_sold,
+                COALESCE(SUM(o.total_amount), 0) AS revenue,
+                GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(NULLIF(o.shipping_state, ''), NULLIF(o.state, ''), l.state)), '') SEPARATOR ', ') AS states_list
+            FROM campaigns c
+            JOIN leads l ON (
+                (c.tag_line IS NOT NULL AND TRIM(c.tag_line) <> '' AND TRIM(REPLACE(REPLACE(c.tag_line, '\n', ''), '\r', '')) = TRIM(REPLACE(REPLACE(l.first_message, '\n', ''), '\r', '')))
+                OR l.lead_id IN (SELECT lcc.lead_id FROM lead_campaign_clicks lcc WHERE lcc.campaign_id = c.id)
+            )
+            JOIN orders o ON o.lead_id = l.lead_id
+                AND o.order_status NOT IN ('cancelled', 'draft')
+                AND MONTH(DATE_ADD(o.created_at, INTERVAL 330 MINUTE)) = ?
+                AND YEAR(DATE_ADD(o.created_at, INTERVAL 330 MINUTE)) = ?
+            LEFT JOIN (
+                SELECT order_id, SUM(quantity) AS qty_sum FROM order_items GROUP BY order_id
+            ) oi_sum ON oi_sum.order_id = o.order_id
+            GROUP BY c.id, c.campaign_id, c.product_name
+        `, [month, year]);
+
+        const inferStateFromName = (name) => {
+            const s = String(name || '').toLowerCase();
+            if (/(?:^|[\s_\-&])ka(?:$|[\s_\-&])|karnataka|kodagu|ckm/.test(s)) return 'Karnataka';
+            if (/(?:^|[\s_\-&])tn(?:$|[\s_\-&])|tamil/.test(s)) return 'Tamil Nadu';
+            if (/(?:^|[\s_\-&])mh(?:$|[\s_\-&])|maharashtra/.test(s)) return 'Maharashtra';
+            if (/(?:^|[\s_\-&])(?:ap|tl)(?:$|[\s_\-&])|andra|andhra|telangana/.test(s)) return 'AP & Telangana';
+            if (/kerala|malayalam/.test(s)) return 'Kerala';
+            if (/geo/.test(s)) return 'Geo (Pan India)';
+            return 'All States';
+        };
+
+        const campOrderById = new Map();
+        const campOrderByName = new Map();
+        const campOrderBySig = new Map();
+        const makeSig = (prod, nameStr) => {
+            const p = defaultCampaignGroup(nameStr, prod) || 'General';
+            const st = inferStateFromName(nameStr);
+            return `${p}::${st}`;
+        };
+
+        campOrderRows.forEach(r => {
+            campOrderById.set(Number(r.camp_pk), r);
+            if (r.campaign_id) campOrderByName.set(String(r.campaign_id).trim().toLowerCase(), r);
+            const sig = makeSig(r.camp_product_name, r.campaign_id);
+            if (!campOrderBySig.has(sig)) campOrderBySig.set(sig, []);
+            campOrderBySig.get(sig).push(r);
+        });
+
+        const consumedCampPks = new Set();
+
+        const roasTable = metaAds.map(m => {
+            const numericId = typeof m.id === 'number' ? Number(m.id) : null;
+            let matchedList = [];
+
+            const direct = (numericId && campOrderById.get(numericId))
+                || campOrderByName.get(String(m.ad_name || '').trim().toLowerCase())
+                || null;
+
+            if (direct && !consumedCampPks.has(direct.camp_pk)) {
+                matchedList = [direct];
+                consumedCampPks.add(direct.camp_pk);
+            } else if (!direct) {
+                const sig = makeSig(m.product_name, m.ad_name);
+                const candidates = (campOrderBySig.get(sig) || []).filter(c => !consumedCampPks.has(c.camp_pk));
+                if (candidates.length > 0) {
+                    matchedList = candidates;
+                    candidates.forEach(c => consumedCampPks.add(c.camp_pk));
+                }
+            }
+
+            const amountSpent = Number(m.amount_spent || 0);
+            const autoProductSold = matchedList.reduce((s, x) => s + Number(x.product_sold || 0), 0);
+            const autoRevenue = matchedList.reduce((s, x) => s + Number(x.revenue || 0), 0);
+            const ov = (monthData.roasOverrides && monthData.roasOverrides[String(m.id)]) || null;
+            const productSold = (ov && ov.product_sold !== null && ov.product_sold !== undefined) ? Number(ov.product_sold) : autoProductSold;
+            const revenue = (ov && ov.revenue !== null && ov.revenue !== undefined) ? Number(ov.revenue) : autoRevenue;
+            const roas = amountSpent > 0 ? Number(((revenue / amountSpent) * 100).toFixed(2)) : 0;
+
+            let prodName = (matchedList[0] && matchedList[0].camp_product_name) || '';
+            if (!prodName || prodName === 'Meta API') {
+                prodName = (m.cac_group && m.cac_group !== 'Unmapped')
+                    ? m.cac_group
+                    : (defaultCampaignGroup(m.ad_name, '') || 'General');
+            }
+            const rawStates = matchedList.map(x => x.states_list).filter(Boolean).join(', ');
+            const stateVal = rawStates
+                ? Array.from(new Set(rawStates.split(',').map(x => x.trim()).filter(Boolean))).slice(0, 3).join(', ')
+                : inferStateFromName(m.ad_name);
+
+            return {
+                id: m.id,
+                product_name: prodName,
+                campaign_id: m.ad_name,
+                amount_spent: amountSpent,
+                product_sold: productSold,
+                revenue,
+                state: stateVal,
+                roas,
+                status: m.status
+            };
+        });
+
         // Unmapped & auto-detected items for Settings pointer
         const unmappedProducts = Array.from(unmappedProductsSet);
         const allSeenProducts = Array.from(new Set(torRows.map(r => (r.product_name || '').trim()).filter(Boolean)));
@@ -2252,6 +2407,7 @@ exports.getMonthlyAnalysis = async (req, res) => {
             cacTable,
             b2bTable,
             trialRows,
+            roasTable,
             unmapped: {
                 products: unmappedProducts,
                 campaigns: unmappedCampaigns,
@@ -2467,12 +2623,20 @@ async function computeLeaderboardData(startDateStr, endDateStr) {
 
 exports.getLeaderboard = async (req, res) => {
     try {
-        const { period = 'monthly' } = req.query; // daily | weekly | monthly
+        const { period = 'monthly', start_date, end_date } = req.query; // daily | weekly | monthly | last_month | custom
         const nowIst = new Date(Date.now() + 5.5 * 3600000);
-        const endDateStr = nowIst.toISOString().split('T')[0];
+        let endDateStr = nowIst.toISOString().split('T')[0];
         let startDateStr = endDateStr;
 
-        if (period === 'weekly') {
+        if (period === 'custom' && start_date && end_date) {
+            startDateStr = String(start_date).slice(0, 10);
+            endDateStr = String(end_date).slice(0, 10);
+        } else if (period === 'last_month') {
+            const prevEnd = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), 0));
+            const prevStart = new Date(Date.UTC(prevEnd.getUTCFullYear(), prevEnd.getUTCMonth(), 1));
+            startDateStr = prevStart.toISOString().split('T')[0];
+            endDateStr = prevEnd.toISOString().split('T')[0];
+        } else if (period === 'weekly') {
             const d = new Date(nowIst);
             const dow = d.getUTCDay();
             const diffToMon = dow === 0 ? 6 : dow - 1;

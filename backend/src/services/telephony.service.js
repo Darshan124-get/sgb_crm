@@ -170,7 +170,7 @@ class TelephonyService {
      */
     static async getAgents() {
         const [agents] = await pool.query(`
-            SELECT a.*, u.name as crm_user_name, u.email as crm_user_email, u.phone as crm_user_phone,
+            SELECT a.*, u.name as crm_user_name, u.avatar_url, u.email as crm_user_email, u.phone as crm_user_phone,
                    d.did_number as default_did_number, d.display_name as default_did_name
             FROM telephony_agents a
             JOIN users u ON u.user_id = a.crm_user_id
@@ -1628,7 +1628,7 @@ class TelephonyService {
     /**
      * Get Call Logs / CDR with pagination, filters, and KPI stats
      */
-    static async getCallLogs({ page = 1, limit = 25, search = '', status = '', direction = '', telecaller = '', crmUserId = null, lead_id = null }) {
+    static async getCallLogs({ page = 1, limit = 25, search = '', status = '', direction = '', telecaller = '', crmUserId = null, lead_id = null, date_from = '', date_to = '' }) {
         const offset = (page - 1) * limit;
         let whereClause = `WHERE 1=1`;
         const params = [];
@@ -1642,26 +1642,41 @@ class TelephonyService {
             whereClause += ` AND c.lead_id = ?`;
             params.push(lead_id);
         }
+        if (date_from && date_to) {
+            whereClause += ` AND DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) BETWEEN ? AND ?`;
+            params.push(date_from, date_to);
+        } else if (date_from) {
+            whereClause += ` AND DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) >= ?`;
+            params.push(date_from);
+        } else if (date_to) {
+            whereClause += ` AND DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) <= ?`;
+            params.push(date_to);
+        }
         if (search) {
             whereClause += ` AND (c.customer_phone LIKE ? OR u.name LIKE ? OR l.customer_name LIKE ? OR c.acefone_call_id LIKE ?)`;
             const searchPattern = `%${search}%`;
             params.push(searchPattern, searchPattern, searchPattern, searchPattern);
         }
-        if (status && status !== 'All') {
+        if (status && status.toLowerCase() !== 'all') {
             whereClause += ` AND c.technical_status = ?`;
             params.push(status.toUpperCase());
         }
-        if (direction && direction !== 'All') {
+        if (direction && direction.toLowerCase() !== 'all') {
             whereClause += ` AND c.direction = ?`;
             params.push(direction.toLowerCase());
         }
-        if (telecaller && telecaller !== 'All') {
-            whereClause += ` AND (u.name = ? OR a.agent_name = ?)`;
-            params.push(telecaller, telecaller);
+        if (telecaller && telecaller.toLowerCase() !== 'all') {
+            if (/^\d+$/.test(String(telecaller).trim())) {
+                whereClause += ` AND c.crm_user_id = ?`;
+                params.push(Number(telecaller));
+            } else {
+                whereClause += ` AND (u.name = ? OR a.agent_name = ?)`;
+                params.push(telecaller, telecaller);
+            }
         }
 
         const [rows] = await pool.query(`
-            SELECT c.*, u.name as crm_user_name, a.agent_name, a.extension as agent_extension,
+            SELECT c.*, u.name as crm_user_name, u.avatar_url, a.agent_name, a.extension as agent_extension,
                    l.customer_name, l.lead_id,
                    d.did_number, r.r2_object_key, r.acefone_recording_url, r.upload_status as recording_status
             FROM telephony_calls c
@@ -1692,6 +1707,7 @@ class TelephonyService {
                 SUM(CASE WHEN c.technical_status = 'MISSED' OR (c.technical_status IN ('CONNECTED', 'COMPLETED') AND c.talk_time_seconds = 0) THEN 1 ELSE 0 END) as missed_calls,
                 SUM(CASE WHEN c.technical_status = 'BUSY' THEN 1 ELSE 0 END) as busy_calls,
                 SUM(CASE WHEN c.technical_status = 'NO_ANSWER' THEN 1 ELSE 0 END) as no_answer_calls,
+                SUM(CASE WHEN c.technical_status = 'FAILED' THEN 1 ELSE 0 END) as failed_calls,
                 COALESCE(SUM(c.talk_time_seconds), 0) as total_talk_time_seconds,
                 COUNT(DISTINCT c.customer_phone) as unique_customers
             FROM telephony_calls c
@@ -1699,6 +1715,37 @@ class TelephonyService {
             LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
             LEFT JOIN leads l ON l.lead_id = c.lead_id
             ${whereClause}
+        `, params);
+
+        const [trendRows] = await pool.query(`
+            SELECT
+                DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) AS dt,
+                COUNT(*) AS total_calls,
+                SUM(CASE WHEN c.technical_status IN ('CONNECTED', 'COMPLETED') AND c.talk_time_seconds > 0 THEN 1 ELSE 0 END) AS connected_calls,
+                SUM(CASE WHEN c.technical_status = 'MISSED' OR (c.technical_status IN ('CONNECTED', 'COMPLETED') AND c.talk_time_seconds = 0) THEN 1 ELSE 0 END) AS missed_calls
+            FROM telephony_calls c
+            LEFT JOIN users u ON u.user_id = c.crm_user_id
+            LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
+            LEFT JOIN leads l ON l.lead_id = c.lead_id
+            ${whereClause}
+            GROUP BY dt
+            ORDER BY dt DESC
+            LIMIT 14
+        `, params);
+
+        const [topTelRows] = await pool.query(`
+            SELECT
+                COALESCE(NULLIF(u.name, ''), NULLIF(a.agent_name, ''), 'Unassigned') AS name,
+                COUNT(*) AS total_calls,
+                SUM(CASE WHEN c.technical_status IN ('CONNECTED', 'COMPLETED') AND c.talk_time_seconds > 0 THEN 1 ELSE 0 END) AS connected_calls
+            FROM telephony_calls c
+            LEFT JOIN users u ON u.user_id = c.crm_user_id
+            LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
+            LEFT JOIN leads l ON l.lead_id = c.lead_id
+            ${whereClause}
+            GROUP BY name
+            ORDER BY total_calls DESC
+            LIMIT 6
         `, params);
 
         const stats = statsRows[0] || {};
@@ -1729,22 +1776,215 @@ class TelephonyService {
             };
         });
 
+        const totalCnt = parseInt(totalRows[0]?.cnt || 0, 10);
+        const pageNum = parseInt(page, 10) || 1;
+        const limitNum = parseInt(limit, 10) || 25;
         return {
             calls: formattedCalls,
-            total: totalRows[0]?.cnt || 0,
-            page: parseInt(page),
-            limit: parseInt(limit),
+            total: totalCnt,
+            page: pageNum,
+            limit: limitNum,
+            pagination: {
+                page: pageNum,
+                limit: limitNum,
+                total: totalCnt,
+                totalPages: Math.max(1, Math.ceil(totalCnt / limitNum))
+            },
             stats: {
                 total_calls: totalCalls,
                 connected_calls: connectedCalls,
                 missed_calls: missedCalls,
                 busy_calls: parseInt(stats.busy_calls || 0, 10),
                 no_answer_calls: parseInt(stats.no_answer_calls || 0, 10),
+                failed_calls: parseInt(stats.failed_calls || 0, 10),
                 total_talk_time_seconds: totalTalkTimeSec,
                 talk_time_formatted: talkTimeFormatted,
                 unique_customers: uniqueCust,
                 connected_pct: connectedPct,
                 missed_pct: missedPct
+            },
+            charts: {
+                trend: [...trendRows].reverse().map(t => ({
+                    date: t.dt,
+                    total: parseInt(t.total_calls || 0, 10),
+                    connected: parseInt(t.connected_calls || 0, 10),
+                    missed: parseInt(t.missed_calls || 0, 10)
+                })),
+                topTelecallers: topTelRows.map(t => ({
+                    name: t.name,
+                    total: parseInt(t.total_calls || 0, 10),
+                    connected: parseInt(t.connected_calls || 0, 10)
+                }))
+            }
+        };
+    }
+
+    static async getRecordings({ page = 1, limit = 25, search = '', status = '', direction = '', telecaller = '', crmUserId = null, date_from = '', date_to = '' }) {
+        const offset = (page - 1) * limit;
+        let whereClause = `WHERE (r.id IS NOT NULL OR COALESCE(c.talk_time_seconds, 0) > 0)`;
+        const params = [];
+
+        if (crmUserId) {
+            whereClause += ` AND c.crm_user_id = ?`;
+            params.push(crmUserId);
+        }
+        if (date_from && date_to) {
+            whereClause += ` AND DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) BETWEEN ? AND ?`;
+            params.push(date_from, date_to);
+        } else if (date_from) {
+            whereClause += ` AND DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) >= ?`;
+            params.push(date_from);
+        } else if (date_to) {
+            whereClause += ` AND DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) <= ?`;
+            params.push(date_to);
+        }
+        if (search) {
+            whereClause += ` AND (c.customer_phone LIKE ? OR u.name LIKE ? OR l.customer_name LIKE ? OR c.acefone_call_id LIKE ?)`;
+            const sp = `%${search}%`;
+            params.push(sp, sp, sp, sp);
+        }
+        if (status && status.toLowerCase() !== 'all') {
+            whereClause += ` AND c.technical_status = ?`;
+            params.push(status.toUpperCase());
+        }
+        if (direction && direction.toLowerCase() !== 'all') {
+            whereClause += ` AND c.direction = ?`;
+            params.push(direction.toLowerCase());
+        }
+        if (telecaller && telecaller.toLowerCase() !== 'all') {
+            if (/^\d+$/.test(String(telecaller).trim())) {
+                whereClause += ` AND c.crm_user_id = ?`;
+                params.push(Number(telecaller));
+            } else {
+                whereClause += ` AND (u.name = ? OR a.agent_name = ?)`;
+                params.push(telecaller, telecaller);
+            }
+        }
+
+        const [rows] = await pool.query(`
+            SELECT c.*, u.name as crm_user_name, u.avatar_url, a.agent_name, a.extension as agent_extension,
+                   l.customer_name as lead_name, l.lead_id, d.did_number,
+                   r.id as recording_id, r.r2_object_key, r.acefone_recording_url,
+                   r.upload_status as recording_status, r.file_size_bytes
+            FROM telephony_calls c
+            LEFT JOIN users u ON u.user_id = c.crm_user_id
+            LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
+            LEFT JOIN leads l ON l.lead_id = c.lead_id
+            LEFT JOIN telephony_dids d ON d.id = c.did_id
+            LEFT JOIN telephony_recordings r ON r.call_id = c.id
+            ${whereClause}
+            ORDER BY COALESCE(c.started_at, c.created_at) DESC, c.id DESC
+            LIMIT ? OFFSET ?
+        `, [...params, parseInt(limit, 10), parseInt(offset, 10)]);
+
+        const [statsRows] = await pool.query(`
+            SELECT
+                COUNT(*) AS total_recordings,
+                SUM(CASE WHEN c.technical_status IN ('CONNECTED', 'COMPLETED', 'ANSWERED') AND COALESCE(c.talk_time_seconds, 0) > 0 THEN 1 ELSE 0 END) AS connected_calls,
+                SUM(CASE WHEN c.technical_status = 'MISSED' OR (c.technical_status IN ('CONNECTED', 'COMPLETED') AND COALESCE(c.talk_time_seconds, 0) = 0) THEN 1 ELSE 0 END) AS missed_calls,
+                COALESCE(SUM(c.talk_time_seconds), 0) AS total_recording_seconds,
+                SUM(CASE WHEN r.r2_object_key IS NOT NULL AND r.r2_object_key <> '' THEN 1 ELSE 0 END) AS stored_r2,
+                SUM(CASE WHEN r.upload_status = 'pending' OR (r.id IS NOT NULL AND (r.r2_object_key IS NULL OR r.r2_object_key = '') AND r.upload_status != 'failed') THEN 1 ELSE 0 END) AS pending_sync,
+                SUM(CASE WHEN r.upload_status = 'failed' THEN 1 ELSE 0 END) AS failed_sync
+            FROM telephony_calls c
+            LEFT JOIN users u ON u.user_id = c.crm_user_id
+            LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
+            LEFT JOIN leads l ON l.lead_id = c.lead_id
+            LEFT JOIN telephony_recordings r ON r.call_id = c.id
+            ${whereClause}
+        `, params);
+
+        const [trendRows] = await pool.query(`
+            SELECT
+                DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) AS dt,
+                ROUND(COALESCE(SUM(c.talk_time_seconds), 0) / 3600, 2) AS hours,
+                COUNT(*) AS cnt
+            FROM telephony_calls c
+            LEFT JOIN users u ON u.user_id = c.crm_user_id
+            LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
+            LEFT JOIN leads l ON l.lead_id = c.lead_id
+            LEFT JOIN telephony_recordings r ON r.call_id = c.id
+            ${whereClause}
+            GROUP BY dt
+            ORDER BY dt DESC
+            LIMIT 14
+        `, params);
+
+        const [topTelRows] = await pool.query(`
+            SELECT
+                COALESCE(NULLIF(u.name, ''), NULLIF(a.agent_name, ''), 'Unassigned') AS name,
+                ROUND(COALESCE(SUM(c.talk_time_seconds), 0) / 3600, 2) AS hours,
+                COUNT(*) AS cnt
+            FROM telephony_calls c
+            LEFT JOIN users u ON u.user_id = c.crm_user_id
+            LEFT JOIN telephony_agents a ON a.id = c.telephony_agent_id
+            LEFT JOIN leads l ON l.lead_id = c.lead_id
+            LEFT JOIN telephony_recordings r ON r.call_id = c.id
+            ${whereClause}
+            GROUP BY name
+            ORDER BY hours DESC, cnt DESC
+            LIMIT 6
+        `, params);
+
+        const st = statsRows[0] || {};
+        const total = parseInt(st.total_recordings || 0, 10);
+        const connected = parseInt(st.connected_calls || 0, 10);
+        const missed = parseInt(st.missed_calls || 0, 10);
+        const totalSec = parseInt(st.total_recording_seconds || 0, 10);
+        const storedR2 = parseInt(st.stored_r2 || 0, 10);
+        const pendingSync = parseInt(st.pending_sync || 0, 10);
+        const failedSync = parseInt(st.failed_sync || 0, 10);
+
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const defaultBucket = process.env.R2_BUCKET || 'sgb-crm-media';
+
+        const formatted = rows.map(r => {
+            let recordingUrl = null;
+            if (r.r2_object_key) {
+                recordingUrl = storageService.getPublicUrl(r.r2_object_key, defaultBucket);
+            } else if (r.acefone_recording_url) {
+                recordingUrl = r.acefone_recording_url;
+            }
+            return { ...r, recording_url: recordingUrl };
+        });
+
+        const pageNum = parseInt(page, 10) || 1;
+        const limitNum = parseInt(limit, 10) || 25;
+
+        return {
+            recordings: formatted,
+            pagination: {
+                page: pageNum,
+                limit: limitNum,
+                total,
+                totalPages: Math.max(1, Math.ceil(total / limitNum))
+            },
+            stats: {
+                total_recordings: total,
+                connected_calls: connected,
+                connected_pct: total > 0 ? Math.round((connected / total) * 100) : 0,
+                missed_calls: missed,
+                missed_pct: total > 0 ? Math.round((missed / total) * 100) : 0,
+                total_recording_seconds: totalSec,
+                total_recording_formatted: `${hrs}h ${mins}m`,
+                stored_r2: storedR2,
+                stored_r2_pct: total > 0 ? Math.round((storedR2 / total) * 100) : 0,
+                pending_sync: pendingSync,
+                failed_sync: failedSync
+            },
+            charts: {
+                storage: { stored_r2: storedR2, pending: pendingSync, failed: failedSync, total },
+                durationTrend: [...trendRows].reverse().map(t => ({
+                    date: t.dt,
+                    hours: Number(t.hours || 0),
+                    count: parseInt(t.cnt || 0, 10)
+                })),
+                topTelecallers: topTelRows.map(t => ({
+                    name: t.name,
+                    hours: Number(t.hours || 0),
+                    count: parseInt(t.cnt || 0, 10)
+                }))
             }
         };
     }
@@ -1984,6 +2224,7 @@ class TelephonyService {
                 a.agent_phone,
                 a.extension,
                 u.name as crm_user_name,
+                u.avatar_url,
                 u.email as crm_user_email,
                 COALESCE(r.name, 'Telecaller') as crm_role
             FROM telephony_agents a
@@ -2158,6 +2399,7 @@ class TelephonyService {
                 total_talk_time_seconds: totalTalkSec,
                 avg_gap_seconds: avgGapSec,
                 max_gap_seconds: maxGap,
+                avatar_url: ag.avatar_url || null,
                 max_gap_interval: maxGapInterval,
                 last_call: lastCall ? {
                     customer_phone: lastCall.customer_phone,

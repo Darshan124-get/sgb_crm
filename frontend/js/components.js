@@ -1165,13 +1165,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         profileRoleEl.textContent = user.role.replace(/_/g, ' ').toUpperCase();
     }
     const avatarEl = document.querySelector('.profile-section .avatar');
-    if (avatarEl && user.name) {
+    const applyTopbarAvatar = (avatarUrl, nameStr) => {
+        if (!avatarEl || !nameStr) return;
         const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
-        if (user.avatar_url) {
-            const src = user.avatar_url.startsWith('http') ? user.avatar_url : `${base}${user.avatar_url}`;
-            avatarEl.innerHTML = `<img src="${src}" alt="${user.name}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
+        const initial = nameStr.charAt(0).toUpperCase();
+        if (avatarUrl) {
+            const src = avatarUrl.startsWith('http') ? avatarUrl : `${base}${avatarUrl}`;
+            avatarEl.innerHTML = `<img src="${src}" alt="${nameStr}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.parentNode.innerHTML='<span style=&quot;font-weight:700;font-size:0.9rem;&quot;>${initial}</span>';">`;
         } else {
-            avatarEl.innerHTML = `<span style="font-weight:700;font-size:0.9rem;">${user.name.charAt(0).toUpperCase()}</span>`;
+            avatarEl.innerHTML = `<span style="font-weight:700;font-size:0.9rem;">${initial}</span>`;
+        }
+    };
+    if (avatarEl && user.name) {
+        applyTopbarAvatar(user.avatar_url, user.name);
+        const tok = localStorage.getItem('token');
+        if (tok && window.API_URL && !sessionStorage.getItem('sgb_avatar_synced')) {
+            sessionStorage.setItem('sgb_avatar_synced', '1');
+            fetch(`${window.API_URL}/users/profile/me`, { headers: { Authorization: `Bearer ${tok}` } })
+                .then(r => r.ok ? r.json() : null)
+                .then(me => {
+                    if (me && me.avatar_url && me.avatar_url !== user.avatar_url) {
+                        const cur = JSON.parse(localStorage.getItem('user') || '{}');
+                        cur.avatar_url = me.avatar_url;
+                        localStorage.setItem('user', JSON.stringify(cur));
+                        applyTopbarAvatar(me.avatar_url, cur.name || user.name);
+                    }
+                }).catch(() => {});
         }
     }
 
@@ -2610,7 +2629,7 @@ window.renderPaginationControls = function ({ totalLeads, totalPages, currentPag
     let limitSelectHtml = `
         <div class="leads-pagination-limit">
             <span>Rows per page:</span>
-            <select class="leads-pagination-select" onchange="handleLeadsLimitSelectChange(this)">
+            <select id="leadsPaginationLimitSelect" name="leadsPaginationLimitSelect" class="leads-pagination-select" onchange="handleLeadsLimitSelectChange(this)">
     `;
     limitOptions.forEach(opt => {
         limitSelectHtml += `<option value="${opt}" ${!isCustom && opt === limit ? 'selected' : ''}>${opt}</option>`;
@@ -8054,5 +8073,54 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         document.addEventListener('DOMContentLoaded', () => setTimeout(() => checkCelebration(urlPreview), 600));
     } else {
         setTimeout(() => checkCelebration(urlPreview), 600);
+    }
+})();
+
+// ─── Ensure Every Form Field Has an ID & Name (Autofill / Accessibility) ─────
+(function ensureFormFieldIds() {
+    let seq = 1;
+    function patchFields(root) {
+        if (!root || !root.querySelectorAll) return;
+        root.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach(el => {
+            if (!el.id && !el.name) {
+                const autoId = `sgb-auto-field-${seq++}`;
+                el.id = autoId;
+                el.name = autoId;
+            } else if (!el.name && el.id) {
+                el.name = el.id;
+            }
+        });
+        root.querySelectorAll('label:not([for])').forEach(lbl => {
+            if (lbl.querySelector('input, select, textarea')) return;
+            const parent = lbl.parentElement;
+            const field = (lbl.nextElementSibling && lbl.nextElementSibling.matches?.('input:not([type="hidden"]), select, textarea'))
+                ? lbl.nextElementSibling
+                : parent?.querySelector?.('input:not([type="hidden"]), select, textarea');
+            if (field) {
+                if (!field.id) {
+                    const autoId = `sgb-auto-field-${seq++}`;
+                    field.id = autoId;
+                    if (!field.name) field.name = autoId;
+                }
+                lbl.setAttribute('for', field.id);
+            }
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => patchFields(document));
+    } else {
+        patchFields(document);
+    }
+    const obs = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            for (const node of m.addedNodes) {
+                if (node.nodeType === 1) patchFields(node);
+            }
+        }
+    });
+    if (document.body) {
+        obs.observe(document.body, { childList: true, subtree: true });
+    } else {
+        document.addEventListener('DOMContentLoaded', () => obs.observe(document.body, { childList: true, subtree: true }));
     }
 })();

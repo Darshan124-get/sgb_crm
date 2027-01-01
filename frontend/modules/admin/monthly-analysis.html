@@ -281,6 +281,14 @@
             padding: 0.36rem 0.42rem;
             border-top: 2px solid #c2410c;
         }
+        #tblRoas th.roas-th-drag {
+            cursor: grab;
+            user-select: none;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        #tblRoas th.roas-th-drag:active { cursor: grabbing; }
+        #tblRoas th.roas-th-drag.dragging { opacity: 0.45; background: #e2e8f0; }
+        #tblRoas th.roas-th-drag.drag-over { border-left: 3px solid #2563eb !important; background: #eff6ff !important; }
 
         .ma-pill-good {
             background: #dcfce7;
@@ -516,6 +524,8 @@
                                         <th>Ad Name</th>
                                         <th class="num">Leads</th>
                                         <th class="num">Amount Spent</th>
+                                        <th style="white-space:nowrap;">Created</th>
+                                        <th style="white-space:nowrap;">Stopped</th>
                                     </tr>
                                 </thead>
                                 <tbody id="bodyMetaAds"></tbody>
@@ -634,6 +644,28 @@
                                 </thead>
                                 <tbody id="bodyTrialError"></tbody>
                                 <tfoot id="footTrialError"></tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Row 4: ROAS Table (Draggable Columns Only on This Table) -->
+                <div style="margin-top:0.85rem;">
+                    <div class="ma-card">
+                        <div class="ma-card-head">
+                            <div>
+                                <span class="ma-card-title"><i class="fas fa-chart-line" style="color:#7c3aed;"></i> ROAS (Return on Ad Spend)</span>
+                                <span class="ma-card-sub" style="margin-left:0.5rem;">ROAS = (Revenue / Amount Spent) &times; 100 &bull; Drag &amp; drop column headers to reorder</span>
+                            </div>
+                            <button type="button" class="ma-btn" style="padding:0.2rem 0.6rem;font-size:0.72rem;" onclick="resetRoasColumns()">
+                                <i class="fas fa-rotate-left"></i> Reset Columns
+                            </button>
+                        </div>
+                        <div class="ma-table-wrap ma-table-wrap-scroll">
+                            <table class="ma-table" id="tblRoas">
+                                <thead id="headRoas"></thead>
+                                <tbody id="bodyRoas"></tbody>
+                                <tfoot id="footRoas"></tfoot>
                             </table>
                         </div>
                     </div>

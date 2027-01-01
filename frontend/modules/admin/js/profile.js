@@ -108,6 +108,13 @@ async function loadUserProfileData(currentUser) {
         // 2. Header Banner & Avatar DP
         document.getElementById('breadcrumbUserName').textContent = userName;
         renderProfileAvatar(user.avatar_url, userName);
+        if (user.avatar_url) {
+            const stored = JSON.parse(localStorage.getItem('user') || '{}');
+            if (stored.avatar_url !== user.avatar_url) {
+                stored.avatar_url = user.avatar_url;
+                localStorage.setItem('user', JSON.stringify(stored));
+            }
+        }
         document.getElementById('myProfileName').textContent = userName;
         
         const statusBadgeEl = document.getElementById('myProfileStatusBadge');

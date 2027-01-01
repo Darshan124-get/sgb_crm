@@ -20,5 +20,6 @@ router.post('/leaderboard/celebration/read-messages', authenticateToken, reportC
 router.post('/monthly-analysis/sync-meta', authenticateToken, reportController.syncMonthlyMetaAds);
 router.get('/monthly-analysis/settings', authenticateToken, reportController.getMonthlyAnalysisSettings);
 router.post('/monthly-analysis/settings', authenticateToken, reportController.saveMonthlyAnalysisSettings);
+router.post('/monthly-analysis/roas-entry', authenticateToken, reportController.saveMonthlyRoasEntry);
 
 module.exports = router;

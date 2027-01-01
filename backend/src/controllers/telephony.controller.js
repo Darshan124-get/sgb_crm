@@ -202,23 +202,52 @@ class TelephonyController {
 
     static async getCallLogs(req, res) {
         try {
-            const { page, limit, search, status, direction, telecaller, lead_id } = req.query;
+            const { page, limit, search, status, direction, call_type, telecaller, telecaller_id, lead_id, date_from, date_to } = req.query;
             const authenticatedUserId = req.user ? (req.user.user_id || req.user.id) : null;
             const userRole = req.user?.role ? req.user.role.toLowerCase() : '';
             const isSupervisor = userRole === 'admin' || userRole === 'super-admin';
 
             const targetUserId = isSupervisor ? null : authenticatedUserId;
-            const targetTelecaller = isSupervisor ? telecaller : null;
+            const targetTelecaller = isSupervisor ? (telecaller || telecaller_id) : null;
 
             const data = await TelephonyService.getCallLogs({
                 page,
                 limit,
                 search,
                 status,
-                direction,
+                direction: direction || call_type,
                 telecaller: targetTelecaller,
                 crmUserId: targetUserId,
-                lead_id
+                lead_id,
+                date_from,
+                date_to
+            });
+            return res.json({ success: true, ...data });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    }
+
+    static async getRecordings(req, res) {
+        try {
+            const { page, limit, search, status, direction, call_type, telecaller, telecaller_id, date_from, date_to } = req.query;
+            const authenticatedUserId = req.user ? (req.user.user_id || req.user.id) : null;
+            const userRole = req.user?.role ? req.user.role.toLowerCase() : '';
+            const isSupervisor = userRole === 'admin' || userRole === 'super-admin';
+
+            const targetUserId = isSupervisor ? null : authenticatedUserId;
+            const targetTelecaller = isSupervisor ? (telecaller || telecaller_id) : null;
+
+            const data = await TelephonyService.getRecordings({
+                page,
+                limit,
+                search,
+                status,
+                direction: direction || call_type,
+                telecaller: targetTelecaller,
+                crmUserId: targetUserId,
+                date_from,
+                date_to
             });
             return res.json({ success: true, ...data });
         } catch (err) {

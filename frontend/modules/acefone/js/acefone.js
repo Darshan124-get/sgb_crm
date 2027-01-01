@@ -177,6 +177,9 @@ function setupTabs() {
                     if (targetTab === 'logs' && window.loadCdrCallLogs) {
                         window.loadCdrCallLogs();
                     }
+                    if (targetTab === 'recordings' && window.loadRecordings) {
+                        window.loadRecordings(1);
+                    }
                     if (targetTab === 'live-status' && window.loadLiveAgentStatus) {
                         window.loadLiveAgentStatus();
                         window.startLiveStatusAutoRefresh();
@@ -355,24 +358,51 @@ function initDidLocationChart() {
     });
 }
 
-// 5. Chart: Call Logs Status Distribution Donut Chart
-function initLogsStatusDistributionChart() {
+let _cdrLogsStatusChart = null;
+let _cdrLogsTrendChart = null;
+let _cdrTopTelecallersChart = null;
+
+// 5. Chart: Call Logs Status Distribution Donut Chart (Real-Time Dynamic)
+function initLogsStatusDistributionChart(stats = null) {
     const ctx = document.getElementById('logsStatusDistributionChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const s = stats || {};
+    const total = Number(s.total_calls || 0);
+    const conn = Number(s.connected_calls || 0);
+    const miss = Number(s.missed_calls || 0);
+    const noAns = Number(s.no_answer_calls || 0);
+    const busy = Number(s.busy_calls || 0);
+    const fail = Number(s.failed_calls || 0);
+    const pct = (n) => total > 0 ? Math.round((n / total) * 100) : 0;
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('cdrDonutTotal', total.toLocaleString('en-IN'));
+    setTxt('cdrDonutConnCount', conn.toLocaleString('en-IN'));
+    setTxt('cdrDonutConnPct', `(${pct(conn)}%)`);
+    setTxt('cdrDonutMissCount', miss.toLocaleString('en-IN'));
+    setTxt('cdrDonutMissPct', `(${pct(miss)}%)`);
+    setTxt('cdrDonutNoAnsCount', noAns.toLocaleString('en-IN'));
+    setTxt('cdrDonutNoAnsPct', `(${pct(noAns)}%)`);
+    setTxt('cdrDonutBusyCount', busy.toLocaleString('en-IN'));
+    setTxt('cdrDonutBusyPct', `(${pct(busy)}%)`);
+    setTxt('cdrDonutFailCount', fail.toLocaleString('en-IN'));
+    setTxt('cdrDonutFailPct', `(${pct(fail)}%)`);
+
+    const chartData = total > 0 ? [conn, miss, noAns, busy, fail] : [0, 0, 0, 0, 0];
+    if (_cdrLogsStatusChart) {
+        _cdrLogsStatusChart.data.datasets[0].data = chartData;
+        _cdrLogsStatusChart.update();
+        return;
+    }
+
+    _cdrLogsStatusChart = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Connected', 'Missed', 'No Answer', 'Busy', 'Failed'],
             datasets: [{
-                data: [892, 213, 81, 42, 20],
-                backgroundColor: [
-                    '#10b981', // Connected Green
-                    '#ef4444', // Missed Red
-                    '#f97316', // No Answer Orange
-                    '#ec4899', // Busy Pink
-                    '#2563eb'  // Failed Blue
-                ],
+                data: chartData,
+                backgroundColor: ['#10b981', '#ef4444', '#f97316', '#ec4899', '#2563eb'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
                 hoverOffset: 4
@@ -384,54 +414,43 @@ function initLogsStatusDistributionChart() {
             cutout: '72%',
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             }
         }
     });
 }
 
-// 6. Chart: Call Trend (Last 14 Days) Line Chart
-function initLogsTrendChart() {
+// 6. Chart: Call Trend (Real-Time Dynamic)
+function initLogsTrendChart(trend = []) {
     const ctx = document.getElementById('logsTrendChart');
     if (!ctx) return;
 
-    const dates = ['17 Sep', '18 Sep', '19 Sep', '20 Sep', '21 Sep', '22 Sep', '23 Sep', '24 Sep', '25 Sep', '26 Sep', '27 Sep', '28 Sep', '29 Sep', '30 Sep'];
+    const labels = trend.map(t => {
+        if (!t.date) return '';
+        const d = new Date(t.date);
+        return isNaN(d.getTime()) ? String(t.date) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    });
+    const dTotal = trend.map(t => Number(t.total || 0));
+    const dConn = trend.map(t => Number(t.connected || 0));
+    const dMiss = trend.map(t => Number(t.missed || 0));
 
-    new Chart(ctx, {
+    if (_cdrLogsTrendChart) {
+        _cdrLogsTrendChart.data.labels = labels;
+        _cdrLogsTrendChart.data.datasets[0].data = dTotal;
+        _cdrLogsTrendChart.data.datasets[1].data = dConn;
+        _cdrLogsTrendChart.data.datasets[2].data = dMiss;
+        _cdrLogsTrendChart.update();
+        return;
+    }
+
+    _cdrLogsTrendChart = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: dates,
+            labels,
             datasets: [
-                {
-                    label: 'Total Calls',
-                    data: [70, 85, 110, 95, 75, 90, 110, 105, 140, 115, 112, 125, 105, 88],
-                    borderColor: '#2563eb',
-                    backgroundColor: '#2563eb',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3
-                },
-                {
-                    label: 'Connected',
-                    data: [50, 62, 78, 68, 52, 65, 75, 72, 98, 79, 78, 88, 74, 62],
-                    borderColor: '#10b981',
-                    backgroundColor: '#10b981',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3
-                },
-                {
-                    label: 'Missed',
-                    data: [20, 23, 32, 27, 23, 25, 35, 33, 42, 36, 34, 37, 31, 26],
-                    borderColor: '#ef4444',
-                    backgroundColor: '#ef4444',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3
-                }
+                { label: 'Total Calls', data: dTotal, borderColor: '#2563eb', backgroundColor: '#2563eb', borderWidth: 2, tension: 0.3, pointRadius: 3 },
+                { label: 'Connected', data: dConn, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2, tension: 0.3, pointRadius: 3 },
+                { label: 'Missed', data: dMiss, borderColor: '#ef4444', backgroundColor: '#ef4444', borderWidth: 2, tension: 0.3, pointRadius: 3 }
             ]
         },
         options: {
@@ -439,45 +458,40 @@ function initLogsTrendChart() {
             maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             },
             scales: {
-                x: {
-                    grid: { display: false },
-                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } }
-                },
-                y: {
-                    min: 0,
-                    max: 150,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
-                    grid: { color: '#f1f5f9' }
-                }
+                x: { grid: { display: false }, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } } },
+                y: { min: 0, beginAtZero: true, ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 9 } }, grid: { color: '#f1f5f9' } }
             }
         }
     });
 }
 
-// 7. Chart: Top Telecallers by Calls Horizontal Bar Chart
-function initTopTelecallersChart() {
+// 7. Chart: Top Telecallers by Calls (Real-Time Dynamic)
+function initTopTelecallersChart(topList = []) {
     const ctx = document.getElementById('topTelecallersChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const labels = topList.map(t => t.name || 'Agent');
+    const values = topList.map(t => Number(t.total || 0));
+    const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+
+    if (_cdrTopTelecallersChart) {
+        _cdrTopTelecallersChart.data.labels = labels;
+        _cdrTopTelecallersChart.data.datasets[0].data = values;
+        _cdrTopTelecallersChart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
+        _cdrTopTelecallersChart.update();
+        return;
+    }
+
+    _cdrTopTelecallersChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Rahul Kumar', 'Priya Sharma', 'Arun Raj', 'Sneha K', 'Vikram S'],
+            labels,
             datasets: [{
-                data: [320, 280, 210, 180, 140],
-                backgroundColor: [
-                    '#10b981', // Rahul Green
-                    '#3b82f6', // Priya Blue
-                    '#8b5cf6', // Arun Purple
-                    '#f59e0b', // Sneha Orange
-                    '#ec4899'  // Vikram Pink
-                ],
+                data: values,
+                backgroundColor: labels.map((_, i) => colors[i % colors.length]),
                 borderRadius: 4,
                 barThickness: 10
             }]
@@ -488,18 +502,10 @@ function initTopTelecallersChart() {
             maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             },
             scales: {
-                x: {
-                    min: 0,
-                    max: 400,
-                    ticks: { stepSize: 100, color: '#64748b', font: { family: 'Inter', size: 9 } },
-                    grid: { color: '#f1f5f9' }
-                },
+                x: { min: 0, beginAtZero: true, ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 9 } }, grid: { color: '#f1f5f9' } },
                 y: {
                     grid: { display: false },
                     ticks: { color: '#334155', font: { family: 'Inter', size: 10, weight: 'bold' } }
@@ -509,22 +515,45 @@ function initTopTelecallersChart() {
     });
 }
 
-// 8. Chart: Recording Storage Donut Chart
-function initRecordingStorageChart() {
+let _recStorageChart = null;
+let _recDurationTrendChart = null;
+let _recTopTelecallersChart = null;
+
+// 8. Chart: Recording Storage Donut Chart (Real-Time Dynamic)
+function initRecordingStorageChart(stor = null) {
     const ctx = document.getElementById('recordingStorageChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const s = stor || {};
+    const total = Number(s.total || 0);
+    const r2 = Number(s.stored_r2 || 0);
+    const pend = Number(s.pending || 0);
+    const fail = Number(s.failed || 0);
+    const pct = (n) => total > 0 ? Math.round((n / total) * 100) : 0;
+
+    const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setT('recStorageTotal', total.toLocaleString('en-IN'));
+    setT('recStorR2Cnt', r2.toLocaleString('en-IN'));
+    setT('recStorR2Pct', `(${pct(r2)}%)`);
+    setT('recStorPendCnt', pend.toLocaleString('en-IN'));
+    setT('recStorPendPct', `(${pct(pend)}%)`);
+    setT('recStorFailCnt', fail.toLocaleString('en-IN'));
+    setT('recStorFailPct', `(${pct(fail)}%)`);
+
+    const chartData = [r2, pend, fail];
+    if (_recStorageChart) {
+        _recStorageChart.data.datasets[0].data = chartData;
+        _recStorageChart.update();
+        return;
+    }
+
+    _recStorageChart = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Stored in R2', 'Pending Sync', 'Failed'],
             datasets: [{
-                data: [531, 8, 3],
-                backgroundColor: [
-                    '#10b981', // Stored in R2 Green
-                    '#f59e0b', // Pending Sync Yellow/Orange
-                    '#ef4444'  // Failed Red
-                ],
+                data: chartData,
+                backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
                 hoverOffset: 4
@@ -536,38 +565,41 @@ function initRecordingStorageChart() {
             cutout: '72%',
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             }
         }
     });
 }
 
-// 9. Chart: Recording Duration Trend Bar Chart
-function initRecordingDurationTrendChart() {
+// 9. Chart: Recording Duration Trend Bar Chart (Real-Time Dynamic)
+function initRecordingDurationTrendChart(trend = []) {
     const ctx = document.getElementById('recordingDurationTrendChart');
     if (!ctx) return;
 
-    const days = Array.from({ length: 30 }, (_, i) => `${i + 1} Sep`);
-    // Sample daily recording hours
-    const durationData = [
-        3.5, 4.2, 2.1, 5.0, 6.2, 4.8, 3.1, 5.5, 7.0, 4.2,
-        6.8, 5.1, 8.2, 6.0, 4.5, 7.3, 8.5, 5.2, 6.1, 7.8,
-        9.0, 6.5, 8.0, 7.1, 6.8, 8.9, 9.5, 7.2, 6.4, 5.0
-    ];
+    const labels = trend.map(t => {
+        if (!t.date) return '';
+        const d = new Date(t.date);
+        return isNaN(d.getTime()) ? String(t.date) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    });
+    const hoursData = trend.map(t => Number(t.hours || 0));
 
-    new Chart(ctx, {
+    if (_recDurationTrendChart) {
+        _recDurationTrendChart.data.labels = labels;
+        _recDurationTrendChart.data.datasets[0].data = hoursData;
+        _recDurationTrendChart.update();
+        return;
+    }
+
+    _recDurationTrendChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: days,
+            labels,
             datasets: [{
                 label: 'Total Duration (Hours)',
-                data: durationData,
+                data: hoursData,
                 backgroundColor: '#2563eb',
-                borderRadius: 2,
-                barThickness: 6
+                borderRadius: 3,
+                barThickness: 8
             }]
         },
         options: {
@@ -578,52 +610,41 @@ function initRecordingDurationTrendChart() {
                 tooltip: {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
-                    callbacks: {
-                        label: (ctx) => ` Duration: ${ctx.raw} hours`
-                    }
+                    callbacks: { label: (ctx) => ` Duration: ${ctx.raw} hrs` }
                 }
             },
             scales: {
-                x: {
-                    grid: { display: false },
-                    ticks: {
-                        color: '#64748b',
-                        font: { family: 'Inter', size: 9 },
-                        callback: function (val, index) {
-                            // Show tick every 5 days
-                            return (index === 0 || index === 4 || index === 9 || index === 14 || index === 19 || index === 24 || index === 29) ? days[index] : '';
-                        }
-                    }
-                },
-                y: {
-                    min: 0,
-                    max: 15,
-                    ticks: { stepSize: 5, color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (val) => `${val}h` },
-                    grid: { color: '#f1f5f9' }
-                }
+                x: { grid: { display: false }, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } } },
+                y: { min: 0, beginAtZero: true, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}h` }, grid: { color: '#f1f5f9' } }
             }
         }
     });
 }
 
-// 10. Chart: Top Telecallers by Recording Time Horizontal Bar Chart
-function initTopTelecallersRecordingChart() {
+// 10. Chart: Top Telecallers by Recording Time Horizontal Bar Chart (Real-Time Dynamic)
+function initTopTelecallersRecordingChart(topList = []) {
     const ctx = document.getElementById('topTelecallersRecordingChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const labels = topList.map(t => t.name || 'Agent');
+    const values = topList.map(t => Number(t.hours || 0));
+    const colors = ['#2563eb', '#0284c7', '#8b5cf6', '#f59e0b', '#ec4899', '#10b981'];
+
+    if (_recTopTelecallersChart) {
+        _recTopTelecallersChart.data.labels = labels;
+        _recTopTelecallersChart.data.datasets[0].data = values;
+        _recTopTelecallersChart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
+        _recTopTelecallersChart.update();
+        return;
+    }
+
+    _recTopTelecallersChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Rahul Kumar', 'Priya Sharma', 'Arun Raj', 'Sneha K', 'Vikram S'],
+            labels,
             datasets: [{
-                data: [3.2, 2.13, 1.75, 1.33, 0.96], // Hours
-                backgroundColor: [
-                    '#2563eb', // Rahul Blue
-                    '#0284c7', // Priya Sky Blue
-                    '#8b5cf6', // Arun Purple
-                    '#f59e0b', // Sneha Orange
-                    '#ec4899'  // Vikram Pink
-                ],
+                data: values,
+                backgroundColor: labels.map((_, i) => colors[i % colors.length]),
                 borderRadius: 4,
                 barThickness: 10
             }]
@@ -637,21 +658,11 @@ function initTopTelecallersRecordingChart() {
                 tooltip: {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
-                    callbacks: {
-                        label: function (ctx) {
-                            const valMap = ['3h 12m', '2h 08m', '1h 45m', '1h 20m', '0h 58m'];
-                            return ` Recording Time: ${valMap[ctx.dataIndex]}`;
-                        }
-                    }
+                    callbacks: { label: (ctx) => ` ${ctx.raw} hrs` }
                 }
             },
             scales: {
-                x: {
-                    min: 0,
-                    max: 4,
-                    ticks: { stepSize: 1, color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (val) => `${val}h` },
-                    grid: { color: '#f1f5f9' }
-                },
+                x: { min: 0, beginAtZero: true, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}h` }, grid: { color: '#f1f5f9' } },
                 y: {
                     grid: { display: false },
                     ticks: { color: '#334155', font: { family: 'Inter', size: 10, weight: 'bold' } }
@@ -990,7 +1001,12 @@ function renderCrmUsersDropdown(users) {
     if (didAgentSelect) didAgentSelect.innerHTML = agentOptionsHtml;
     const cdrTelecallerSelect = document.getElementById('cdrFilterTelecaller');
     if (cdrTelecallerSelect) {
-        cdrTelecallerSelect.innerHTML = '<option value="">All Telecallers</option>' +
+        cdrTelecallerSelect.innerHTML = '<option value="All">All Telecallers</option>' +
+            users.map(u => `<option value="${u.user_id}">${u.name}</option>`).join('');
+    }
+    const recTelecallerSelect = document.getElementById('recFilterTelecaller');
+    if (recTelecallerSelect) {
+        recTelecallerSelect.innerHTML = '<option value="All">All Telecallers</option>' +
             users.map(u => `<option value="${u.user_id}">${u.name}</option>`).join('');
     }
 }
@@ -1328,6 +1344,13 @@ async function loadAgents() {
     }
 }
 
+function acefoneAvatarInner(avatarUrl, initials) {
+    if (!avatarUrl) return initials;
+    const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
+    const src = avatarUrl.startsWith('http') ? avatarUrl : `${base}${avatarUrl}`;
+    return `<img src="${src}" alt="${initials}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.style.display='none';this.parentNode.textContent='${initials}';">`;
+}
+
 function renderAgentsTable(agents) {
     const tableBody = document.getElementById('agentsTableBody');
     if (!tableBody) return;
@@ -1355,7 +1378,7 @@ function renderAgentsTable(agents) {
                 <td style="font-weight: 700; color: #64748b;">${index + 1}</td>
                 <td>
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <div class="mapping-avatar-circle" style="background: ${avatarBg}; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.72rem;">${initials}</div>
+                        <div class="mapping-avatar-circle" style="background: ${avatarBg}; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.72rem; overflow: hidden; flex-shrink: 0;">${acefoneAvatarInner(agent.avatar_url, initials)}</div>
                         <div>
                             <div style="font-weight: 800; color: #0f172a;">${agent.crm_user_name || 'CRM Telecaller'}</div>
                             <div style="font-size: 0.68rem; color: #64748b;">(${agent.crm_user_email || 'User ID: ' + agent.crm_user_id})</div>
@@ -2053,8 +2076,91 @@ function formatCdrDate(dateStr) {
     };
 }
 
+window.cdrDateFrom = '';
+window.cdrDateTo = '';
+window._cdrFlatpickr = null;
+
+function initCdrDateRangePicker() {
+    const el = document.getElementById('cdrDateRangePicker');
+    if (!el || typeof flatpickr === 'undefined' || el._flatpickr) return;
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const toggleClear = (show) => {
+        const clr = document.getElementById('cdrDateClearBtn');
+        if (clr) clr.style.display = show ? 'block' : 'none';
+    };
+    window._cdrFlatpickr = flatpickr(el, {
+        mode: 'range',
+        dateFormat: 'Y-m-d',
+        maxDate: 'today',
+        onChange: (selectedDates) => {
+            if (selectedDates.length === 2) {
+                window.cdrDateFrom = fmt(selectedDates[0]);
+                window.cdrDateTo = fmt(selectedDates[1]);
+                document.querySelectorAll('.cdr-preset-btn').forEach(b => b.classList.remove('active'));
+                toggleClear(true);
+                window.loadCdrCallLogs(1);
+            } else if (selectedDates.length === 0) {
+                window.cdrDateFrom = '';
+                window.cdrDateTo = '';
+                toggleClear(false);
+                window.loadCdrCallLogs(1);
+            }
+        },
+        onClose: (selectedDates) => {
+            if (selectedDates.length === 1) {
+                const one = fmt(selectedDates[0]);
+                if (window.cdrDateFrom !== one || window.cdrDateTo !== one) {
+                    window.cdrDateFrom = one;
+                    window.cdrDateTo = one;
+                    document.querySelectorAll('.cdr-preset-btn').forEach(b => b.classList.remove('active'));
+                    toggleClear(true);
+                    window.loadCdrCallLogs(1);
+                }
+            }
+        }
+    });
+}
+
+window.setCdrDatePreset = function (preset, btnEl) {
+    document.querySelectorAll('.cdr-preset-btn').forEach(b => b.classList.toggle('active', b === btnEl));
+    const now = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (preset === 'today') {
+        window.cdrDateFrom = fmt(now);
+        window.cdrDateTo = fmt(now);
+    } else if (preset === '7d') {
+        const s = new Date(now);
+        s.setDate(s.getDate() - 6);
+        window.cdrDateFrom = fmt(s);
+        window.cdrDateTo = fmt(now);
+    } else if (preset === 'month') {
+        const s = new Date(now.getFullYear(), now.getMonth(), 1);
+        window.cdrDateFrom = fmt(s);
+        window.cdrDateTo = fmt(now);
+    } else if (preset === 'prev_month') {
+        const s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const e = new Date(now.getFullYear(), now.getMonth(), 0);
+        window.cdrDateFrom = fmt(s);
+        window.cdrDateTo = fmt(e);
+    } else {
+        window.cdrDateFrom = '';
+        window.cdrDateTo = '';
+    }
+    const clr = document.getElementById('cdrDateClearBtn');
+    if (clr) clr.style.display = (window.cdrDateFrom && window.cdrDateTo) ? 'block' : 'none';
+    if (window._cdrFlatpickr) {
+        if (window.cdrDateFrom && window.cdrDateTo) {
+            window._cdrFlatpickr.setDate([window.cdrDateFrom, window.cdrDateTo], false);
+        } else {
+            window._cdrFlatpickr.clear(false);
+        }
+    }
+    window.loadCdrCallLogs(1);
+};
+
 // Primary CDR Fetch Function
 window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
+    initCdrDateRangePicker();
     window.cdrCurrentPage = page;
     const tableBody = document.getElementById('cdrTableBody');
     if (tableBody) {
@@ -2078,15 +2184,17 @@ window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
             limit: String(window.cdrPageLimit)
         });
 
-        if (typeEl && typeEl.value && typeEl.value !== 'all') {
-            params.append('call_type', typeEl.value);
+        if (typeEl && typeEl.value && typeEl.value !== 'All' && typeEl.value !== 'all') {
+            params.append('direction', typeEl.value);
         }
-        if (statusEl && statusEl.value && statusEl.value !== 'all') {
+        if (statusEl && statusEl.value && statusEl.value !== 'All' && statusEl.value !== 'all') {
             params.append('status', statusEl.value);
         }
-        if (telecallerEl && telecallerEl.value) {
-            params.append('telecaller_id', telecallerEl.value);
+        if (telecallerEl && telecallerEl.value && telecallerEl.value !== 'All') {
+            params.append('telecaller', telecallerEl.value);
         }
+        if (window.cdrDateFrom) params.append('date_from', window.cdrDateFrom);
+        if (window.cdrDateTo) params.append('date_to', window.cdrDateTo);
         if (searchEl && searchEl.value.trim()) {
             params.append('search', searchEl.value.trim());
         }
@@ -2124,9 +2232,22 @@ window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
             if (kpiCust) kpiCust.textContent = (data.stats.unique_customers || 0).toLocaleString();
         }
 
+        // Update Real-Time Dynamic Lower Charts
+        if (data.stats) initLogsStatusDistributionChart(data.stats);
+        if (data.charts) {
+            initLogsTrendChart(data.charts.trend || []);
+            initTopTelecallersChart(data.charts.topTelecallers || []);
+        }
+
         window.cdrCurrentCalls = Array.isArray(data.calls) ? data.calls : [];
         window.renderCdrTable(window.cdrCurrentCalls);
-        window.renderCdrPagination(data.pagination || { page: window.cdrCurrentPage, limit: window.cdrPageLimit, total: window.cdrCurrentCalls.length, totalPages: 1 });
+        const totalRecs = data.pagination?.total ?? data.total ?? window.cdrCurrentCalls.length;
+        window.renderCdrPagination(data.pagination || {
+            page: window.cdrCurrentPage,
+            limit: window.cdrPageLimit,
+            total: totalRecs,
+            totalPages: Math.max(1, Math.ceil(totalRecs / (window.cdrPageLimit || 25)))
+        });
 
         // Select the first call if available
         if (window.cdrCurrentCalls.length > 0) {
@@ -2193,13 +2314,13 @@ window.renderCdrTable = function (calls) {
             <tr style="background: ${isSelected ? '#eff6ff' : '#ffffff'}; cursor: pointer; transition: background 0.15s;" onclick="selectCdrCallDetail(${call.id}, false)">
                 <td style="text-align: center;" onclick="event.stopPropagation();"><input type="checkbox"></td>
                 <td style="font-weight: 600; color: #64748b; font-size: 0.75rem;">${startIndex + idx + 1}</td>
-                <td>
+                <td style="white-space:nowrap;">
                     <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">${dt.date}</div>
                     <div style="font-size: 0.68rem; color: #64748b;">${dt.time}</div>
                 </td>
                 <td>
                     <div style="display: flex; align-items: center; gap: 0.4rem;">
-                        <div class="telecaller-avatar" style="background: #e0e7ff; color: #3730a3; font-size: 0.72rem; font-weight: 800; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">${initials}</div>
+                        <div class="telecaller-avatar" style="background: #e0e7ff; color: #3730a3; font-size: 0.72rem; font-weight: 800; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;">${acefoneAvatarInner(call.avatar_url, initials)}</div>
                         <div>
                             <span style="font-weight: 700; color: #1e293b; font-size: 0.8rem; display: block;">${call.crm_user_name || 'Telecaller'}</span>
                             <span style="font-size: 0.68rem; color: #64748b;">${call.agent_extension ? 'Ext ' + call.agent_extension : ''}</span>
@@ -2321,7 +2442,10 @@ window.selectCdrCallDetail = function (callId, autoPlay = false) {
     const roleEl = document.getElementById('cdrDetailTelecallerRole');
     const initials = (call.crm_user_name || 'TC').split(' ').map(s => s[0]).join('').substring(0, 2).toUpperCase();
 
-    if (avatarEl) avatarEl.textContent = initials;
+    if (avatarEl) {
+        avatarEl.style.overflow = 'hidden';
+        avatarEl.innerHTML = acefoneAvatarInner(call.avatar_url, initials);
+    }
     if (nameEl) nameEl.innerHTML = `${call.crm_user_name || 'Telecaller'} <i class="fas fa-phone-alt" style="font-size: 0.7rem; color: #10b981; margin-left: 4px;"></i>`;
     if (roleEl) roleEl.textContent = call.agent_extension ? `Extension ${call.agent_extension}` : 'Telecaller';
 
@@ -3438,8 +3562,8 @@ window.renderLiveAgentsTable = function (agents) {
             <tr>
                 <td>
                     <div style="display:flex;align-items:center;gap:0.75rem;">
-                        <div style="width:38px;height:38px;border-radius:50%;background:#f1f5f9;color:#1e293b;border:2px solid ${avatarBorder};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8rem;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-                            ${initials}
+                        <div style="width:38px;height:38px;border-radius:50%;background:#f1f5f9;color:#1e293b;border:2px solid ${avatarBorder};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8rem;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.05);overflow:hidden;">
+                            ${acefoneAvatarInner(agent.avatar_url, initials)}
                         </div>
                         <div>
                             <div style="font-weight:800;color:#0f172a;font-size:0.9rem;">${agent.telecaller_name}</div>
@@ -3549,4 +3673,314 @@ window.toggleLiveStatusAutoRefresh = function () {
         if (timerEl) timerEl.textContent = 'Refreshes in 10s';
         window.startLiveStatusAutoRefresh();
     }
+};
+
+// ============================================================================
+// RECORDINGS TAB — REAL-TIME DYNAMIC DATA & PLAYER
+// ============================================================================
+window.recCurrentPage = 1;
+window.recPageLimit = 25;
+window.recDateFrom = '';
+window.recDateTo = '';
+window.recCurrentRows = [];
+window.recSelectedRow = null;
+window._recFlatpickr = null;
+let _recSearchTimer = null;
+
+function initRecDateRangePicker() {
+    const el = document.getElementById('recDateRangePicker');
+    if (!el || typeof flatpickr === 'undefined' || el._flatpickr) return;
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const toggleClear = (show) => {
+        const clr = document.getElementById('recDateClearBtn');
+        if (clr) clr.style.display = show ? 'block' : 'none';
+    };
+    window._recFlatpickr = flatpickr(el, {
+        mode: 'range',
+        dateFormat: 'Y-m-d',
+        maxDate: 'today',
+        onChange: (selectedDates) => {
+            if (selectedDates.length === 2) {
+                window.recDateFrom = fmt(selectedDates[0]);
+                window.recDateTo = fmt(selectedDates[1]);
+                document.querySelectorAll('.rec-preset-btn').forEach(b => b.classList.remove('active'));
+                toggleClear(true);
+                window.loadRecordings(1);
+            } else if (selectedDates.length === 0) {
+                window.recDateFrom = '';
+                window.recDateTo = '';
+                toggleClear(false);
+                window.loadRecordings(1);
+            }
+        },
+        onClose: (selectedDates) => {
+            if (selectedDates.length === 1) {
+                const one = fmt(selectedDates[0]);
+                if (window.recDateFrom !== one || window.recDateTo !== one) {
+                    window.recDateFrom = one;
+                    window.recDateTo = one;
+                    document.querySelectorAll('.rec-preset-btn').forEach(b => b.classList.remove('active'));
+                    toggleClear(true);
+                    window.loadRecordings(1);
+                }
+            }
+        }
+    });
+}
+
+window.setRecDatePreset = function (preset, btnEl) {
+    document.querySelectorAll('.rec-preset-btn').forEach(b => b.classList.toggle('active', b === btnEl));
+    const now = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (preset === 'today') {
+        window.recDateFrom = fmt(now);
+        window.recDateTo = fmt(now);
+    } else if (preset === '7d') {
+        const s = new Date(now);
+        s.setDate(s.getDate() - 6);
+        window.recDateFrom = fmt(s);
+        window.recDateTo = fmt(now);
+    } else if (preset === 'month') {
+        const s = new Date(now.getFullYear(), now.getMonth(), 1);
+        window.recDateFrom = fmt(s);
+        window.recDateTo = fmt(now);
+    } else if (preset === 'prev_month') {
+        const s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const e = new Date(now.getFullYear(), now.getMonth(), 0);
+        window.recDateFrom = fmt(s);
+        window.recDateTo = fmt(e);
+    } else {
+        window.recDateFrom = '';
+        window.recDateTo = '';
+    }
+    const clr = document.getElementById('recDateClearBtn');
+    if (clr) clr.style.display = (window.recDateFrom && window.recDateTo) ? 'block' : 'none';
+    if (window._recFlatpickr) {
+        if (window.recDateFrom && window.recDateTo) {
+            window._recFlatpickr.setDate([window.recDateFrom, window.recDateTo], false);
+        } else {
+            window._recFlatpickr.clear(false);
+        }
+    }
+    window.loadRecordings(1);
+};
+
+window.debounceRecSearch = function () {
+    clearTimeout(_recSearchTimer);
+    _recSearchTimer = setTimeout(() => window.loadRecordings(1), 350);
+};
+
+window.clearRecFilters = function () {
+    const st = document.getElementById('recFilterStatus');
+    const tc = document.getElementById('recFilterTelecaller');
+    const tp = document.getElementById('recFilterType');
+    const sr = document.getElementById('recSearchInput');
+    if (st) st.value = 'All';
+    if (tc) tc.value = 'All';
+    if (tp) tp.value = 'All';
+    if (sr) sr.value = '';
+    window.setRecDatePreset('all', document.querySelector('.rec-preset-btn[data-preset="all"]'));
+};
+
+window.loadRecordings = async function (page = window.recCurrentPage) {
+    initRecDateRangePicker();
+    window.recCurrentPage = page;
+    const tbody = document.getElementById('recTableBody');
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:2.5rem;color:#64748b;"><i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i> Loading real recordings...</td></tr>';
+    }
+
+    try {
+        const params = new URLSearchParams({
+            page: String(window.recCurrentPage),
+            limit: String(window.recPageLimit || 25)
+        });
+        const st = document.getElementById('recFilterStatus')?.value;
+        const tc = document.getElementById('recFilterTelecaller')?.value;
+        const tp = document.getElementById('recFilterType')?.value;
+        const sr = document.getElementById('recSearchInput')?.value?.trim();
+
+        if (st && st !== 'All') params.append('status', st);
+        if (tc && tc !== 'All') params.append('telecaller', tc);
+        if (tp && tp !== 'All') params.append('direction', tp);
+        if (window.recDateFrom) params.append('date_from', window.recDateFrom);
+        if (window.recDateTo) params.append('date_to', window.recDateTo);
+        if (sr) params.append('search', sr);
+
+        const data = await safeFetchJson(`/telephony/recordings?${params.toString()}`);
+        if (!data || !data.success) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:2rem;color:#ef4444;">Failed to load recordings</td></tr>';
+            return;
+        }
+
+        if (data.stats) {
+            const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            setTxt('recKpiTotal', (data.stats.total_recordings || 0).toLocaleString('en-IN'));
+            setTxt('recKpiConnected', (data.stats.connected_calls || 0).toLocaleString('en-IN'));
+            setTxt('recKpiConnectedPct', `${data.stats.connected_pct || 0}%`);
+            setTxt('recKpiMissed', (data.stats.missed_calls || 0).toLocaleString('en-IN'));
+            setTxt('recKpiMissedPct', `${data.stats.missed_pct || 0}%`);
+            setTxt('recKpiDuration', data.stats.total_recording_formatted || '0h 0m');
+            setTxt('recKpiR2Pct', `${data.stats.stored_r2_pct || 0}%`);
+        }
+
+        if (data.charts) {
+            initRecordingStorageChart(data.charts.storage);
+            initRecordingDurationTrendChart(data.charts.durationTrend || []);
+            initTopTelecallersRecordingChart(data.charts.topTelecallers || []);
+        }
+
+        window.recCurrentRows = Array.isArray(data.recordings) ? data.recordings : [];
+        renderRecordingsTable(window.recCurrentRows);
+        renderRecPagination(data.pagination || { page: 1, limit: 25, total: window.recCurrentRows.length, totalPages: 1 });
+
+        if (window.recCurrentRows.length > 0) {
+            selectRecordingDetail(window.recCurrentRows[0].id, false);
+        }
+    } catch (err) {
+        console.error('[Recordings] load error:', err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:2rem;color:#ef4444;">Error loading recordings: ${err.message}</td></tr>`;
+    }
+};
+
+function renderRecordingsTable(rows) {
+    const tbody = document.getElementById('recTableBody');
+    if (!tbody) return;
+    if (!rows || !rows.length) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:3rem;color:#64748b;">No recordings found matching the selected filters.</td></tr>';
+        return;
+    }
+    const startIdx = (window.recCurrentPage - 1) * (window.recPageLimit || 25);
+    tbody.innerHTML = rows.map((r, idx) => {
+        const dt = formatCdrDate(r.started_at || r.created_at);
+        const isConn = ['CONNECTED', 'COMPLETED', 'ANSWERED'].includes(String(r.technical_status || '').toUpperCase()) && Number(r.talk_time_seconds || 0) > 0;
+        const stCls = isConn ? 'status-pill-connected' : (r.technical_status === 'BUSY' ? 'status-pill-busy' : 'status-pill-missed');
+        const stLbl = isConn ? 'Connected' : (r.technical_status === 'BUSY' ? 'Busy' : (r.technical_status === 'NO_ANSWER' ? 'No Answer' : 'Missed'));
+        const isOut = String(r.direction || '').toLowerCase().includes('out');
+        const dur = formatCdrDuration(r.talk_time_seconds || 0);
+        const hasAudio = Boolean(r.r2_object_key || r.acefone_recording_url || r.recording_url);
+        const name = r.crm_user_name || r.agent_name || 'Telecaller';
+        const initials = name.split(' ').map(s => s[0]).join('').substring(0, 2).toUpperCase();
+        const leadBadge = r.lead_id ? `<span style="font-weight:700;color:#2563eb;">#${r.lead_id}</span>` : '<span style="color:#94a3b8;">--</span>';
+        return `
+            <tr style="cursor:pointer;" onclick="selectRecordingDetail(${r.id}, false)">
+                <td style="font-weight:600;color:#64748b;font-size:0.75rem;">${startIdx + idx + 1}</td>
+                <td style="white-space:nowrap;">
+                    <div style="font-size:0.78rem;font-weight:700;color:#1e293b;">${dt.date}</div>
+                    <div style="font-size:0.68rem;color:#64748b;">${dt.time}</div>
+                </td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <div class="telecaller-avatar" style="background:#dbeafe;color:#1d4ed8;font-size:0.72rem;font-weight:800;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">${acefoneAvatarInner(r.avatar_url, initials)}</div>
+                        <span style="font-weight:700;color:#1e293b;font-size:0.8rem;">${name}</span>
+                    </div>
+                </td>
+                <td style="font-weight:700;color:#0f172a;font-size:0.82rem;">${r.customer_phone || '--'}</td>
+                <td>${leadBadge}</td>
+                <td style="font-weight:700;color:#0f172a;">${dur}</td>
+                <td><span style="font-size:0.74rem;color:${isOut ? '#047857' : '#2563eb'};font-weight:700;">${isOut ? 'Outgoing' : 'Incoming'}</span></td>
+                <td><span class="status-pill ${stCls}"><span class="dot"></span> ${stLbl}</span></td>
+                <td style="text-align:center;" onclick="event.stopPropagation();">
+                    ${hasAudio ? `<button type="button" class="btn-play-icon" onclick="selectRecordingDetail(${r.id}, true)" title="Play Recording"><i class="fas fa-play"></i></button>` : '<span style="color:#94a3b8;">-</span>'}
+                </td>
+                <td style="text-align:right;" onclick="event.stopPropagation();">
+                    <button type="button" class="btn-icon-action" onclick="selectRecordingDetail(${r.id}, true)" title="View &amp; Play"><i class="fas fa-eye"></i></button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderRecPagination(pag) {
+    const info = document.getElementById('recPaginationInfo');
+    const ctrls = document.getElementById('recPaginationControls');
+    if (!info || !ctrls) return;
+    const total = Number(pag.total || 0);
+    const page = Number(pag.page || 1);
+    const limit = Number(pag.limit || 25);
+    const totalPages = Math.max(1, Number(pag.totalPages || 1));
+    const start = total === 0 ? 0 : (page - 1) * limit + 1;
+    const end = Math.min(page * limit, total);
+    info.textContent = `Showing ${start} to ${end} of ${total.toLocaleString('en-IN')} recordings`;
+
+    let html = `<button onclick="loadRecordings(${Math.max(1, page - 1)})" ${page <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''} class="btn-outline-blue" style="padding:0.25rem 0.5rem;background:#fff;color:#64748b;border-color:#cbd5e1;border-radius:4px;"><i class="fas fa-chevron-left"></i></button>`;
+    const s = Math.max(1, page - 2);
+    const e = Math.min(totalPages, page + 2);
+    for (let p = s; p <= e; p++) {
+        if (p === page) html += `<button class="btn-solid-green" style="padding:0.25rem 0.65rem;font-size:0.75rem;border-radius:4px;">${p}</button>`;
+        else html += `<button onclick="loadRecordings(${p})" class="btn-outline-blue" style="padding:0.25rem 0.65rem;font-size:0.75rem;background:#fff;color:#475569;border-color:#cbd5e1;border-radius:4px;cursor:pointer;">${p}</button>`;
+    }
+    html += `<button onclick="loadRecordings(${Math.min(totalPages, page + 1)})" ${page >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''} class="btn-outline-blue" style="padding:0.25rem 0.5rem;background:#fff;color:#64748b;border-color:#cbd5e1;border-radius:4px;"><i class="fas fa-chevron-right"></i></button>`;
+    ctrls.innerHTML = html;
+}
+
+window.selectRecordingDetail = function (id, autoPlay = false) {
+    const r = (window.recCurrentRows || []).find(x => Number(x.id) === Number(id));
+    if (!r) return;
+    window.recSelectedRow = r;
+    const dt = formatCdrDate(r.started_at || r.created_at);
+    const name = r.crm_user_name || r.agent_name || 'Telecaller';
+    const initials = name.split(' ').map(s => s[0]).join('').substring(0, 2).toUpperCase();
+    const dur = formatCdrDuration(r.talk_time_seconds || 0);
+    const setT = (elId, v) => { const el = document.getElementById(elId); if (el) el.textContent = v; };
+
+    const recAvatarEl = document.getElementById('recDetailAvatar');
+    if (recAvatarEl) {
+        recAvatarEl.style.overflow = 'hidden';
+        recAvatarEl.innerHTML = acefoneAvatarInner(r.avatar_url, initials);
+    }
+    setT('recDetailTelecallerName', name);
+    setT('recDetailTelecallerExt', r.agent_extension ? `Ext ${r.agent_extension}` : 'Telecaller');
+    setT('recDetailPhone', r.customer_phone || '--');
+    setT('recDetailLead', r.lead_id ? `#${r.lead_id} (${r.lead_name || 'Lead'})` : 'Customer Call');
+    setT('recDetailDirection', String(r.direction || '').toLowerCase().includes('out') ? 'Outgoing' : 'Incoming');
+    setT('recDetailStatus', r.technical_status || '--');
+    setT('recDetailDateTime', `${dt.date}, ${dt.time}`);
+    setT('recDetailDuration', dur);
+    setT('recDetailDurationTop', dur);
+    setT('recDetailDid', r.did_number || '--');
+    setT('recDetailStorage', r.r2_object_key ? 'Cloudflare R2' : (r.acefone_recording_url ? 'Acefone Cloud' : 'Not Synced'));
+    setT('recDetailStoragePill', r.r2_object_key ? 'Cloudflare R2' : 'Acefone Live');
+
+    const audioUrl = r.r2_object_key ? getApiUrl(`/media/${r.r2_object_key}`) : (r.recording_url || r.acefone_recording_url || '');
+    const player = document.getElementById('recDetailAudioPlayer');
+    const noAudio = document.getElementById('recDetailNoAudio');
+    const dlBtn = document.getElementById('recDetailDownloadBtn');
+
+    if (player && audioUrl) {
+        player.src = audioUrl;
+        player.style.display = 'block';
+        if (noAudio) noAudio.style.display = 'none';
+        if (dlBtn) { dlBtn.href = audioUrl; dlBtn.style.opacity = '1'; dlBtn.style.pointerEvents = 'auto'; }
+        if (autoPlay) player.play().catch(() => {});
+    } else if (player) {
+        player.pause();
+        player.removeAttribute('src');
+        player.style.display = 'none';
+        if (noAudio) noAudio.style.display = 'block';
+        if (dlBtn) { dlBtn.href = '#'; dlBtn.style.opacity = '0.5'; dlBtn.style.pointerEvents = 'none'; }
+    }
+};
+
+window.copySelectedRecordingLink = function () {
+    const r = window.recSelectedRow;
+    const url = r ? (r.r2_object_key ? getApiUrl(`/media/${r.r2_object_key}`) : (r.recording_url || r.acefone_recording_url || '')) : '';
+    if (!url) return alert('No recording URL available for this call.');
+    navigator.clipboard?.writeText(url).then(() => window.showAlert?.('Copied', 'Recording link copied to clipboard', 'success')).catch(() => prompt('Recording URL:', url));
+};
+
+window.exportRecordingsCsv = function () {
+    const rows = window.recCurrentRows || [];
+    if (!rows.length) return alert('No recordings to export.');
+    const csv = ['Date,Time,Telecaller,Customer,Lead,Duration,Type,Status,Recording URL'];
+    rows.forEach(r => {
+        const dt = formatCdrDate(r.started_at || r.created_at);
+        const url = r.r2_object_key ? getApiUrl(`/media/${r.r2_object_key}`) : (r.recording_url || '');
+        csv.push(`"${dt.date}","${dt.time}","${r.crm_user_name || r.agent_name || ''}","${r.customer_phone || ''}","${r.lead_id || ''}","${formatCdrDuration(r.talk_time_seconds || 0)}","${r.direction || ''}","${r.technical_status || ''}","${url}"`);
+    });
+    const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `acefone-recordings-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
 };

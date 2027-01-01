@@ -964,11 +964,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             const badgeClass = user.status === 'active' ? 'active' : 'inactive';
             const badgeText = user.status === 'active' ? 'Active' : 'Inactive';
             
+            const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
+            const initial = (user.name || '?').charAt(0).toUpperCase();
+            const avatarInner = user.avatar_url
+                ? `<img src="${user.avatar_url.startsWith('http') ? user.avatar_url : base + user.avatar_url}" alt="${user.name}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.style.display='none';this.parentNode.textContent='${initial}';">`
+                : initial;
+
             tr.innerHTML = `
                 <td>
                     <div class="user-row-clickable" data-id="${user.user_id}" style="display:flex;align-items:center;gap:0.75rem;cursor:pointer;" title="View User Profile">
-                        <div style="width:36px;height:36px;border-radius:50%;background:#e2e8f0;display:flex;align-items:center;justify-content:center;color:#475569;font-weight:bold;">
-                            ${user.name.charAt(0).toUpperCase()}
+                        <div style="width:36px;height:36px;border-radius:50%;background:#e2e8f0;display:flex;align-items:center;justify-content:center;color:#475569;font-weight:bold;overflow:hidden;flex-shrink:0;">
+                            ${avatarInner}
                         </div>
                         <div>
                             <div style="font-weight:600;color:#2563eb;text-decoration:none;" class="user-name-link">${user.name}</div>
@@ -1645,7 +1651,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // 1. Header Banner
             const initial = (user.name || '?').charAt(0).toUpperCase();
-            document.getElementById('userProfileAvatar').textContent = initial;
+            const avatarEl = document.getElementById('userProfileAvatar');
+            const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
+            if (user.avatar_url) {
+                const src = user.avatar_url.startsWith('http') ? user.avatar_url : `${base}${user.avatar_url}`;
+                avatarEl.innerHTML = `<img src="${src}" alt="${user.name || 'User'}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.style.display='none';this.parentNode.textContent='${initial}';">`;
+            } else {
+                avatarEl.textContent = initial;
+            }
             document.getElementById('userProfileName').textContent = user.name || 'User Profile';
             document.getElementById('profileBreadcrumbName').textContent = user.name || 'User Profile';
             document.getElementById('userProfileEmail').textContent = user.email || '-';

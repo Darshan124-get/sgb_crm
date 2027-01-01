@@ -9,7 +9,45 @@
     <link rel="stylesheet" href="css/acefone.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <style>
+        .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange,
+        .flatpickr-day.selected:hover, .flatpickr-day.startRange:hover, .flatpickr-day.endRange:hover {
+            background: #10b981 !important;
+            border-color: #10b981 !important;
+            color: #ffffff !important;
+        }
+        .flatpickr-day.inRange {
+            background: #ecfdf5 !important;
+            border-color: #ecfdf5 !important;
+            color: #065f46 !important;
+            box-shadow: -5px 0 0 #ecfdf5, 5px 0 0 #ecfdf5 !important;
+        }
+        .cdr-preset-btn {
+            height: 36px;
+            padding: 0 0.65rem;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #475569;
+            border-radius: 6px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .cdr-preset-btn.active {
+            background: #ecfdf5;
+            border-color: #10b981;
+            color: #047857;
+        }
+        #cdrDetailCard {
+            position: sticky;
+            top: 1rem;
+            align-self: start;
+        }
+    </style>
     <script src="../../js/config.js"></script>
     <script>
         (function() {
@@ -2302,13 +2340,26 @@
                             </select>
                         </div>
 
-                        <div style="width: 165px;">
+                        <div style="width: 155px;">
                             <select id="cdrFilterTelecaller" class="api-form-select" onchange="applyCdrFilters()" style="height: 36px; font-size: 0.8rem;">
                                 <option value="All" selected>All Telecallers</option>
                             </select>
                         </div>
 
-                        <div class="acefone-compact-search" style="flex: 1; min-width: 220px;">
+                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                            <div style="position:relative;width:205px;">
+                                <i class="far fa-calendar-alt" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#10b981;font-size:0.8rem;pointer-events:none;"></i>
+                                <input type="text" id="cdrDateRangePicker" placeholder="Select Date Range..." readonly style="width:100%;height:36px;padding:0 1.7rem 0 2rem;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;font-weight:600;color:#1e293b;background:#fff;cursor:pointer;box-sizing:border-box;">
+                                <button type="button" id="cdrDateClearBtn" onclick="setCdrDatePreset('all', document.querySelector('.cdr-preset-btn[data-preset=all]'))" title="Clear date filter" style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:#94a3b8;font-size:0.9rem;font-weight:700;cursor:pointer;padding:2px 4px;">&times;</button>
+                            </div>
+                            <button type="button" class="cdr-preset-btn active" data-preset="all" onclick="setCdrDatePreset('all', this)">All</button>
+                            <button type="button" class="cdr-preset-btn" data-preset="today" onclick="setCdrDatePreset('today', this)">Today</button>
+                            <button type="button" class="cdr-preset-btn" data-preset="7d" onclick="setCdrDatePreset('7d', this)">7D</button>
+                            <button type="button" class="cdr-preset-btn" data-preset="month" onclick="setCdrDatePreset('month', this)">This Month</button>
+                            <button type="button" class="cdr-preset-btn" data-preset="prev_month" onclick="setCdrDatePreset('prev_month', this)">Last Month</button>
+                        </div>
+
+                        <div class="acefone-compact-search" style="flex: 1; min-width: 200px;">
                             <i class="fas fa-search"></i>
                             <input type="text" id="cdrSearchInput" oninput="debounceCdrSearch()" placeholder="Search by phone number, lead name, Call ID...">
                         </div>
@@ -2476,7 +2527,7 @@
                             <div style="position: relative; width: 130px; height: 130px;">
                                 <canvas id="logsStatusDistributionChart"></canvas>
                                 <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;">
-                                    <div style="font-size: 1.1rem; font-weight: 900; color: #0f172a; line-height: 1;">1,248</div>
+                                    <div id="cdrDonutTotal" style="font-size: 1.1rem; font-weight: 900; color: #0f172a; line-height: 1;">0</div>
                                     <div style="font-size: 0.62rem; color: #64748b; margin-top: 2px;">Total Calls</div>
                                 </div>
                             </div>
@@ -2484,32 +2535,32 @@
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #10b981;"></span>
                                     <span style="color: #475569; width: 70px;">Connected</span>
-                                    <span style="font-weight: 800; color: #0f172a;">892</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(71%)</span>
+                                    <span id="cdrDonutConnCount" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="cdrDonutConnPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #ef4444;"></span>
                                     <span style="color: #475569; width: 70px;">Missed</span>
-                                    <span style="font-weight: 800; color: #0f172a;">213</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(17%)</span>
+                                    <span id="cdrDonutMissCount" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="cdrDonutMissPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #f97316;"></span>
                                     <span style="color: #475569; width: 70px;">No Answer</span>
-                                    <span style="font-weight: 800; color: #0f172a;">81</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(6%)</span>
+                                    <span id="cdrDonutNoAnsCount" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="cdrDonutNoAnsPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #ec4899;"></span>
                                     <span style="color: #475569; width: 70px;">Busy</span>
-                                    <span style="font-weight: 800; color: #0f172a;">42</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(3%)</span>
+                                    <span id="cdrDonutBusyCount" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="cdrDonutBusyPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #2563eb;"></span>
                                     <span style="color: #475569; width: 70px;">Failed</span>
-                                    <span style="font-weight: 800; color: #0f172a;">20</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(2%)</span>
+                                    <span id="cdrDonutFailCount" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="cdrDonutFailPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                             </div>
                         </div>
@@ -2665,15 +2716,14 @@
             </div>
 
             <div class="acefone-tab-panel" id="tab-panel-recordings" style="display: none;">
-                <!-- Row 1: 5 KPI Cards Grid -->
+                <!-- Row 1: 5 Real-Time KPI Cards Grid -->
                 <div class="acefone-kpi-grid-5" style="margin-bottom: 1.25rem;">
-                    <!-- KPI 1: Total Recordings -->
                     <div class="acefone-card kpi-card" style="padding: 1.1rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0;">
                         <div>
                             <span style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Total Recordings</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">542</div>
+                            <div id="recKpiTotal" style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">0</div>
                             <span style="font-size: 0.7rem; color: #10b981; font-weight: 700; display: inline-flex; align-items: center; gap: 0.2rem; margin-top: 0.35rem; background: #ecfdf5; padding: 0.1rem 0.4rem; border-radius: 4px;">
-                                <i class="fas fa-arrow-up"></i> 14% <span style="color: #64748b; font-weight: 400;">vs last month</span>
+                                <i class="fas fa-check-circle"></i> Real Acefone Data
                             </span>
                         </div>
                         <div style="width: 44px; height: 44px; border-radius: 50%; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
@@ -2681,53 +2731,43 @@
                         </div>
                     </div>
 
-                    <!-- KPI 2: Connected Calls -->
                     <div class="acefone-card kpi-card" style="padding: 1.1rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0;">
                         <div>
                             <span style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Connected Calls</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">386</div>
-                            <span style="font-size: 0.7rem; color: #047857; font-weight: 700; display: inline-flex; align-items: center; margin-top: 0.35rem; background: #dcfce7; padding: 0.1rem 0.45rem; border-radius: 4px;">
-                                71%
-                            </span>
+                            <div id="recKpiConnected" style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">0</div>
+                            <span id="recKpiConnectedPct" style="font-size: 0.7rem; color: #047857; font-weight: 700; display: inline-flex; align-items: center; margin-top: 0.35rem; background: #dcfce7; padding: 0.1rem 0.45rem; border-radius: 4px;">0%</span>
                         </div>
                         <div style="width: 44px; height: 44px; border-radius: 50%; background: #ecfdf5; color: #10b981; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
-                            <i class="fas fa-phone-slash" style="transform: scaleX(-1);"></i>
+                            <i class="fas fa-phone-volume"></i>
                         </div>
                     </div>
 
-                    <!-- KPI 3: Missed Calls -->
                     <div class="acefone-card kpi-card" style="padding: 1.1rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0;">
                         <div>
                             <span style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Missed Calls</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">96</div>
-                            <span style="font-size: 0.7rem; color: #b91c1c; font-weight: 700; display: inline-flex; align-items: center; margin-top: 0.35rem; background: #fee2e2; padding: 0.1rem 0.45rem; border-radius: 4px;">
-                                18%
-                            </span>
+                            <div id="recKpiMissed" style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">0</div>
+                            <span id="recKpiMissedPct" style="font-size: 0.7rem; color: #b91c1c; font-weight: 700; display: inline-flex; align-items: center; margin-top: 0.35rem; background: #fee2e2; padding: 0.1rem 0.45rem; border-radius: 4px;">0%</span>
                         </div>
                         <div style="width: 44px; height: 44px; border-radius: 50%; background: #fdf2f8; color: #ec4899; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
                             <i class="fas fa-phone-slash"></i>
                         </div>
                     </div>
 
-                    <!-- KPI 4: Total Recording Time -->
                     <div class="acefone-card kpi-card" style="padding: 1.1rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0;">
                         <div>
                             <span style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Total Recording Time</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">9h 24m</div>
-                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 700; display: inline-flex; align-items: center; gap: 0.2rem; margin-top: 0.35rem; background: #ecfdf5; padding: 0.1rem 0.4rem; border-radius: 4px;">
-                                <i class="fas fa-arrow-up"></i> 22% <span style="color: #64748b; font-weight: 400;">vs last month</span>
-                            </span>
+                            <div id="recKpiDuration" style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">0h 0m</div>
+                            <span style="font-size: 0.7rem; color: #64748b; display: block; margin-top: 0.35rem;">Cumulative talk duration</span>
                         </div>
                         <div style="width: 44px; height: 44px; border-radius: 50%; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
                             <i class="far fa-clock"></i>
                         </div>
                     </div>
 
-                    <!-- KPI 5: Stored in Cloudflare R2 -->
                     <div class="acefone-card kpi-card" style="padding: 1.1rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0;">
                         <div>
                             <span style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Stored in Cloudflare R2</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">98%</div>
+                            <div id="recKpiR2Pct" style="font-size: 1.6rem; font-weight: 900; color: #0f172a; margin-top: 0.2rem; line-height: 1;">0%</div>
                             <span style="font-size: 0.7rem; color: #64748b; display: block; margin-top: 0.35rem;">Auto sync enabled</span>
                         </div>
                         <div style="width: 44px; height: 44px; border-radius: 50%; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;">
@@ -2736,366 +2776,82 @@
                     </div>
                 </div>
 
-                <!-- Row 2: Filter Controls Bar -->
+                <!-- Row 2: Filter Controls Bar with Flatpickr Range Picker -->
                 <div class="acefone-card" style="padding: 0.85rem 1.25rem; margin-bottom: 1.25rem;">
-                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <div style="min-width: 190px;">
-                            <div style="position: relative;">
-                                <i class="far fa-calendar-alt" style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 0.8rem;"></i>
-                                <select class="api-form-select" style="padding-left: 2.2rem; height: 36px; font-size: 0.8rem; font-weight: 600;">
-                                    <option selected>01 Sep 2025 - 30 Sep 2025</option>
-                                    <option>Today</option>
-                                    <option>Yesterday</option>
-                                    <option>Last 7 Days</option>
-                                    <option>This Month</option>
-                                </select>
+                    <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                            <div style="position:relative;width:205px;">
+                                <i class="far fa-calendar-alt" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#10b981;font-size:0.8rem;pointer-events:none;"></i>
+                                <input type="text" id="recDateRangePicker" placeholder="Select Date Range..." readonly style="width:100%;height:36px;padding:0 1.7rem 0 2rem;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;font-weight:600;color:#1e293b;background:#fff;cursor:pointer;box-sizing:border-box;">
+                                <button type="button" id="recDateClearBtn" onclick="setRecDatePreset('all', document.querySelector('.rec-preset-btn[data-preset=all]'))" title="Clear date filter" style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:#94a3b8;font-size:0.9rem;font-weight:700;cursor:pointer;padding:2px 4px;">&times;</button>
                             </div>
+                            <button type="button" class="cdr-preset-btn rec-preset-btn active" data-preset="all" onclick="setRecDatePreset('all', this)">All</button>
+                            <button type="button" class="cdr-preset-btn rec-preset-btn" data-preset="today" onclick="setRecDatePreset('today', this)">Today</button>
+                            <button type="button" class="cdr-preset-btn rec-preset-btn" data-preset="7d" onclick="setRecDatePreset('7d', this)">7D</button>
+                            <button type="button" class="cdr-preset-btn rec-preset-btn" data-preset="month" onclick="setRecDatePreset('month', this)">This Month</button>
+                            <button type="button" class="cdr-preset-btn rec-preset-btn" data-preset="prev_month" onclick="setRecDatePreset('prev_month', this)">Last Month</button>
                         </div>
 
-                        <div style="width: 140px;">
-                            <select class="api-form-select" style="height: 36px; font-size: 0.8rem;">
-                                <option selected>Call Status: All</option>
-                                <option>Connected</option>
-                                <option>Missed</option>
-                                <option>No Answer</option>
-                                <option>Busy</option>
+                        <div style="width: 135px;">
+                            <select id="recFilterStatus" class="api-form-select" onchange="loadRecordings(1)" style="height: 36px; font-size: 0.8rem;">
+                                <option value="All" selected>Call Status: All</option>
+                                <option value="CONNECTED">Connected</option>
+                                <option value="MISSED">Missed</option>
+                                <option value="NO_ANSWER">No Answer</option>
+                                <option value="BUSY">Busy</option>
                             </select>
                         </div>
 
-                        <div style="width: 165px;">
-                            <select class="api-form-select" style="height: 36px; font-size: 0.8rem;">
-                                <option selected>All Telecallers</option>
-                                <option>Rahul Kumar</option>
-                                <option>Priya Sharma</option>
-                                <option>Arun Raj</option>
-                                <option>Sneha K</option>
-                                <option>Vikram S</option>
+                        <div style="width: 155px;">
+                            <select id="recFilterTelecaller" class="api-form-select" onchange="loadRecordings(1)" style="height: 36px; font-size: 0.8rem;">
+                                <option value="All" selected>All Telecallers</option>
                             </select>
                         </div>
 
                         <div style="width: 130px;">
-                            <select class="api-form-select" style="height: 36px; font-size: 0.8rem;">
-                                <option selected>Call Type: All</option>
-                                <option>Outgoing</option>
-                                <option>Incoming</option>
+                            <select id="recFilterType" class="api-form-select" onchange="loadRecordings(1)" style="height: 36px; font-size: 0.8rem;">
+                                <option value="All" selected>Call Type: All</option>
+                                <option value="outbound">Outgoing</option>
+                                <option value="inbound">Incoming</option>
                             </select>
                         </div>
 
-                        <div class="acefone-compact-search" style="width: 280px;">
+                        <div class="acefone-compact-search" style="flex: 1; min-width: 200px;">
                             <i class="fas fa-search"></i>
-                            <input type="text" placeholder="Search by customer number, lead, telecaller...">
+                            <input type="text" id="recSearchInput" oninput="debounceRecSearch()" placeholder="Search by customer number, lead, telecaller...">
                         </div>
 
-                        <button class="btn-outline-blue" style="height: 36px; font-size: 0.78rem; padding: 0 0.85rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">Clear</button>
+                        <button type="button" onclick="clearRecFilters()" class="btn-outline-blue" style="height: 36px; font-size: 0.78rem; padding: 0 0.85rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">Clear</button>
 
-                        <button class="btn-solid-green" style="height: 36px; font-size: 0.8rem; padding: 0 1.1rem;">
+                        <button type="button" onclick="exportRecordingsCsv()" class="btn-solid-green" style="height: 36px; font-size: 0.8rem; padding: 0 1.1rem;">
                             <i class="fas fa-download"></i> Export
                         </button>
                     </div>
                 </div>
 
-                <!-- Row 3: Table (Left ~68%) & Recording Details Side Card (Right ~32%) -->
+                <!-- Row 3: Table (Left ~68%) & Sticky Recording Details Side Card (Right ~32%) -->
                 <div class="acefone-row-grid-logs" style="margin-bottom: 1.25rem;">
-                    <!-- Left: Recordings Table -->
                     <div class="acefone-card" style="margin-bottom: 0;">
                         <div class="acefone-table-responsive" style="margin-bottom: 0;">
                             <table class="acefone-table">
                                 <thead>
                                     <tr>
-                                        <th style="width: 28px; text-align: center;"><input type="checkbox"></th>
                                         <th style="width: 30px;">#</th>
-                                        <th>Date & Time</th>
+                                        <th>Date &amp; Time</th>
                                         <th>Telecaller</th>
                                         <th>Customer Number</th>
                                         <th>Lead</th>
                                         <th>Duration</th>
                                         <th>Call Type</th>
                                         <th>Status</th>
-                                        <th style="text-align: center;">Recording</th>
+                                        <th style="text-align: center;">Play</th>
                                         <th style="text-align: right;">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    <tr style="background: #f8fafc;">
-                                        <td style="text-align: center;"><input type="checkbox" checked></td>
-                                        <td>1</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">30 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">11:24 AM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #fbcfe8; color: #be185d;">RK</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Rahul Kumar</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 9876543210</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-452</span></td>
-                                        <td style="font-weight: 700; color: #0f172a;">04:32</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-connected"><span class="dot"></span> Connected</span></td>
-                                        <td style="text-align: center;">
-                                            <button class="btn-play-icon" onclick="playRecordingSimulation('L-452')"><i class="fas fa-play"></i></button>
-                                        </td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action" title="Download"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action" title="Share Link"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
+                                <tbody id="recTableBody">
                                     <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>2</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">30 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">10:18 AM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #e9d5ff; color: #7e22ce;">PS</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Priya Sharma</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 8765432109</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-451</span></td>
-                                        <td>00:00</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-missed"><span class="dot"></span> Missed</span></td>
-                                        <td style="text-align: center;"><span style="color: #94a3b8;">-</span></td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>3</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">29 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">04:12 PM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #ccfbf1; color: #0f766e;">AR</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Arun Raj</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 9888776655</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-450</span></td>
-                                        <td style="font-weight: 700; color: #0f172a;">02:18</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Incoming</span></td>
-                                        <td><span class="status-pill status-pill-connected"><span class="dot"></span> Connected</span></td>
-                                        <td style="text-align: center;">
-                                            <button class="btn-play-icon" onclick="playRecordingSimulation('L-450')"><i class="fas fa-play"></i></button>
-                                        </td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>4</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">29 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">03:45 PM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #bae6fd; color: #0369a1;">SK</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Sneha K</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 8765432098</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-449</span></td>
-                                        <td>01:05</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-noanswer"><span class="dot"></span> No Answer</span></td>
-                                        <td style="text-align: center;"><span style="color: #94a3b8;">-</span></td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>5</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">29 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">12:20 PM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #fef08a; color: #a16207;">VS</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Vikram S</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 7012345678</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-448</span></td>
-                                        <td style="font-weight: 700; color: #0f172a;">06:12</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-connected"><span class="dot"></span> Connected</span></td>
-                                        <td style="text-align: center;">
-                                            <button class="btn-play-icon" onclick="playRecordingSimulation('L-448')"><i class="fas fa-play"></i></button>
-                                        </td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>6</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">28 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">11:05 AM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #bfdbfe; color: #1d4ed8;">MP</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Meena P</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 9988776654</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-447</span></td>
-                                        <td>00:28</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-busy"><span class="dot"></span> Busy</span></td>
-                                        <td style="text-align: center;"><span style="color: #94a3b8;">-</span></td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>7</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">28 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">10:40 AM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #fbcfe8; color: #be185d;">RK</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Rahul Kumar</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 7654321098</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-446</span></td>
-                                        <td style="font-weight: 700; color: #0f172a;">03:15</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Incoming</span></td>
-                                        <td><span class="status-pill status-pill-connected"><span class="dot"></span> Connected</span></td>
-                                        <td style="text-align: center;">
-                                            <button class="btn-play-icon" onclick="playRecordingSimulation('L-446')"><i class="fas fa-play"></i></button>
-                                        </td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>8</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">28 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">09:18 AM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #e9d5ff; color: #7e22ce;">PS</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Priya Sharma</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 9165432107</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-445</span></td>
-                                        <td>00:00</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-missed"><span class="dot"></span> Missed</span></td>
-                                        <td style="text-align: center;"><span style="color: #94a3b8;">-</span></td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>9</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">27 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">05:30 PM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #ccfbf1; color: #0f766e;">AR</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Arun Raj</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 8098765432</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-443</span></td>
-                                        <td style="font-weight: 700; color: #0f172a;">05:48</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-connected"><span class="dot"></span> Connected</span></td>
-                                        <td style="text-align: center;">
-                                            <button class="btn-play-icon" onclick="playRecordingSimulation('L-443')"><i class="fas fa-play"></i></button>
-                                        </td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td style="text-align: center;"><input type="checkbox"></td>
-                                        <td>10</td>
-                                        <td>
-                                            <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">27 Sep 2025</div>
-                                            <div style="font-size: 0.68rem; color: #64748b;">02:15 PM</div>
-                                        </td>
-                                        <td>
-                                            <div style="display: flex; align-items: center; gap: 0.4rem;">
-                                                <div class="telecaller-avatar" style="background: #bae6fd; color: #0369a1;">SK</div>
-                                                <span style="font-weight: 700; color: #1e293b;">Sneha K</span>
-                                            </div>
-                                        </td>
-                                        <td style="font-weight: 700; color: #0f172a;">+91 7012987654</td>
-                                        <td><span style="font-weight: 700; color: #2563eb;">L-441</span></td>
-                                        <td style="font-weight: 700; color: #0f172a;">02:23</td>
-                                        <td><span style="font-size: 0.75rem; color: #334155; font-weight: 600;">Outgoing</span></td>
-                                        <td><span class="status-pill status-pill-connected"><span class="dot"></span> Connected</span></td>
-                                        <td style="text-align: center;">
-                                            <button class="btn-play-icon" onclick="playRecordingSimulation('L-441')"><i class="fas fa-play"></i></button>
-                                        </td>
-                                        <td style="text-align: right;">
-                                            <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                <button class="btn-icon-action"><i class="fas fa-download"></i></button>
-                                                <button class="btn-icon-action"><i class="fas fa-link"></i></button>
-                                                <button class="btn-more-sm"><i class="fas fa-ellipsis-h"></i></button>
-                                            </div>
+                                        <td colspan="10" style="text-align: center; padding: 2.5rem; color: #64748b;">
+                                            <i class="fas fa-spinner fa-spin" style="margin-right: 0.5rem;"></i> Loading real recordings...
                                         </td>
                                     </tr>
                                 </tbody>
@@ -3104,90 +2860,48 @@
 
                         <!-- Table Pagination Footer -->
                         <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.25rem; border-top: 1px solid #f1f5f9; font-size: 0.78rem;">
-                            <span style="color: #64748b;">Showing 1 to 10 of 542 recordings</span>
-
-                            <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.5rem; background: #ffffff; color: #64748b; border-color: #cbd5e1;"><i class="fas fa-chevron-left"></i></button>
-                                <button class="btn-solid-green" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; border-radius: 6px;">1</button>
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">2</button>
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">3</button>
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">4</button>
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">5</button>
-                                <span style="color: #94a3b8; padding: 0 0.2rem;">...</span>
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; background: #ffffff; color: #475569; border-color: #cbd5e1;">55</button>
-                                <button class="btn-outline-blue" style="padding: 0.25rem 0.5rem; background: #ffffff; color: #64748b; border-color: #cbd5e1;"><i class="fas fa-chevron-right"></i></button>
-                            </div>
-
+                            <span id="recPaginationInfo" style="color: #64748b;">Showing 0 of 0 recordings</span>
+                            <div id="recPaginationControls" style="display: flex; align-items: center; gap: 0.35rem;"></div>
                             <div style="display: flex; align-items: center; gap: 0.4rem; color: #64748b;">
                                 <span>Show</span>
-                                <select class="api-form-select" style="height: 28px; padding: 0.1rem 0.4rem; font-size: 0.75rem; width: 65px;">
-                                    <option selected>10</option>
-                                    <option>25</option>
-                                    <option>50</option>
-                                    <option>100</option>
+                                <select id="recPageLimitSelect" onchange="window.recPageLimit=Number(this.value)||25; loadRecordings(1);" class="api-form-select" style="height: 28px; padding: 0.1rem 0.4rem; font-size: 0.75rem; width: 65px;">
+                                    <option value="10">10</option>
+                                    <option value="25" selected>25</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
                                 </select>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Right: Recording Details Side Panel Card -->
-                    <div class="acefone-card" style="margin-bottom: 0; padding: 1.1rem; background: #ffffff;">
+                    <!-- Right: Sticky Recording Details Side Panel Card -->
+                    <div id="recDetailCard" class="acefone-card" style="margin-bottom: 0; padding: 1.1rem; background: #ffffff; position: sticky; top: 1rem; align-self: start;">
                         <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.75rem; margin-bottom: 0.85rem;">
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <div style="width: 26px; height: 26px; border-radius: 6px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 0.8rem;">
-                                    <i class="fas fa-cog"></i>
+                                    <i class="fas fa-headphones"></i>
                                 </div>
                                 <h3 class="acefone-card-title" style="margin: 0; font-size: 0.95rem;">Recording Details</h3>
                             </div>
-                            <button style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 1rem;"><i class="fas fa-times"></i></button>
+                            <span id="recDetailStoragePill" style="font-size: 0.65rem; background: #ecfdf5; color: #047857; padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700;">Acefone Live</span>
                         </div>
 
-                        <!-- Audio Waveform Player Widget -->
+                        <!-- Real Audio Player Widget -->
                         <div style="background: #0f172a; border-radius: 10px; padding: 0.85rem 1rem; color: #ffffff; margin-bottom: 1rem;">
-                            <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
-                                <button class="btn-play-icon" style="background: #2563eb; color: #ffffff; width: 32px; height: 32px; font-size: 0.8rem; border: none;" onclick="playRecordingSimulation('L-452')">
-                                    <i class="fas fa-play"></i>
-                                </button>
-
-                                <!-- Waveform Bars Representation -->
-                                <div style="flex: 1; display: flex; align-items: center; gap: 2px; height: 24px;">
-                                    <div style="width: 3px; height: 40%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 75%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 50%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 90%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 60%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 100%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 45%; background: #3b82f6; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 70%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 85%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 40%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 60%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 95%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 50%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 80%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 35%; background: #334155; border-radius: 1px;"></div>
-                                    <div style="width: 3px; height: 65%; background: #334155; border-radius: 1px;"></div>
-                                </div>
+                            <div style="font-size: 0.72rem; color: #94a3b8; margin-bottom: 0.45rem; display: flex; justify-content: space-between;">
+                                <span><i class="fas fa-volume-up" style="color:#3b82f6;margin-right:4px;"></i> Audio Playback</span>
+                                <span id="recDetailDurationTop" style="font-weight:700;color:#e2e8f0;">00:00</span>
                             </div>
-
-                            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.72rem; color: #94a3b8;">
-                                <span style="font-weight: 700; color: #ffffff;">0:00 / 4:32</span>
-                                <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                    <i class="fas fa-volume-up" style="cursor: pointer;"></i>
-                                    <span style="background: #1e293b; padding: 0.1rem 0.4rem; border-radius: 4px; font-size: 0.68rem; font-weight: 700; color: #cbd5e1; cursor: pointer;">1x</span>
-                                    <i class="fas fa-expand-alt" style="cursor: pointer;"></i>
-                                </div>
-                            </div>
+                            <audio id="recDetailAudioPlayer" controls style="width: 100%; height: 34px; outline: none; display: none;"></audio>
+                            <div id="recDetailNoAudio" style="font-size: 0.75rem; color: #94a3b8; font-style: italic; padding: 0.35rem 0;">Select a call recording to play audio</div>
                         </div>
 
                         <!-- Telecaller Info Box -->
                         <div style="display: flex; align-items: center; gap: 0.65rem; background: #f8fafc; border: 1px solid #f1f5f9; padding: 0.65rem; border-radius: 8px; margin-bottom: 1rem;">
-                            <div class="telecaller-avatar" style="background: #fbcfe8; color: #be185d; width: 34px; height: 34px; font-size: 0.85rem;">RK</div>
+                            <div id="recDetailAvatar" class="telecaller-avatar" style="background: #dbeafe; color: #1d4ed8; width: 34px; height: 34px; font-size: 0.85rem;">TC</div>
                             <div style="flex: 1;">
-                                <div style="font-size: 0.85rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 0.35rem;">
-                                    Rahul Kumar
-                                    <span style="font-size: 0.68rem; font-weight: 400; color: #64748b;">(Sales Team)</span>
-                                </div>
+                                <div id="recDetailTelecallerName" style="font-size: 0.85rem; font-weight: 800; color: #0f172a;">--</div>
+                                <div id="recDetailTelecallerExt" style="font-size: 0.68rem; color: #64748b;">Telecaller</div>
                             </div>
                         </div>
 
@@ -3195,94 +2909,52 @@
                         <div style="display: flex; flex-direction: column; gap: 0.55rem; font-size: 0.78rem; border-bottom: 1px dashed #e2e8f0; padding-bottom: 0.85rem; margin-bottom: 0.85rem;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="color: #64748b;">Customer Number</span>
-                                <span style="font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 0.3rem;">
-                                    +91 9876543210 <i class="fas fa-phone-alt" style="font-size: 0.68rem; color: #10b981; cursor: pointer;"></i>
-                                </span>
+                                <span id="recDetailPhone" style="font-weight: 800; color: #0f172a;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="color: #64748b;">Lead</span>
-                                <span style="font-weight: 800; color: #2563eb; display: flex; align-items: center; gap: 0.3rem;">
-                                    L-452 (Ramesh Patil) <i class="fas fa-external-link-alt" style="font-size: 0.68rem; color: #2563eb; cursor: pointer;"></i>
-                                </span>
+                                <span id="recDetailLead" style="font-weight: 800; color: #2563eb;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Call Type</span>
-                                <span style="font-weight: 700; color: #334155;">Outgoing (Click to Call)</span>
+                                <span id="recDetailDirection" style="font-weight: 700; color: #334155;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Call Status</span>
-                                <span style="font-weight: 800; color: #10b981;">Connected</span>
+                                <span id="recDetailStatus" style="font-weight: 800; color: #10b981;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
-                                <span style="color: #64748b;">Call Date & Time</span>
-                                <span style="font-weight: 700; color: #0f172a;">30 Sep 2025, 11:24 AM</span>
+                                <span style="color: #64748b;">Call Date &amp; Time</span>
+                                <span id="recDetailDateTime" style="font-weight: 700; color: #0f172a;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Duration</span>
-                                <span style="font-weight: 800; color: #0f172a;">04:32</span>
+                                <span id="recDetailDuration" style="font-weight: 800; color: #0f172a;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
                                 <span style="color: #64748b;">Caller ID (DID)</span>
-                                <span style="font-weight: 800; color: #0f172a;">+91 8047192200</span>
+                                <span id="recDetailDid" style="font-weight: 800; color: #0f172a;">--</span>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
-                                <span style="color: #64748b;">Agent Extension</span>
-                                <span style="font-weight: 700; color: #334155;">0601001</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="color: #64748b;">Recording URL</span>
-                                <span style="font-family: monospace; font-size: 0.72rem; color: #2563eb; display: flex; align-items: center; gap: 0.3rem;">
-                                    https://r2.sgbagro.com/rec/acefone/... <i class="far fa-copy" style="cursor: pointer; color: #64748b;" title="Copy Link"></i>
-                                </span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between;">
-                                <span style="color: #64748b;">File Size</span>
-                                <span style="font-weight: 700; color: #334155;">1.2 MB</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="color: #64748b;">Storage</span>
-                                <span style="font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 0.3rem;">
-                                    <i class="fas fa-cloud" style="color: #2563eb; font-size: 0.75rem;"></i> Cloudflare R2
-                                </span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="color: #64748b;">Tags</span>
-                                <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                    <span class="tag-badge tag-badge-orange">Interested</span>
-                                    <span class="tag-badge tag-badge-purple">Follow-up</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Notes Box -->
-                        <div style="margin-bottom: 1rem;">
-                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
-                                <span style="font-size: 0.72rem; color: #64748b; font-weight: 700;">Notes</span>
-                                <i class="fas fa-pen" style="font-size: 0.7rem; color: #2563eb; cursor: pointer;"></i>
-                            </div>
-                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.5rem 0.65rem; font-size: 0.75rem; color: #334155;">
-                                Customer interested in product. Follow up next week.
+                                <span id="recDetailStorage" style="font-weight: 700; color: #0f172a;">--</span>
                             </div>
                         </div>
 
                         <!-- Bottom Action Buttons Footer -->
                         <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <button class="btn-action-outline">
+                            <a id="recDetailDownloadBtn" href="#" target="_blank" download class="btn-action-outline" style="flex:1;justify-content:center;text-decoration:none;display:inline-flex;align-items:center;gap:0.35rem;">
                                 <i class="fas fa-download"></i> Download
-                            </button>
-                            <button class="btn-action-outline">
+                            </a>
+                            <button type="button" id="recDetailShareBtn" onclick="copySelectedRecordingLink()" class="btn-action-outline" style="flex:1;justify-content:center;display:inline-flex;align-items:center;gap:0.35rem;">
                                 <i class="fas fa-link"></i> Share Link
-                            </button>
-                            <button class="btn-action-delete">
-                                <i class="fas fa-trash-alt"></i> Delete
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Row 4: 3 Summary Cards (Recording Storage Donut, Duration Trend Bar, Top Telecallers Bar) -->
+                <!-- Row 4: 3 Real-Time Summary Cards -->
                 <div class="acefone-row-grid-logs-lower" style="margin-bottom: 1.25rem;">
-                    <!-- Card 1: Recording Storage -->
                     <div class="acefone-card" style="margin-bottom: 0;">
                         <div class="acefone-card-header" style="display: flex; align-items: center; gap: 0.6rem; padding-bottom: 0.75rem;">
                             <div style="width: 26px; height: 26px; border-radius: 6px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 0.8rem;">
@@ -3294,34 +2966,33 @@
                             <div style="position: relative; width: 130px; height: 130px;">
                                 <canvas id="recordingStorageChart"></canvas>
                                 <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;">
-                                    <div style="font-size: 1.1rem; font-weight: 900; color: #0f172a; line-height: 1;">542</div>
-                                    <div style="font-size: 0.62rem; color: #64748b; margin-top: 2px;">Total Recordings</div>
+                                    <div id="recStorageTotal" style="font-size: 1.1rem; font-weight: 900; color: #0f172a; line-height: 1;">0</div>
+                                    <div style="font-size: 0.62rem; color: #64748b; margin-top: 2px;">Total</div>
                                 </div>
                             </div>
                             <div style="display: flex; flex-direction: column; gap: 0.55rem; font-size: 0.75rem;">
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #10b981;"></span>
                                     <span style="color: #475569; width: 75px;">Stored in R2</span>
-                                    <span style="font-weight: 800; color: #0f172a;">531</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(98%)</span>
+                                    <span id="recStorR2Cnt" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="recStorR2Pct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #f59e0b;"></span>
                                     <span style="color: #475569; width: 75px;">Pending Sync</span>
-                                    <span style="font-weight: 800; color: #0f172a;">8</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(1%)</span>
+                                    <span id="recStorPendCnt" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="recStorPendPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <span style="width: 8px; height: 8px; border-radius: 50%; background: #ef4444;"></span>
                                     <span style="color: #475569; width: 75px;">Failed</span>
-                                    <span style="font-weight: 800; color: #0f172a;">3</span>
-                                    <span style="color: #64748b; font-size: 0.68rem;">(1%)</span>
+                                    <span id="recStorFailCnt" style="font-weight: 800; color: #0f172a;">0</span>
+                                    <span id="recStorFailPct" style="color: #64748b; font-size: 0.68rem;">(0%)</span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Card 2: Recording Duration Trend -->
                     <div class="acefone-card" style="margin-bottom: 0;">
                         <div class="acefone-card-header" style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 0.75rem;">
                             <div style="display: flex; align-items: center; gap: 0.6rem;">
@@ -3339,7 +3010,6 @@
                         </div>
                     </div>
 
-                    <!-- Card 3: Top Telecallers by Recording Time -->
                     <div class="acefone-card" style="margin-bottom: 0;">
                         <div class="acefone-card-header" style="display: flex; align-items: center; gap: 0.6rem; padding-bottom: 0.75rem;">
                             <div style="width: 26px; height: 26px; border-radius: 6px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 0.8rem;">
@@ -3352,6 +3022,7 @@
                         </div>
                     </div>
                 </div>
+
 
                 <!-- Row 5: Bottom Banner - How Call Recordings Work -->
                 <div class="acefone-card" style="margin-bottom: 0;">
@@ -3919,8 +3590,7 @@
     </div>
 </div>
 
-<!-- Config JS & Components JS -->
-<script src="../../js/config.js"></script>
+<!-- Components JS & Acefone JS -->
 <script src="../../js/components.js"></script>
 <script src="js/acefone.js"></script>
 </body>

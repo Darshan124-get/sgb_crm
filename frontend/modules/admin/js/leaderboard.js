@@ -1,12 +1,15 @@
 document.addEventListener('DOMContentLoaded', () => {
-    if (!window.requireAuth(['admin', 'super-admin', 'manager', 'sales_manager'])) return;
+    if (!window.requireAuth()) return;
 
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     const prof = document.getElementById('profileName');
     if (prof) prof.textContent = user.name || 'Administrator';
 
     let activeTab = 'telecallers'; // telecallers | sales_managers | dealer_salesmen | b2c_vs_b2b
-    let activePeriod = 'monthly';  // daily | weekly | monthly
+    let activePeriod = 'monthly';  // daily | weekly | monthly | last_month | custom
+    let customStartDate = '';
+    let customEndDate = '';
+    let lbFlatpickr = null;
     let activeMetric = 'revenue';  // revenue | orders
     let lbData = null;
     let revChart = null;
@@ -107,22 +110,59 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Bind Period Sub-Buttons (Daily | Weekly | Monthly)
+    // Bind Period Sub-Buttons (Daily | Weekly | Monthly | Last Month)
     document.querySelectorAll('.lb-period-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.lb-period-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activePeriod = btn.dataset.period;
+            customStartDate = '';
+            customEndDate = '';
+            if (lbFlatpickr) lbFlatpickr.clear(false);
             fetchLeaderboard();
         });
     });
+
+    // Bind Custom Flatpickr Range Picker (Day / Week / Month / Custom)
+    const lbRangeEl = document.getElementById('lbCustomDateRange');
+    if (lbRangeEl && typeof flatpickr !== 'undefined') {
+        const fmtDt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        lbFlatpickr = flatpickr(lbRangeEl, {
+            mode: 'range',
+            dateFormat: 'Y-m-d',
+            maxDate: 'today',
+            onChange: (selectedDates) => {
+                if (selectedDates.length === 2) {
+                    customStartDate = fmtDt(selectedDates[0]);
+                    customEndDate = fmtDt(selectedDates[1]);
+                    activePeriod = 'custom';
+                    document.querySelectorAll('.lb-period-btn').forEach(b => b.classList.remove('active'));
+                    fetchLeaderboard();
+                }
+            },
+            onClose: (selectedDates) => {
+                if (selectedDates.length === 1) {
+                    const one = fmtDt(selectedDates[0]);
+                    customStartDate = one;
+                    customEndDate = one;
+                    activePeriod = 'custom';
+                    document.querySelectorAll('.lb-period-btn').forEach(b => b.classList.remove('active'));
+                    fetchLeaderboard();
+                }
+            }
+        });
+    }
 
     document.getElementById('lbSearchInput')?.addEventListener('input', () => renderCurrentView());
     document.getElementById('btnLbRefresh')?.addEventListener('click', () => fetchLeaderboard());
 
     async function fetchLeaderboard() {
         try {
-            const res = await fetch(`${window.API_URL}/reports/leaderboard?period=${activePeriod}&_ts=${Date.now()}`, {
+            let url = `${window.API_URL}/reports/leaderboard?period=${activePeriod}&_ts=${Date.now()}`;
+            if (activePeriod === 'custom' && customStartDate && customEndDate) {
+                url += `&start_date=${encodeURIComponent(customStartDate)}&end_date=${encodeURIComponent(customEndDate)}`;
+            }
+            const res = await fetch(url, {
                 headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
                 cache: 'no-store'
             });

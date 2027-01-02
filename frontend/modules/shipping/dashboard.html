@@ -19,7 +19,7 @@
         }
 
         .dashboard-wrapper { display: flex; min-height: 100vh; background: #f8fafc; }
-        .main-content { flex: 1; padding: 1.5rem; overflow-y: auto; overflow-x: hidden; min-width: 0; }
+        .main-content { flex: 1; padding: 0; overflow-y: auto; overflow-x: hidden; min-width: 0; }
 
         .dashboard-header {
             display: flex;
@@ -163,7 +163,19 @@
         <div id="sidebar-container"></div>
         
         <main class="main-content">
-            <div class="dashboard-header">
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="globalSearch" placeholder="Search...">
+            </div>
+            <div class="profile-section">
+                <span class="profile-name" id="profileName">Administrator</span>
+                <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            </div>
+        </header>
+            
+        <div class="content-body" style="padding:1.5rem;">
+<div class="dashboard-header">
                 <div class="welcome-section">
                     <h1>Shipping Analytics</h1>
                     <p>Logistics intelligence for SGB Agro operations.</p>
@@ -273,7 +285,9 @@
                     </div>
                 </div>
             </div>
-        </main>
+        
+        </div>
+    </main>
     </div>
 
     <script src="../../js/config.js"></script>

@@ -12,7 +12,7 @@
         :root { --zoho-blue: #408dfb; }
         body { font-family: 'Inter', sans-serif; background: #f1f5f9; }
         h1, h2, h3 { font-family: 'Outfit', sans-serif; }
-        .main-content { flex: 1; padding: 1.5rem; overflow-y: auto; }
+        .main-content { flex: 1; padding: 0; overflow-y: auto; }
         .topbar { background: white; padding: 1rem 2rem; height: 70px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 1000; }
         .search-bar { background: #f1f5f9; padding: 0.5rem 1.25rem; border-radius: 12px; display: flex; align-items: center; gap: 0.75rem; width: 400px; }
         .search-bar input { background: transparent; border: none; outline: none; width: 100%; font-size: 0.875rem; }
@@ -63,7 +63,9 @@
                 </div>
             </header>
 
-            <!-- Accounts Overview View -->
+            
+        <div class="content-body" style="padding:1.5rem;">
+<!-- Accounts Overview View -->
             <div id="accountsOverviewView" style="padding: 1.5rem 0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:1rem;">
                     <div>
@@ -159,7 +161,9 @@
                     </table>
                 </div>
             </div>
-        </main>
+        
+        </div>
+    </main>
     </div>
 
     <!-- Zoho Match / Categorize Side Panel -->

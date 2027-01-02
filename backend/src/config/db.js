@@ -12,7 +12,7 @@ const pool = mysql.createPool({
     waitForConnections: true,
     connectionLimit: connectionLimit,
     queueLimit: 0,
-    connectTimeout: 10000,
+    connectTimeout: 25000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
     maxIdle: Math.min(connectionLimit, 2), // Keep max 2 warm idle connections
@@ -62,7 +62,7 @@ pool.on('connection', (connection) => {
 });
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const MAX_RETRIES = 2;
+const MAX_RETRIES = 3;
 
 // Save original references
 const originalGetConnection = pool.getConnection.bind(pool);
@@ -81,9 +81,8 @@ pool.query = async function (...args) {
                 try { conn.destroy(); } catch (e) {}
                 conn = null;
             }
-            const isTransient = err.code === 'PROTOCOL_CONNECTION_LOST' || err.code === 'ECONNRESET';
-            if (isTransient && attempt < MAX_RETRIES) {
-                await delay(50);
+            if (isRetryableDbError(err) && attempt < MAX_RETRIES) {
+                await delay(150 * attempt);
             } else {
                 throw err;
             }

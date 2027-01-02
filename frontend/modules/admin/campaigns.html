@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="../../css/styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
         .table-container {
             background: white;
@@ -46,13 +47,41 @@
             color: var(--primary-color);
         }
         .badge {
-            padding: 0.25rem 0.6rem;
-            border-radius: 1rem;
-            font-size: 0.75rem;
+            padding: 0.18rem 0.45rem;
+            border-radius: 999px;
+            font-size: 0.66rem;
             font-weight: 700;
+            white-space: nowrap;
+            display: inline-block;
         }
         .badge-active { background: #dcfce7; color: #166534; }
         .badge-deactive { background: #fef2f2; color: #991b1b; }
+        .table-container {
+            overflow-x: auto;
+        }
+        .data-table {
+            width: 100%;
+            table-layout: auto;
+        }
+        .data-table th {
+            font-size: 0.66rem !important;
+            padding: 0.55rem 0.4rem !important;
+            white-space: nowrap;
+            letter-spacing: 0.02em;
+        }
+        .data-table td {
+            font-size: 0.73rem !important;
+            padding: 0.48rem 0.4rem !important;
+            vertical-align: middle;
+        }
+        .action-btns {
+            white-space: nowrap;
+        }
+        .action-btns button {
+            padding: 0.18rem 0.24rem !important;
+            font-size: 0.78rem !important;
+            margin: 0 !important;
+        }
         .modal {
             display: none;
             position: fixed;
@@ -93,13 +122,33 @@
         </header>
 
         <div class="content-body">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem;">
                 <div>
                     <h1 style="font-size:1.5rem; font-weight:800; color:#1e293b; margin-bottom:0.25rem;">Campaign Management</h1>
                     <p style="color:#64748b; font-size:0.875rem;">Manage your operations campaigns.</p>
                 </div>
-                <div style="display:flex; gap:0.75rem;">
+                <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
+                    <button class="btn btn-outline" id="btnExportSelectedXlsx" onclick="window.exportSelectedCampaigns('xlsx')" style="padding:0.45rem 0.7rem; font-size:1.1rem; color:#107c41; border-color:#cbd5e1; background:#fff; display:inline-flex; align-items:center; gap:0.25rem;" title="Export Campaigns to Excel">
+                        <i class="fas fa-file-excel"></i>
+                    </button>
+                    <button class="btn btn-outline" id="btnExportSelectedCsv" onclick="window.exportSelectedCampaigns('csv')" style="padding:0.45rem 0.7rem; font-size:1.1rem; color:#0284c7; border-color:#cbd5e1; background:#fff; display:inline-flex; align-items:center; gap:0.25rem;" title="Export Campaigns to CSV">
+                        <i class="fas fa-file-csv"></i>
+                    </button>
+                    <select id="fltCampaignMonth" aria-label="Filter by Month" style="padding:0.45rem 0.7rem; border:1px solid #cbd5e1; border-radius:0.5rem; font-size:0.82rem; color:#1e293b; background:#fff;">
+                        <option value="">All Months</option>
+                        <option value="1">January</option><option value="2">February</option>
+                        <option value="3">March</option><option value="4">April</option>
+                        <option value="5">May</option><option value="6">June</option>
+                        <option value="7">July</option><option value="8">August</option>
+                        <option value="9">September</option><option value="10">October</option>
+                        <option value="11">November</option><option value="12">December</option>
+                    </select>
+                    <select id="fltCampaignYear" aria-label="Filter by Year" style="padding:0.45rem 0.7rem; border:1px solid #cbd5e1; border-radius:0.5rem; font-size:0.82rem; color:#1e293b; background:#fff;"></select>
+                    <button class="btn btn-outline" id="clearCampaignFiltersBtn" title="Clear Filters" style="padding:0.45rem 0.75rem; font-size:0.82rem;">Clear</button>
                     <button class="btn btn-outline" id="refreshDataBtn"><i class="fas fa-sync"></i> Refresh</button>
+                    <button class="btn" id="syncMetaCampaignsBtn" style="background:#1877f2; color:white; border:none;" title="Fetch and sync campaigns, spend, status & chatbot links from Meta Ads">
+                        <i class="fab fa-meta"></i> Sync from Meta
+                    </button>
                     <button class="btn" id="addCampaignBtn" style="background:var(--primary-color); color:white;">
                         <i class="fas fa-plus"></i> Create a Campaign
                     </button>
@@ -110,16 +159,21 @@
                 <table class="data-table">
                     <thead>
                         <tr>
+                            <th style="width:36px; text-align:center;"><input type="checkbox" id="selectAllCampaignsChk" aria-label="Select all campaigns" style="cursor:pointer; width:15px; height:15px;"></th>
                             <th>Campaign ID</th>
+                            <th>Campaign Name</th>
                             <th>Tag Line / Text</th>
                             <th>Product Name</th>
                             <th>Ad Spend</th>
-                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Ended</th>
+                            <th>CRM Status</th>
+                            <th>Meta Status</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="campaignTableBody">
-                        <tr><td colspan="6" style="text-align: center;">Loading...</td></tr>
+                        <tr><td colspan="11" style="text-align: center;">Loading...</td></tr>
                     </tbody>
                 </table>
             </div>

@@ -51,27 +51,26 @@ if (document.readyState === 'loading') {
     initAcefoneModule();
 }
 
-// 1. Chart: Today's Call Summary Line/Area Chart
+// 1. Chart: Today's Call Summary Line/Area Chart (Live)
 function initCallSummaryChart() {
     const ctx = document.getElementById('callSummaryChart');
     if (!ctx) return;
 
     const hours = ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'];
 
-    // Gradient fill for line chart
     const chartCtx = ctx.getContext('2d');
     const greenGradient = chartCtx.createLinearGradient(0, 0, 0, 200);
     greenGradient.addColorStop(0, 'rgba(16, 185, 129, 0.35)');
     greenGradient.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
 
-    new Chart(ctx, {
+    window._ovSummaryChart = new Chart(ctx, {
         type: 'line',
         data: {
             labels: hours,
             datasets: [
                 {
                     label: 'Connected Calls',
-                    data: [14, 8, 12, 6, 15, 20, 14, 25, 27],
+                    data: new Array(hours.length).fill(0),
                     borderColor: '#10b981',
                     borderWidth: 2.5,
                     backgroundColor: greenGradient,
@@ -105,8 +104,8 @@ function initCallSummaryChart() {
                 },
                 y: {
                     min: 0,
-                    max: 30,
-                    ticks: { stepSize: 10, color: '#64748b', font: { family: 'Inter', size: 11 } },
+                    suggestedMax: 10,
+                    ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 11 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -114,22 +113,22 @@ function initCallSummaryChart() {
     });
 }
 
-// 2. Chart: Call Status Distribution Donut Chart
+// 2. Chart: Call Status Distribution Donut Chart (Live)
 function initCallDistributionChart() {
     const ctx = document.getElementById('callDistributionChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._ovDistChart = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Connected', 'Missed', 'Busy', 'Failed'],
             datasets: [{
-                data: [96, 18, 7, 3],
+                data: [0, 0, 0, 0],
                 backgroundColor: [
-                    '#10b981', // Connected Green
-                    '#ef4444', // Missed Red
-                    '#f59e0b', // Busy Yellow/Orange
-                    '#2563eb'  // Failed Blue
+                    '#10b981',
+                    '#ef4444',
+                    '#f59e0b',
+                    '#2563eb'
                 ],
                 borderWidth: 2,
                 borderColor: '#ffffff',
@@ -147,8 +146,9 @@ function initCallDistributionChart() {
                     cornerRadius: 8,
                     callbacks: {
                         label: function (context) {
-                            const total = 124;
-                            const val = context.raw;
+                            const dataArr = context.dataset.data || [];
+                            const total = dataArr.reduce((a, b) => a + b, 0) || 1;
+                            const val = context.raw || 0;
                             const pct = Math.round((val / total) * 100);
                             return ` ${context.label}: ${val} (${pct}%)`;
                         }
@@ -177,9 +177,15 @@ function setupTabs() {
                     if (targetTab === 'logs' && window.loadCdrCallLogs) {
                         window.loadCdrCallLogs();
                     }
+                    if (targetTab === 'recordings' && window.loadRecordings) {
+                        window.loadRecordings(1);
+                    }
                     if (targetTab === 'live-status' && window.loadLiveAgentStatus) {
                         window.loadLiveAgentStatus();
                         window.startLiveStatusAutoRefresh();
+                    }
+                    if (targetTab === 'performance' && window.loadPerformanceData) {
+                        window.loadPerformanceData();
                     }
                 } else {
                     panel.style.display = 'none';
@@ -352,24 +358,51 @@ function initDidLocationChart() {
     });
 }
 
-// 5. Chart: Call Logs Status Distribution Donut Chart
-function initLogsStatusDistributionChart() {
+let _cdrLogsStatusChart = null;
+let _cdrLogsTrendChart = null;
+let _cdrTopTelecallersChart = null;
+
+// 5. Chart: Call Logs Status Distribution Donut Chart (Real-Time Dynamic)
+function initLogsStatusDistributionChart(stats = null) {
     const ctx = document.getElementById('logsStatusDistributionChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const s = stats || {};
+    const total = Number(s.total_calls || 0);
+    const conn = Number(s.connected_calls || 0);
+    const miss = Number(s.missed_calls || 0);
+    const noAns = Number(s.no_answer_calls || 0);
+    const busy = Number(s.busy_calls || 0);
+    const fail = Number(s.failed_calls || 0);
+    const pct = (n) => total > 0 ? Math.round((n / total) * 100) : 0;
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('cdrDonutTotal', total.toLocaleString('en-IN'));
+    setTxt('cdrDonutConnCount', conn.toLocaleString('en-IN'));
+    setTxt('cdrDonutConnPct', `(${pct(conn)}%)`);
+    setTxt('cdrDonutMissCount', miss.toLocaleString('en-IN'));
+    setTxt('cdrDonutMissPct', `(${pct(miss)}%)`);
+    setTxt('cdrDonutNoAnsCount', noAns.toLocaleString('en-IN'));
+    setTxt('cdrDonutNoAnsPct', `(${pct(noAns)}%)`);
+    setTxt('cdrDonutBusyCount', busy.toLocaleString('en-IN'));
+    setTxt('cdrDonutBusyPct', `(${pct(busy)}%)`);
+    setTxt('cdrDonutFailCount', fail.toLocaleString('en-IN'));
+    setTxt('cdrDonutFailPct', `(${pct(fail)}%)`);
+
+    const chartData = total > 0 ? [conn, miss, noAns, busy, fail] : [0, 0, 0, 0, 0];
+    if (_cdrLogsStatusChart) {
+        _cdrLogsStatusChart.data.datasets[0].data = chartData;
+        _cdrLogsStatusChart.update();
+        return;
+    }
+
+    _cdrLogsStatusChart = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Connected', 'Missed', 'No Answer', 'Busy', 'Failed'],
             datasets: [{
-                data: [892, 213, 81, 42, 20],
-                backgroundColor: [
-                    '#10b981', // Connected Green
-                    '#ef4444', // Missed Red
-                    '#f97316', // No Answer Orange
-                    '#ec4899', // Busy Pink
-                    '#2563eb'  // Failed Blue
-                ],
+                data: chartData,
+                backgroundColor: ['#10b981', '#ef4444', '#f97316', '#ec4899', '#2563eb'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
                 hoverOffset: 4
@@ -381,54 +414,43 @@ function initLogsStatusDistributionChart() {
             cutout: '72%',
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             }
         }
     });
 }
 
-// 6. Chart: Call Trend (Last 14 Days) Line Chart
-function initLogsTrendChart() {
+// 6. Chart: Call Trend (Real-Time Dynamic)
+function initLogsTrendChart(trend = []) {
     const ctx = document.getElementById('logsTrendChart');
     if (!ctx) return;
 
-    const dates = ['17 Sep', '18 Sep', '19 Sep', '20 Sep', '21 Sep', '22 Sep', '23 Sep', '24 Sep', '25 Sep', '26 Sep', '27 Sep', '28 Sep', '29 Sep', '30 Sep'];
+    const labels = trend.map(t => {
+        if (!t.date) return '';
+        const d = new Date(t.date);
+        return isNaN(d.getTime()) ? String(t.date) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    });
+    const dTotal = trend.map(t => Number(t.total || 0));
+    const dConn = trend.map(t => Number(t.connected || 0));
+    const dMiss = trend.map(t => Number(t.missed || 0));
 
-    new Chart(ctx, {
+    if (_cdrLogsTrendChart) {
+        _cdrLogsTrendChart.data.labels = labels;
+        _cdrLogsTrendChart.data.datasets[0].data = dTotal;
+        _cdrLogsTrendChart.data.datasets[1].data = dConn;
+        _cdrLogsTrendChart.data.datasets[2].data = dMiss;
+        _cdrLogsTrendChart.update();
+        return;
+    }
+
+    _cdrLogsTrendChart = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: dates,
+            labels,
             datasets: [
-                {
-                    label: 'Total Calls',
-                    data: [70, 85, 110, 95, 75, 90, 110, 105, 140, 115, 112, 125, 105, 88],
-                    borderColor: '#2563eb',
-                    backgroundColor: '#2563eb',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3
-                },
-                {
-                    label: 'Connected',
-                    data: [50, 62, 78, 68, 52, 65, 75, 72, 98, 79, 78, 88, 74, 62],
-                    borderColor: '#10b981',
-                    backgroundColor: '#10b981',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3
-                },
-                {
-                    label: 'Missed',
-                    data: [20, 23, 32, 27, 23, 25, 35, 33, 42, 36, 34, 37, 31, 26],
-                    borderColor: '#ef4444',
-                    backgroundColor: '#ef4444',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3
-                }
+                { label: 'Total Calls', data: dTotal, borderColor: '#2563eb', backgroundColor: '#2563eb', borderWidth: 2, tension: 0.3, pointRadius: 3 },
+                { label: 'Connected', data: dConn, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2, tension: 0.3, pointRadius: 3 },
+                { label: 'Missed', data: dMiss, borderColor: '#ef4444', backgroundColor: '#ef4444', borderWidth: 2, tension: 0.3, pointRadius: 3 }
             ]
         },
         options: {
@@ -436,45 +458,40 @@ function initLogsTrendChart() {
             maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             },
             scales: {
-                x: {
-                    grid: { display: false },
-                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } }
-                },
-                y: {
-                    min: 0,
-                    max: 150,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
-                    grid: { color: '#f1f5f9' }
-                }
+                x: { grid: { display: false }, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } } },
+                y: { min: 0, beginAtZero: true, ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 9 } }, grid: { color: '#f1f5f9' } }
             }
         }
     });
 }
 
-// 7. Chart: Top Telecallers by Calls Horizontal Bar Chart
-function initTopTelecallersChart() {
+// 7. Chart: Top Telecallers by Calls (Real-Time Dynamic)
+function initTopTelecallersChart(topList = []) {
     const ctx = document.getElementById('topTelecallersChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const labels = topList.map(t => t.name || 'Agent');
+    const values = topList.map(t => Number(t.total || 0));
+    const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+
+    if (_cdrTopTelecallersChart) {
+        _cdrTopTelecallersChart.data.labels = labels;
+        _cdrTopTelecallersChart.data.datasets[0].data = values;
+        _cdrTopTelecallersChart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
+        _cdrTopTelecallersChart.update();
+        return;
+    }
+
+    _cdrTopTelecallersChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Rahul Kumar', 'Priya Sharma', 'Arun Raj', 'Sneha K', 'Vikram S'],
+            labels,
             datasets: [{
-                data: [320, 280, 210, 180, 140],
-                backgroundColor: [
-                    '#10b981', // Rahul Green
-                    '#3b82f6', // Priya Blue
-                    '#8b5cf6', // Arun Purple
-                    '#f59e0b', // Sneha Orange
-                    '#ec4899'  // Vikram Pink
-                ],
+                data: values,
+                backgroundColor: labels.map((_, i) => colors[i % colors.length]),
                 borderRadius: 4,
                 barThickness: 10
             }]
@@ -485,18 +502,10 @@ function initTopTelecallersChart() {
             maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             },
             scales: {
-                x: {
-                    min: 0,
-                    max: 400,
-                    ticks: { stepSize: 100, color: '#64748b', font: { family: 'Inter', size: 9 } },
-                    grid: { color: '#f1f5f9' }
-                },
+                x: { min: 0, beginAtZero: true, ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 9 } }, grid: { color: '#f1f5f9' } },
                 y: {
                     grid: { display: false },
                     ticks: { color: '#334155', font: { family: 'Inter', size: 10, weight: 'bold' } }
@@ -506,22 +515,45 @@ function initTopTelecallersChart() {
     });
 }
 
-// 8. Chart: Recording Storage Donut Chart
-function initRecordingStorageChart() {
+let _recStorageChart = null;
+let _recDurationTrendChart = null;
+let _recTopTelecallersChart = null;
+
+// 8. Chart: Recording Storage Donut Chart (Real-Time Dynamic)
+function initRecordingStorageChart(stor = null) {
     const ctx = document.getElementById('recordingStorageChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const s = stor || {};
+    const total = Number(s.total || 0);
+    const r2 = Number(s.stored_r2 || 0);
+    const pend = Number(s.pending || 0);
+    const fail = Number(s.failed || 0);
+    const pct = (n) => total > 0 ? Math.round((n / total) * 100) : 0;
+
+    const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setT('recStorageTotal', total.toLocaleString('en-IN'));
+    setT('recStorR2Cnt', r2.toLocaleString('en-IN'));
+    setT('recStorR2Pct', `(${pct(r2)}%)`);
+    setT('recStorPendCnt', pend.toLocaleString('en-IN'));
+    setT('recStorPendPct', `(${pct(pend)}%)`);
+    setT('recStorFailCnt', fail.toLocaleString('en-IN'));
+    setT('recStorFailPct', `(${pct(fail)}%)`);
+
+    const chartData = [r2, pend, fail];
+    if (_recStorageChart) {
+        _recStorageChart.data.datasets[0].data = chartData;
+        _recStorageChart.update();
+        return;
+    }
+
+    _recStorageChart = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Stored in R2', 'Pending Sync', 'Failed'],
             datasets: [{
-                data: [531, 8, 3],
-                backgroundColor: [
-                    '#10b981', // Stored in R2 Green
-                    '#f59e0b', // Pending Sync Yellow/Orange
-                    '#ef4444'  // Failed Red
-                ],
+                data: chartData,
+                backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
                 hoverOffset: 4
@@ -533,38 +565,41 @@ function initRecordingStorageChart() {
             cutout: '72%',
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0f172a',
-                    cornerRadius: 8
-                }
+                tooltip: { backgroundColor: '#0f172a', cornerRadius: 8 }
             }
         }
     });
 }
 
-// 9. Chart: Recording Duration Trend Bar Chart
-function initRecordingDurationTrendChart() {
+// 9. Chart: Recording Duration Trend Bar Chart (Real-Time Dynamic)
+function initRecordingDurationTrendChart(trend = []) {
     const ctx = document.getElementById('recordingDurationTrendChart');
     if (!ctx) return;
 
-    const days = Array.from({ length: 30 }, (_, i) => `${i + 1} Sep`);
-    // Sample daily recording hours
-    const durationData = [
-        3.5, 4.2, 2.1, 5.0, 6.2, 4.8, 3.1, 5.5, 7.0, 4.2,
-        6.8, 5.1, 8.2, 6.0, 4.5, 7.3, 8.5, 5.2, 6.1, 7.8,
-        9.0, 6.5, 8.0, 7.1, 6.8, 8.9, 9.5, 7.2, 6.4, 5.0
-    ];
+    const labels = trend.map(t => {
+        if (!t.date) return '';
+        const d = new Date(t.date);
+        return isNaN(d.getTime()) ? String(t.date) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    });
+    const hoursData = trend.map(t => Number(t.hours || 0));
 
-    new Chart(ctx, {
+    if (_recDurationTrendChart) {
+        _recDurationTrendChart.data.labels = labels;
+        _recDurationTrendChart.data.datasets[0].data = hoursData;
+        _recDurationTrendChart.update();
+        return;
+    }
+
+    _recDurationTrendChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: days,
+            labels,
             datasets: [{
                 label: 'Total Duration (Hours)',
-                data: durationData,
+                data: hoursData,
                 backgroundColor: '#2563eb',
-                borderRadius: 2,
-                barThickness: 6
+                borderRadius: 3,
+                barThickness: 8
             }]
         },
         options: {
@@ -575,52 +610,41 @@ function initRecordingDurationTrendChart() {
                 tooltip: {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
-                    callbacks: {
-                        label: (ctx) => ` Duration: ${ctx.raw} hours`
-                    }
+                    callbacks: { label: (ctx) => ` Duration: ${ctx.raw} hrs` }
                 }
             },
             scales: {
-                x: {
-                    grid: { display: false },
-                    ticks: {
-                        color: '#64748b',
-                        font: { family: 'Inter', size: 9 },
-                        callback: function (val, index) {
-                            // Show tick every 5 days
-                            return (index === 0 || index === 4 || index === 9 || index === 14 || index === 19 || index === 24 || index === 29) ? days[index] : '';
-                        }
-                    }
-                },
-                y: {
-                    min: 0,
-                    max: 15,
-                    ticks: { stepSize: 5, color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (val) => `${val}h` },
-                    grid: { color: '#f1f5f9' }
-                }
+                x: { grid: { display: false }, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } } },
+                y: { min: 0, beginAtZero: true, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}h` }, grid: { color: '#f1f5f9' } }
             }
         }
     });
 }
 
-// 10. Chart: Top Telecallers by Recording Time Horizontal Bar Chart
-function initTopTelecallersRecordingChart() {
+// 10. Chart: Top Telecallers by Recording Time Horizontal Bar Chart (Real-Time Dynamic)
+function initTopTelecallersRecordingChart(topList = []) {
     const ctx = document.getElementById('topTelecallersRecordingChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    const labels = topList.map(t => t.name || 'Agent');
+    const values = topList.map(t => Number(t.hours || 0));
+    const colors = ['#2563eb', '#0284c7', '#8b5cf6', '#f59e0b', '#ec4899', '#10b981'];
+
+    if (_recTopTelecallersChart) {
+        _recTopTelecallersChart.data.labels = labels;
+        _recTopTelecallersChart.data.datasets[0].data = values;
+        _recTopTelecallersChart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
+        _recTopTelecallersChart.update();
+        return;
+    }
+
+    _recTopTelecallersChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Rahul Kumar', 'Priya Sharma', 'Arun Raj', 'Sneha K', 'Vikram S'],
+            labels,
             datasets: [{
-                data: [3.2, 2.13, 1.75, 1.33, 0.96], // Hours
-                backgroundColor: [
-                    '#2563eb', // Rahul Blue
-                    '#0284c7', // Priya Sky Blue
-                    '#8b5cf6', // Arun Purple
-                    '#f59e0b', // Sneha Orange
-                    '#ec4899'  // Vikram Pink
-                ],
+                data: values,
+                backgroundColor: labels.map((_, i) => colors[i % colors.length]),
                 borderRadius: 4,
                 barThickness: 10
             }]
@@ -634,21 +658,11 @@ function initTopTelecallersRecordingChart() {
                 tooltip: {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
-                    callbacks: {
-                        label: function (ctx) {
-                            const valMap = ['3h 12m', '2h 08m', '1h 45m', '1h 20m', '0h 58m'];
-                            return ` Recording Time: ${valMap[ctx.dataIndex]}`;
-                        }
-                    }
+                    callbacks: { label: (ctx) => ` ${ctx.raw} hrs` }
                 }
             },
             scales: {
-                x: {
-                    min: 0,
-                    max: 4,
-                    ticks: { stepSize: 1, color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (val) => `${val}h` },
-                    grid: { color: '#f1f5f9' }
-                },
+                x: { min: 0, beginAtZero: true, ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}h` }, grid: { color: '#f1f5f9' } },
                 y: {
                     grid: { display: false },
                     ticks: { color: '#334155', font: { family: 'Inter', size: 10, weight: 'bold' } }
@@ -658,17 +672,19 @@ function initTopTelecallersRecordingChart() {
     });
 }
 
+window._perfCharts = window._perfCharts || {};
+
 // 11. Performance Tab: Call Status Distribution Doughnut Chart
 function initPerfStatusDistChart() {
     const ctx = document.getElementById('perfStatusDistChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.statusDist = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Connected', 'Missed', 'No Answer', 'Busy', 'Failed'],
             datasets: [{
-                data: [892, 213, 81, 42, 20],
+                data: [0, 0, 0, 0, 0],
                 backgroundColor: ['#10b981', '#ef4444', '#f59e0b', '#8b5cf6', '#334155'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
@@ -687,21 +703,19 @@ function initPerfStatusDistChart() {
     });
 }
 
-// 12. Performance Tab: Call Trend (Last 14 Days) Line Chart
+// 12. Performance Tab: Call Trend Line Chart
 function initPerfCallTrendChart() {
     const ctx = document.getElementById('perfCallTrendChart');
     if (!ctx) return;
 
-    const days = ['17 Sep', '18 Sep', '19 Sep', '20 Sep', '21 Sep', '22 Sep', '23 Sep', '24 Sep', '25 Sep', '26 Sep', '27 Sep', '28 Sep', '29 Sep', '30 Sep'];
-
-    new Chart(ctx, {
+    window._perfCharts.callTrend = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: days,
+            labels: [],
             datasets: [
                 {
                     label: 'Total Calls',
-                    data: [80, 120, 100, 115, 135, 120, 125, 140, 180, 150, 148, 130, 160, 140],
+                    data: [],
                     borderColor: '#2563eb',
                     backgroundColor: '#2563eb',
                     borderWidth: 2,
@@ -711,7 +725,7 @@ function initPerfCallTrendChart() {
                 },
                 {
                     label: 'Connected',
-                    data: [50, 85, 72, 70, 75, 70, 72, 85, 105, 102, 98, 88, 100, 85],
+                    data: [],
                     borderColor: '#10b981',
                     backgroundColor: '#10b981',
                     borderWidth: 2,
@@ -721,7 +735,7 @@ function initPerfCallTrendChart() {
                 },
                 {
                     label: 'Missed',
-                    data: [20, 22, 18, 25, 20, 18, 22, 28, 30, 25, 22, 20, 24, 20],
+                    data: [],
                     borderColor: '#ef4444',
                     backgroundColor: '#ef4444',
                     borderWidth: 2,
@@ -741,12 +755,11 @@ function initPerfCallTrendChart() {
             scales: {
                 x: {
                     grid: { color: '#f1f5f9' },
-                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } }
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, maxTicksLimit: 10 }
                 },
                 y: {
-                    min: 0,
-                    max: 200,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -759,13 +772,13 @@ function initPerfCallTypeDistChart() {
     const ctx = document.getElementById('perfCallTypeDistChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.callType = new Chart(ctx, {
         type: 'doughnut',
         data: {
-            labels: ['Outbound', 'Inbound', 'Manual', 'Others'],
+            labels: ['Outbound', 'Inbound', 'Others'],
             datasets: [{
-                data: [980, 156, 72, 40],
-                backgroundColor: ['#2563eb', '#06b6d4', '#f59e0b', '#8b5cf6'],
+                data: [0, 0, 0],
+                backgroundColor: ['#2563eb', '#06b6d4', '#8b5cf6'],
                 borderWidth: 2,
                 borderColor: '#ffffff',
                 hoverOffset: 3
@@ -788,29 +801,21 @@ function initPerfCallTimeAnalysisChart() {
     const ctx = document.getElementById('perfCallTimeAnalysisChart');
     if (!ctx) return;
 
-    const hours = ['8 AM', '9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM', '6 PM', '7 PM'];
-
-    new Chart(ctx, {
+    window._perfCharts.timeAnalysis = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: hours,
+            labels: ['9 AM - 12 PM', '12 PM - 3 PM', '3 PM - 6 PM', '6 PM - 9 PM'],
             datasets: [
                 {
                     label: 'Connected',
-                    data: [20, 40, 70, 80, 95, 60, 75, 65, 45, 30, 25, 15],
+                    data: [0, 0, 0, 0],
                     backgroundColor: '#10b981',
                     borderRadius: 2
                 },
                 {
                     label: 'Missed',
-                    data: [8, 15, 20, 25, 22, 15, 18, 15, 12, 8, 6, 4],
+                    data: [0, 0, 0, 0],
                     backgroundColor: '#ef4444',
-                    borderRadius: 2
-                },
-                {
-                    label: 'Busy',
-                    data: [4, 8, 12, 15, 14, 8, 10, 8, 6, 4, 3, 2],
-                    backgroundColor: '#f59e0b',
                     borderRadius: 2
                 }
             ]
@@ -830,9 +835,8 @@ function initPerfCallTimeAnalysisChart() {
                 },
                 y: {
                     stacked: true,
-                    min: 0,
-                    max: 200,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -845,15 +849,15 @@ function initPerfAvgCallDurationChart() {
     const ctx = document.getElementById('perfAvgCallDurationChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.avgDuration = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Rahul', 'Priya', 'Arun', 'Sneha', 'Vikram'],
+            labels: [],
             datasets: [{
-                data: [245, 210, 168, 142, 98],
-                backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'],
+                data: [],
+                backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'],
                 borderRadius: 4,
-                barThickness: 32
+                barThickness: 28
             }]
         },
         options: {
@@ -865,19 +869,18 @@ function initPerfAvgCallDurationChart() {
                     backgroundColor: '#0f172a',
                     cornerRadius: 8,
                     callbacks: {
-                        label: (ctx) => ` Duration: ${ctx.raw}s`
+                        label: (c) => ` Avg Talk Time: ${c.raw}s`
                     }
                 }
             },
             scales: {
                 x: {
                     grid: { display: false },
-                    ticks: { color: '#475569', font: { family: 'Inter', size: 10, weight: '600' } }
+                    ticks: { color: '#475569', font: { family: 'Inter', size: 9, weight: '600' } }
                 },
                 y: {
-                    min: 0,
-                    max: 300,
-                    ticks: { stepSize: 100, color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}s` },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 }, callback: (v) => `${v}s` },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -890,13 +893,13 @@ function initPerfBestCallingDaysChart() {
     const ctx = document.getElementById('perfBestCallingDaysChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._perfCharts.bestDays = new Chart(ctx, {
         type: 'bar',
         data: {
             labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
             datasets: [{
                 label: 'Total Calls',
-                data: [128, 156, 142, 178, 168, 94, 82],
+                data: [0, 0, 0, 0, 0, 0, 0],
                 backgroundColor: '#2563eb',
                 borderRadius: 4,
                 barThickness: 24
@@ -915,9 +918,8 @@ function initPerfBestCallingDaysChart() {
                     ticks: { color: '#475569', font: { family: 'Inter', size: 9, weight: '600' } }
                 },
                 y: {
-                    min: 0,
-                    max: 200,
-                    ticks: { stepSize: 50, color: '#64748b', font: { family: 'Inter', size: 9 } },
+                    beginAtZero: true,
+                    ticks: { color: '#64748b', font: { family: 'Inter', size: 9 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -929,9 +931,125 @@ function initPerfBestCallingDaysChart() {
 // REAL BACKEND TELEPHONY API INTEGRATION
 // ==========================================
 
+async function loadOverviewData() {
+    try {
+        const res = await safeFetchJson('/telephony/overview');
+        if (!res || !res.success) return;
+
+        const t = res.today || {};
+        const y = res.yesterday || {};
+        const ag = res.agents || {};
+        const dids = res.dids || {};
+
+        const fmtDurationHm = (secs) => {
+            const s = Math.max(0, Math.round(Number(secs || 0)));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const remS = s % 60;
+            if (h > 0) return `${h}h ${m}m`;
+            if (m > 0) return `${m}m ${remS}s`;
+            return `${remS}s`;
+        };
+        const fmtTrend = (cur, prev, invertGood = false) => {
+            if (!prev && !cur) return 'Today <span style="color:#64748b;">0%</span>';
+            if (!prev) return `Today <span class="trend-up"><i class="fas fa-arrow-up"></i> Live</span>`;
+            const pct = Math.round(((cur - prev) / prev) * 100);
+            const up = pct >= 0;
+            const cls = (invertGood ? !up : up) ? 'trend-up' : 'trend-down';
+            const icon = up ? 'fa-arrow-up' : 'fa-arrow-down';
+            return `Today <span class="${cls}"><i class="fas ${icon}"></i> ${Math.abs(pct)}%</span>`;
+        };
+
+        const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        const setHtml = (id, h) => { const el = document.getElementById(id); if (el) el.innerHTML = h; };
+
+        setText('ovTotalCalls', (t.total_calls || 0).toLocaleString('en-IN'));
+        setHtml('ovTotalCallsTrend', fmtTrend(t.total_calls || 0, y.total_calls || 0));
+
+        setText('ovConnectedCalls', (t.connected_calls || 0).toLocaleString('en-IN'));
+        setHtml('ovConnectedTrend', fmtTrend(t.connected_calls || 0, y.connected_calls || 0));
+
+        setText('ovMissedCalls', (t.missed_calls || 0).toLocaleString('en-IN'));
+        setHtml('ovMissedTrend', fmtTrend(t.missed_calls || 0, y.missed_calls || 0, true));
+
+        setText('ovTalkTime', fmtDurationHm(t.talk_seconds || 0));
+        setHtml('ovTalkTimeTrend', fmtTrend(t.talk_seconds || 0, y.talk_seconds || 0));
+
+        setText('ovTotalAgents', (ag.total || 0).toLocaleString('en-IN'));
+        setHtml('ovActiveAgentsSub', `Active <span class="sub-active-green">${ag.active || 0} Active</span>`);
+
+        setText('ovTotalDids', (dids.total || 0).toLocaleString('en-IN'));
+        setHtml('ovActiveDidsSub', `Assigned <span class="sub-active-green">${dids.active || 0} Active</span>`);
+
+        // Lower Card 1: Today's Call Summary pills & Hourly Chart
+        setText('ovSummaryConnected', `● Connected ${t.connected_calls || 0}`);
+        setText('ovSummaryMissed', `● Missed ${t.missed_calls || 0}`);
+        setText('ovSummaryBusy', `● Busy ${t.busy_calls || 0}`);
+        setText('ovSummaryTotal', `● Total ${t.total_calls || 0}`);
+
+        if (window._ovSummaryChart) {
+            const hourly = Array.isArray(res.hourly) ? res.hourly : [];
+            const hourMap = new Map(hourly.map(r => [r.hour, r]));
+            const minH = hourly.length ? Math.min(9, ...hourly.map(r => r.hour)) : 9;
+            const maxH = hourly.length ? Math.max(18, ...hourly.map(r => r.hour)) : 18;
+            const labels = [];
+            const connData = [];
+            for (let h = minH; h <= maxH; h++) {
+                const ampm = h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`;
+                labels.push(ampm);
+                connData.push(hourMap.get(h)?.connected_calls || 0);
+            }
+            window._ovSummaryChart.data.labels = labels;
+            window._ovSummaryChart.data.datasets[0].data = connData;
+            window._ovSummaryChart.update('none');
+        }
+
+        // Lower Card 2: Call Status Distribution Donut & Legend
+        const total = t.total_calls || 0;
+        const pctOf = (v) => total > 0 ? Math.round((v / total) * 100) : 0;
+        setText('ovDonutTotal', total.toLocaleString('en-IN'));
+        setHtml('ovDistConnected', `${t.connected_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.connected_calls || 0)}%)</span>`);
+        setHtml('ovDistMissed', `${t.missed_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.missed_calls || 0)}%)</span>`);
+        setHtml('ovDistBusy', `${t.busy_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.busy_calls || 0)}%)</span>`);
+        setHtml('ovDistFailed', `${t.failed_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.failed_calls || 0)}%)</span>`);
+
+        if (window._ovDistChart) {
+            window._ovDistChart.data.datasets[0].data = [
+                t.connected_calls || 0,
+                t.missed_calls || 0,
+                t.busy_calls || 0,
+                t.failed_calls || 0
+            ];
+            window._ovDistChart.update('none');
+        }
+
+        // Lower Card 3: Top Agents Today
+        const topBody = document.getElementById('ovTopAgentsBody');
+        if (topBody) {
+            const top = Array.isArray(res.top_agents) ? res.top_agents : [];
+            if (!top.length) {
+                topBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:1.25rem;">No calls recorded today yet.</td></tr>';
+            } else {
+                topBody.innerHTML = top.map(a => `
+                    <tr>
+                        <td style="font-weight: 700; color: #0f172a;">${a.agent_name}</td>
+                        <td>${a.total_calls}</td>
+                        <td style="color: #10b981; font-weight: 700;">${a.connected_calls}</td>
+                        <td style="color: #ef4444; font-weight: 700;">${a.missed_calls}</td>
+                        <td>${fmtDurationHm(a.talk_seconds)}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+    } catch (err) {
+        console.warn('loadOverviewData error:', err.message);
+    }
+}
+
 async function loadTelephonyData() {
     console.log("📡 Connecting Acefone Frontend to Backend API...");
     await Promise.allSettled([
+        loadOverviewData(),
         loadIntegrationDetails(),
         loadCrmUsers(),
         loadAcefoneAgents(),
@@ -941,6 +1059,16 @@ async function loadTelephonyData() {
         loadPerformanceData(),
         window.loadLiveAgentStatus ? window.loadLiveAgentStatus() : Promise.resolve()
     ]);
+
+    if (!window._ovAutoRefreshTimer) {
+        window._ovAutoRefreshTimer = setInterval(() => {
+            const ovPanel = document.getElementById('tab-panel-overview');
+            if (ovPanel && ovPanel.style.display !== 'none') {
+                loadOverviewData();
+                loadCdrCallLogs();
+            }
+        }, 15000);
+    }
 }
 
 // Global stores
@@ -999,7 +1127,12 @@ function renderCrmUsersDropdown(users) {
     if (didAgentSelect) didAgentSelect.innerHTML = agentOptionsHtml;
     const cdrTelecallerSelect = document.getElementById('cdrFilterTelecaller');
     if (cdrTelecallerSelect) {
-        cdrTelecallerSelect.innerHTML = '<option value="">All Telecallers</option>' +
+        cdrTelecallerSelect.innerHTML = '<option value="All">All Telecallers</option>' +
+            users.map(u => `<option value="${u.user_id}">${u.name}</option>`).join('');
+    }
+    const recTelecallerSelect = document.getElementById('recFilterTelecaller');
+    if (recTelecallerSelect) {
+        recTelecallerSelect.innerHTML = '<option value="All">All Telecallers</option>' +
             users.map(u => `<option value="${u.user_id}">${u.name}</option>`).join('');
     }
 }
@@ -1337,6 +1470,13 @@ async function loadAgents() {
     }
 }
 
+function acefoneAvatarInner(avatarUrl, initials) {
+    if (!avatarUrl) return initials;
+    const base = window.BASE_URL || (window.API_URL ? window.API_URL.replace(/\/api$/, '') : '');
+    const src = avatarUrl.startsWith('http') ? avatarUrl : `${base}${avatarUrl}`;
+    return `<img src="${src}" alt="${initials}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.style.display='none';this.parentNode.textContent='${initials}';">`;
+}
+
 function renderAgentsTable(agents) {
     const tableBody = document.getElementById('agentsTableBody');
     if (!tableBody) return;
@@ -1364,7 +1504,7 @@ function renderAgentsTable(agents) {
                 <td style="font-weight: 700; color: #64748b;">${index + 1}</td>
                 <td>
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <div class="mapping-avatar-circle" style="background: ${avatarBg}; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.72rem;">${initials}</div>
+                        <div class="mapping-avatar-circle" style="background: ${avatarBg}; color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.72rem; overflow: hidden; flex-shrink: 0;">${acefoneAvatarInner(agent.avatar_url, initials)}</div>
                         <div>
                             <div style="font-weight: 800; color: #0f172a;">${agent.crm_user_name || 'CRM Telecaller'}</div>
                             <div style="font-size: 0.68rem; color: #64748b;">(${agent.crm_user_email || 'User ID: ' + agent.crm_user_id})</div>
@@ -2062,8 +2202,91 @@ function formatCdrDate(dateStr) {
     };
 }
 
+window.cdrDateFrom = '';
+window.cdrDateTo = '';
+window._cdrFlatpickr = null;
+
+function initCdrDateRangePicker() {
+    const el = document.getElementById('cdrDateRangePicker');
+    if (!el || typeof flatpickr === 'undefined' || el._flatpickr) return;
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const toggleClear = (show) => {
+        const clr = document.getElementById('cdrDateClearBtn');
+        if (clr) clr.style.display = show ? 'block' : 'none';
+    };
+    window._cdrFlatpickr = flatpickr(el, {
+        mode: 'range',
+        dateFormat: 'Y-m-d',
+        maxDate: 'today',
+        onChange: (selectedDates) => {
+            if (selectedDates.length === 2) {
+                window.cdrDateFrom = fmt(selectedDates[0]);
+                window.cdrDateTo = fmt(selectedDates[1]);
+                document.querySelectorAll('.cdr-preset-btn').forEach(b => b.classList.remove('active'));
+                toggleClear(true);
+                window.loadCdrCallLogs(1);
+            } else if (selectedDates.length === 0) {
+                window.cdrDateFrom = '';
+                window.cdrDateTo = '';
+                toggleClear(false);
+                window.loadCdrCallLogs(1);
+            }
+        },
+        onClose: (selectedDates) => {
+            if (selectedDates.length === 1) {
+                const one = fmt(selectedDates[0]);
+                if (window.cdrDateFrom !== one || window.cdrDateTo !== one) {
+                    window.cdrDateFrom = one;
+                    window.cdrDateTo = one;
+                    document.querySelectorAll('.cdr-preset-btn').forEach(b => b.classList.remove('active'));
+                    toggleClear(true);
+                    window.loadCdrCallLogs(1);
+                }
+            }
+        }
+    });
+}
+
+window.setCdrDatePreset = function (preset, btnEl) {
+    document.querySelectorAll('.cdr-preset-btn').forEach(b => b.classList.toggle('active', b === btnEl));
+    const now = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (preset === 'today') {
+        window.cdrDateFrom = fmt(now);
+        window.cdrDateTo = fmt(now);
+    } else if (preset === '7d') {
+        const s = new Date(now);
+        s.setDate(s.getDate() - 6);
+        window.cdrDateFrom = fmt(s);
+        window.cdrDateTo = fmt(now);
+    } else if (preset === 'month') {
+        const s = new Date(now.getFullYear(), now.getMonth(), 1);
+        window.cdrDateFrom = fmt(s);
+        window.cdrDateTo = fmt(now);
+    } else if (preset === 'prev_month') {
+        const s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const e = new Date(now.getFullYear(), now.getMonth(), 0);
+        window.cdrDateFrom = fmt(s);
+        window.cdrDateTo = fmt(e);
+    } else {
+        window.cdrDateFrom = '';
+        window.cdrDateTo = '';
+    }
+    const clr = document.getElementById('cdrDateClearBtn');
+    if (clr) clr.style.display = (window.cdrDateFrom && window.cdrDateTo) ? 'block' : 'none';
+    if (window._cdrFlatpickr) {
+        if (window.cdrDateFrom && window.cdrDateTo) {
+            window._cdrFlatpickr.setDate([window.cdrDateFrom, window.cdrDateTo], false);
+        } else {
+            window._cdrFlatpickr.clear(false);
+        }
+    }
+    window.loadCdrCallLogs(1);
+};
+
 // Primary CDR Fetch Function
 window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
+    initCdrDateRangePicker();
     window.cdrCurrentPage = page;
     const tableBody = document.getElementById('cdrTableBody');
     if (tableBody) {
@@ -2087,15 +2310,17 @@ window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
             limit: String(window.cdrPageLimit)
         });
 
-        if (typeEl && typeEl.value && typeEl.value !== 'all') {
-            params.append('call_type', typeEl.value);
+        if (typeEl && typeEl.value && typeEl.value !== 'All' && typeEl.value !== 'all') {
+            params.append('direction', typeEl.value);
         }
-        if (statusEl && statusEl.value && statusEl.value !== 'all') {
+        if (statusEl && statusEl.value && statusEl.value !== 'All' && statusEl.value !== 'all') {
             params.append('status', statusEl.value);
         }
-        if (telecallerEl && telecallerEl.value) {
-            params.append('telecaller_id', telecallerEl.value);
+        if (telecallerEl && telecallerEl.value && telecallerEl.value !== 'All') {
+            params.append('telecaller', telecallerEl.value);
         }
+        if (window.cdrDateFrom) params.append('date_from', window.cdrDateFrom);
+        if (window.cdrDateTo) params.append('date_to', window.cdrDateTo);
         if (searchEl && searchEl.value.trim()) {
             params.append('search', searchEl.value.trim());
         }
@@ -2133,9 +2358,22 @@ window.loadCdrCallLogs = async function (page = window.cdrCurrentPage) {
             if (kpiCust) kpiCust.textContent = (data.stats.unique_customers || 0).toLocaleString();
         }
 
+        // Update Real-Time Dynamic Lower Charts
+        if (data.stats) initLogsStatusDistributionChart(data.stats);
+        if (data.charts) {
+            initLogsTrendChart(data.charts.trend || []);
+            initTopTelecallersChart(data.charts.topTelecallers || []);
+        }
+
         window.cdrCurrentCalls = Array.isArray(data.calls) ? data.calls : [];
         window.renderCdrTable(window.cdrCurrentCalls);
-        window.renderCdrPagination(data.pagination || { page: window.cdrCurrentPage, limit: window.cdrPageLimit, total: window.cdrCurrentCalls.length, totalPages: 1 });
+        const totalRecs = data.pagination?.total ?? data.total ?? window.cdrCurrentCalls.length;
+        window.renderCdrPagination(data.pagination || {
+            page: window.cdrCurrentPage,
+            limit: window.cdrPageLimit,
+            total: totalRecs,
+            totalPages: Math.max(1, Math.ceil(totalRecs / (window.cdrPageLimit || 25)))
+        });
 
         // Select the first call if available
         if (window.cdrCurrentCalls.length > 0) {
@@ -2202,13 +2440,13 @@ window.renderCdrTable = function (calls) {
             <tr style="background: ${isSelected ? '#eff6ff' : '#ffffff'}; cursor: pointer; transition: background 0.15s;" onclick="selectCdrCallDetail(${call.id}, false)">
                 <td style="text-align: center;" onclick="event.stopPropagation();"><input type="checkbox"></td>
                 <td style="font-weight: 600; color: #64748b; font-size: 0.75rem;">${startIndex + idx + 1}</td>
-                <td>
+                <td style="white-space:nowrap;">
                     <div style="font-size: 0.78rem; font-weight: 700; color: #1e293b;">${dt.date}</div>
                     <div style="font-size: 0.68rem; color: #64748b;">${dt.time}</div>
                 </td>
                 <td>
                     <div style="display: flex; align-items: center; gap: 0.4rem;">
-                        <div class="telecaller-avatar" style="background: #e0e7ff; color: #3730a3; font-size: 0.72rem; font-weight: 800; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">${initials}</div>
+                        <div class="telecaller-avatar" style="background: #e0e7ff; color: #3730a3; font-size: 0.72rem; font-weight: 800; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;">${acefoneAvatarInner(call.avatar_url, initials)}</div>
                         <div>
                             <span style="font-weight: 700; color: #1e293b; font-size: 0.8rem; display: block;">${call.crm_user_name || 'Telecaller'}</span>
                             <span style="font-size: 0.68rem; color: #64748b;">${call.agent_extension ? 'Ext ' + call.agent_extension : ''}</span>
@@ -2330,7 +2568,10 @@ window.selectCdrCallDetail = function (callId, autoPlay = false) {
     const roleEl = document.getElementById('cdrDetailTelecallerRole');
     const initials = (call.crm_user_name || 'TC').split(' ').map(s => s[0]).join('').substring(0, 2).toUpperCase();
 
-    if (avatarEl) avatarEl.textContent = initials;
+    if (avatarEl) {
+        avatarEl.style.overflow = 'hidden';
+        avatarEl.innerHTML = acefoneAvatarInner(call.avatar_url, initials);
+    }
     if (nameEl) nameEl.innerHTML = `${call.crm_user_name || 'Telecaller'} <i class="fas fa-phone-alt" style="font-size: 0.7rem; color: #10b981; margin-left: 4px;"></i>`;
     if (roleEl) roleEl.textContent = call.agent_extension ? `Extension ${call.agent_extension}` : 'Telecaller';
 
@@ -2580,17 +2821,253 @@ function renderOverviewLogsPreview(calls) {
     `).join('');
 }
 
-// 5. Fetch Performance Metrics
-async function loadPerformanceData() {
+function fmtTalkDuration(secs) {
+    const s = Math.max(0, Math.round(Number(secs || 0)));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return `${h}h ${m}m`;
+}
+
+function renderDeltaBadge(el, pct) {
+    if (!el) return;
+    const n = Number(pct || 0);
+    const up = n >= 0;
+    el.style.background = up ? '#dcfce7' : '#fee2e2';
+    el.style.color = up ? '#15803d' : '#b91c1c';
+    el.innerHTML = `<i class="fas fa-arrow-${up ? 'up' : 'down'}" style="font-size: 0.6rem;"></i> ${Math.abs(n)}%`;
+}
+
+window.resetPerformanceFilters = function () {
+    const setVal = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+    setVal('perfRangeSelect', '30d');
+    setVal('perfTelecallerSelect', 'all');
+    setVal('perfTeamSelect', 'all');
+    setVal('perfCallTypeSelect', 'all');
+    setVal('perfCallStatusSelect', 'all');
+    window.loadPerformanceData();
+};
+
+// 5. Fetch & Render Real-Time Performance Metrics
+window.loadPerformanceData = async function loadPerformanceData() {
     try {
-        const data = await safeFetchJson('/telephony/performance');
-        if (data.success && Array.isArray(data.performance)) {
-            console.log("📊 Telecaller performance loaded:", data.performance);
+        const range = document.getElementById('perfRangeSelect')?.value || '30d';
+        const telecallerId = document.getElementById('perfTelecallerSelect')?.value || 'all';
+        const team = document.getElementById('perfTeamSelect')?.value || 'all';
+        const callType = document.getElementById('perfCallTypeSelect')?.value || 'all';
+        const callStatus = document.getElementById('perfCallStatusSelect')?.value || 'all';
+
+        const qs = new URLSearchParams({ range, telecallerId, team, callType, callStatus }).toString();
+        const data = await safeFetchJson(`/telephony/performance?${qs}`);
+        if (!data || !data.success) return;
+
+        // Populate dynamic filter dropdowns while preserving selection
+        if (data.filterOptions) {
+            const tcSel = document.getElementById('perfTelecallerSelect');
+            if (tcSel && Array.isArray(data.filterOptions.telecallers)) {
+                const prev = tcSel.value;
+                tcSel.innerHTML = '<option value="all">All Telecallers</option>' +
+                    data.filterOptions.telecallers.map(u => `<option value="${u.user_id}">${String(u.name || '').replace(/</g, '&lt;')}</option>`).join('');
+                if ([...tcSel.options].some(o => o.value === prev)) tcSel.value = prev;
+            }
+            const tmSel = document.getElementById('perfTeamSelect');
+            if (tmSel && Array.isArray(data.filterOptions.teams)) {
+                const prev = tmSel.value;
+                tmSel.innerHTML = '<option value="all">All Groups</option>' +
+                    data.filterOptions.teams.map(t => `<option value="${String(t).replace(/"/g, '&quot;')}">${String(t).replace(/</g, '&lt;')}</option>`).join('');
+                if ([...tmSel.options].some(o => o.value === prev)) tmSel.value = prev;
+            }
+        }
+
+        const k = data.kpis || {};
+        const setText = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+        setText('perfKpiTotal', Number(k.totalCalls || 0).toLocaleString());
+        renderDeltaBadge(document.getElementById('perfKpiTotalDelta'), k.callsDeltaPct);
+        setText('perfKpiConnected', Number(k.connectedCalls || 0).toLocaleString());
+        setText('perfKpiConnectRate', `${k.connectRate || 0}%`);
+        setText('perfKpiMissed', Number(k.missedCalls || 0).toLocaleString());
+        setText('perfKpiMissedRate', `${k.missedRate || 0}%`);
+        setText('perfKpiTalkTime', fmtTalkDuration(k.totalTalkTimeSeconds));
+        renderDeltaBadge(document.getElementById('perfKpiTalkDelta'), k.talkTimeDeltaPct);
+        setText('perfKpiCustomers', Number(k.uniqueCustomers || 0).toLocaleString());
+        renderDeltaBadge(document.getElementById('perfKpiCustomersDelta'), k.customersDeltaPct);
+
+        // Status Distribution Chart & Legend
+        const sd = data.statusDistribution || {};
+        const totalForPct = Math.max(1, Number(k.totalCalls || 0));
+        setText('perfStatusCenterTotal', Number(k.totalCalls || 0).toLocaleString());
+        if (window._perfCharts?.statusDist) {
+            window._perfCharts.statusDist.data.datasets[0].data = [
+                sd.connected || 0, sd.missed || 0, sd.noAnswer || 0, sd.busy || 0, sd.failed || 0
+            ];
+            window._perfCharts.statusDist.update();
+        }
+        const statusLegendEl = document.getElementById('perfStatusLegend');
+        if (statusLegendEl) {
+            const items = [
+                ['Connected', sd.connected || 0, '#10b981'],
+                ['Missed', sd.missed || 0, '#ef4444'],
+                ['No Answer', sd.noAnswer || 0, '#f59e0b'],
+                ['Busy', sd.busy || 0, '#8b5cf6'],
+                ['Failed', sd.failed || 0, '#334155']
+            ];
+            statusLegendEl.innerHTML = items.map(([lbl, cnt, col]) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.73rem;">
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;"></span>
+                        <span style="color:#475569;font-weight:500;">${lbl}</span>
+                    </div>
+                    <div style="font-weight:700;color:#0f172a;">${Number(cnt).toLocaleString()} <span style="color:#64748b;font-size:0.68rem;font-weight:500;">(${Math.round((cnt / totalForPct) * 100)}%)</span></div>
+                </div>
+            `).join('');
+        }
+
+        // Call Trend Line Chart
+        if (window._perfCharts?.callTrend && Array.isArray(data.callTrend)) {
+            window._perfCharts.callTrend.data.labels = data.callTrend.map(r => r.label);
+            window._perfCharts.callTrend.data.datasets[0].data = data.callTrend.map(r => Number(r.total || 0));
+            window._perfCharts.callTrend.data.datasets[1].data = data.callTrend.map(r => Number(r.connected || 0));
+            window._perfCharts.callTrend.data.datasets[2].data = data.callTrend.map(r => Number(r.missed || 0));
+            window._perfCharts.callTrend.update();
+        }
+
+        // Call Type Distribution
+        const ct = data.callTypeDistribution || {};
+        setText('perfTypeCenterTotal', Number(k.totalCalls || 0).toLocaleString());
+        if (window._perfCharts?.callType) {
+            window._perfCharts.callType.data.datasets[0].data = [ct.outbound || 0, ct.inbound || 0, ct.other || 0];
+            window._perfCharts.callType.update();
+        }
+        const typeLegendEl = document.getElementById('perfTypeLegend');
+        if (typeLegendEl) {
+            const items = [
+                ['Outbound (Click to Call)', ct.outbound || 0, '#2563eb'],
+                ['Inbound', ct.inbound || 0, '#06b6d4'],
+                ['Others', ct.other || 0, '#8b5cf6']
+            ];
+            typeLegendEl.innerHTML = items.map(([lbl, cnt, col]) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.73rem;">
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;"></span>
+                        <span style="color:#475569;font-weight:500;">${lbl}</span>
+                    </div>
+                    <div style="font-weight:700;color:#0f172a;">${Number(cnt).toLocaleString()} <span style="color:#64748b;font-size:0.68rem;font-weight:500;">(${Math.round((cnt / totalForPct) * 100)}%)</span></div>
+                </div>
+            `).join('');
+        }
+
+        // Table 1: Top Telecallers
+        const tcBody = document.getElementById('perfTopTelecallersBody');
+        const agents = data.performance || [];
+        if (tcBody) {
+            const maxCalls = Math.max(1, ...agents.map(a => Number(a.total_calls || 0)));
+            const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+            tcBody.innerHTML = agents.length ? agents.map((a, idx) => {
+                const tot = Number(a.total_calls || 0);
+                const conn = Number(a.connected_calls || 0);
+                const rate = tot > 0 ? Math.round((conn / tot) * 100) : 0;
+                const barW = Math.round((tot / maxCalls) * 100);
+                const col = colors[idx % colors.length];
+                return `
+                    <tr style="border-bottom:1px solid #f1f5f9;">
+                        <td style="padding:0.55rem 0.85rem;color:#94a3b8;font-weight:500;">${idx + 1}</td>
+                        <td style="padding:0.55rem 0.85rem;font-weight:700;color:#0f172a;">${String(a.agent_name || '').replace(/</g, '&lt;')}</td>
+                        <td style="padding:0.55rem 0.85rem;text-align:center;">
+                            <div style="display:flex;align-items:center;gap:0.5rem;justify-content:center;">
+                                <div style="width:50px;height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                                    <div style="width:${barW}%;height:100%;background:${col};border-radius:4px;"></div>
+                                </div>
+                                <span style="font-weight:700;color:#0f172a;">${tot.toLocaleString()}</span>
+                            </div>
+                        </td>
+                        <td style="padding:0.55rem 0.85rem;text-align:center;color:#475569;">${conn.toLocaleString()}</td>
+                        <td style="padding:0.55rem 0.85rem;text-align:center;color:#475569;font-weight:500;">${fmtTalkDuration(a.total_talk_time_seconds)}</td>
+                        <td style="padding:0.55rem 0.85rem;text-align:right;">
+                            <span style="background:${rate >= 45 ? '#ecfdf5' : '#fff7ed'};color:${rate >= 45 ? '#047857' : '#c2410c'};padding:0.15rem 0.5rem;border-radius:12px;font-weight:700;font-size:0.7rem;border:1px solid ${rate >= 45 ? '#a7f3d0' : '#fed7aa'};">${rate}%</span>
+                        </td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="6" style="padding:1.5rem;text-align:center;color:#94a3b8;">No telecaller calls in this range</td></tr>';
+        }
+
+        // Table 2: Top Outcomes
+        const outBody = document.getElementById('perfTopOutcomesBody');
+        const outcomes = data.topOutcomes || [];
+        if (outBody) {
+            const maxOut = Math.max(1, ...outcomes.map(o => Number(o.count || 0)));
+            const colors = ['#00ab55', '#2563eb', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b'];
+            outBody.innerHTML = outcomes.length ? outcomes.map((o, idx) => `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:0.5rem 0.85rem;color:#94a3b8;font-weight:500;">${idx + 1}</td>
+                    <td style="padding:0.5rem 0.85rem;font-weight:700;color:#0f172a;">${String(o.outcome || '').replace(/</g, '&lt;')}</td>
+                    <td style="padding:0.5rem 0.85rem;text-align:center;">
+                        <div style="display:flex;align-items:center;gap:0.5rem;justify-content:center;">
+                            <div style="width:65px;height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                                <div style="width:${Math.round((o.count / maxOut) * 100)}%;height:100%;background:${colors[idx % colors.length]};border-radius:4px;"></div>
+                            </div>
+                            <span style="font-weight:700;color:#0f172a;">${Number(o.count).toLocaleString()}</span>
+                        </div>
+                    </td>
+                    <td style="padding:0.5rem 0.85rem;text-align:right;color:#475569;font-weight:600;">${o.pct}%</td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" style="padding:1.5rem;text-align:center;color:#94a3b8;">No outcomes recorded</td></tr>';
+        }
+
+        // Table 3: Team / Group Performance
+        const teamBody = document.getElementById('perfTeamPerformanceBody');
+        const teams = data.teamPerformance || [];
+        if (teamBody) {
+            teamBody.innerHTML = teams.length ? teams.map((t, idx) => `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:0.65rem 0.85rem;color:#94a3b8;font-weight:500;">${idx + 1}</td>
+                    <td style="padding:0.65rem 0.85rem;font-weight:700;color:#0f172a;">${String(t.group_name || '').replace(/</g, '&lt;')}</td>
+                    <td style="padding:0.65rem 0.85rem;text-align:center;font-weight:600;color:#0f172a;">${Number(t.total_calls).toLocaleString()}</td>
+                    <td style="padding:0.65rem 0.85rem;text-align:center;color:#475569;">${Number(t.connected_calls).toLocaleString()}</td>
+                    <td style="padding:0.65rem 0.85rem;text-align:right;">
+                        <span style="background:#ecfdf5;color:#047857;padding:0.15rem 0.55rem;border-radius:12px;font-weight:700;font-size:0.7rem;border:1px solid #a7f3d0;">${t.connect_rate}%</span>
+                    </td>
+                </tr>
+            `).join('') : '<tr><td colspan="5" style="padding:1.5rem;text-align:center;color:#94a3b8;">No team data</td></tr>';
+        }
+
+        // Chart 4: Call Time Analysis
+        if (window._perfCharts?.timeAnalysis && Array.isArray(data.timeAnalysis)) {
+            const slots = ['9 AM - 12 PM', '12 PM - 3 PM', '3 PM - 6 PM', '6 PM - 9 PM'];
+            const slotMap = new Map(data.timeAnalysis.map(r => [r.slot, r]));
+            window._perfCharts.timeAnalysis.data.labels = slots;
+            window._perfCharts.timeAnalysis.data.datasets[0].data = slots.map(s => Number(slotMap.get(s)?.connected || 0));
+            window._perfCharts.timeAnalysis.data.datasets[1].data = slots.map(s => Number(slotMap.get(s)?.missed || 0));
+            window._perfCharts.timeAnalysis.update();
+        }
+
+        // Chart 5: Avg Call Duration by Agent
+        if (window._perfCharts?.avgDuration) {
+            const top6 = agents.slice(0, 6);
+            window._perfCharts.avgDuration.data.labels = top6.map(a => String(a.agent_name || '').split(' ')[0]);
+            window._perfCharts.avgDuration.data.datasets[0].data = top6.map(a => Number(a.avg_duration_seconds || 0));
+            window._perfCharts.avgDuration.update();
+        }
+
+        // Chart 6: Best Calling Days
+        if (window._perfCharts?.bestDays && Array.isArray(data.bestCallingDays)) {
+            window._perfCharts.bestDays.data.labels = data.bestCallingDays.map(d => d.day);
+            window._perfCharts.bestDays.data.datasets[0].data = data.bestCallingDays.map(d => Number(d.total || 0));
+            window._perfCharts.bestDays.update();
+        }
+
+        // Dynamic Insights Banner
+        const insEl = document.getElementById('perfInsightsList');
+        if (insEl && Array.isArray(data.insights)) {
+            insEl.innerHTML = data.insights.map((txt, idx) => `
+                <div style="flex:1;min-width:220px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:20px;padding:0.35rem 0.85rem;display:flex;align-items:center;gap:0.5rem;font-size:0.73rem;color:#475569;">
+                    <span style="background:#93c5fd;color:#ffffff;width:18px;height:18px;border-radius:50%;font-size:0.65rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${idx + 1}</span>
+                    <span>${String(txt).replace(/</g, '&lt;')}</span>
+                </div>
+            `).join('');
         }
     } catch (err) {
         console.warn("Failed to load performance data:", err.message);
     }
-}
+};
 
 // Play Real Audio Recording from Cloudflare R2 Stream
 window.playRealRecording = function (objectKey) {
@@ -2890,7 +3367,7 @@ window.loadLiveAgentStatus = async function (requestedDate = null) {
             const elTeamAvgGap = document.getElementById('kpiTeamAvgGap');
             const elOffline = document.getElementById('kpiOfflineCount');
 
-            const cardTitles = document.querySelectorAll('.acefone-kpi-grid .acefone-kpi-title');
+            const cardTitles = document.querySelectorAll('#tab-panel-live-agent-status .acefone-kpi-grid .acefone-kpi-title');
 
             if (isToday) {
                 if (cardTitles[0]) cardTitles[0].textContent = 'Currently In Call';
@@ -3211,8 +3688,8 @@ window.renderLiveAgentsTable = function (agents) {
             <tr>
                 <td>
                     <div style="display:flex;align-items:center;gap:0.75rem;">
-                        <div style="width:38px;height:38px;border-radius:50%;background:#f1f5f9;color:#1e293b;border:2px solid ${avatarBorder};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8rem;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-                            ${initials}
+                        <div style="width:38px;height:38px;border-radius:50%;background:#f1f5f9;color:#1e293b;border:2px solid ${avatarBorder};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8rem;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,0.05);overflow:hidden;">
+                            ${acefoneAvatarInner(agent.avatar_url, initials)}
                         </div>
                         <div>
                             <div style="font-weight:800;color:#0f172a;font-size:0.9rem;">${agent.telecaller_name}</div>
@@ -3322,4 +3799,314 @@ window.toggleLiveStatusAutoRefresh = function () {
         if (timerEl) timerEl.textContent = 'Refreshes in 10s';
         window.startLiveStatusAutoRefresh();
     }
+};
+
+// ============================================================================
+// RECORDINGS TAB — REAL-TIME DYNAMIC DATA & PLAYER
+// ============================================================================
+window.recCurrentPage = 1;
+window.recPageLimit = 25;
+window.recDateFrom = '';
+window.recDateTo = '';
+window.recCurrentRows = [];
+window.recSelectedRow = null;
+window._recFlatpickr = null;
+let _recSearchTimer = null;
+
+function initRecDateRangePicker() {
+    const el = document.getElementById('recDateRangePicker');
+    if (!el || typeof flatpickr === 'undefined' || el._flatpickr) return;
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const toggleClear = (show) => {
+        const clr = document.getElementById('recDateClearBtn');
+        if (clr) clr.style.display = show ? 'block' : 'none';
+    };
+    window._recFlatpickr = flatpickr(el, {
+        mode: 'range',
+        dateFormat: 'Y-m-d',
+        maxDate: 'today',
+        onChange: (selectedDates) => {
+            if (selectedDates.length === 2) {
+                window.recDateFrom = fmt(selectedDates[0]);
+                window.recDateTo = fmt(selectedDates[1]);
+                document.querySelectorAll('.rec-preset-btn').forEach(b => b.classList.remove('active'));
+                toggleClear(true);
+                window.loadRecordings(1);
+            } else if (selectedDates.length === 0) {
+                window.recDateFrom = '';
+                window.recDateTo = '';
+                toggleClear(false);
+                window.loadRecordings(1);
+            }
+        },
+        onClose: (selectedDates) => {
+            if (selectedDates.length === 1) {
+                const one = fmt(selectedDates[0]);
+                if (window.recDateFrom !== one || window.recDateTo !== one) {
+                    window.recDateFrom = one;
+                    window.recDateTo = one;
+                    document.querySelectorAll('.rec-preset-btn').forEach(b => b.classList.remove('active'));
+                    toggleClear(true);
+                    window.loadRecordings(1);
+                }
+            }
+        }
+    });
+}
+
+window.setRecDatePreset = function (preset, btnEl) {
+    document.querySelectorAll('.rec-preset-btn').forEach(b => b.classList.toggle('active', b === btnEl));
+    const now = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (preset === 'today') {
+        window.recDateFrom = fmt(now);
+        window.recDateTo = fmt(now);
+    } else if (preset === '7d') {
+        const s = new Date(now);
+        s.setDate(s.getDate() - 6);
+        window.recDateFrom = fmt(s);
+        window.recDateTo = fmt(now);
+    } else if (preset === 'month') {
+        const s = new Date(now.getFullYear(), now.getMonth(), 1);
+        window.recDateFrom = fmt(s);
+        window.recDateTo = fmt(now);
+    } else if (preset === 'prev_month') {
+        const s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const e = new Date(now.getFullYear(), now.getMonth(), 0);
+        window.recDateFrom = fmt(s);
+        window.recDateTo = fmt(e);
+    } else {
+        window.recDateFrom = '';
+        window.recDateTo = '';
+    }
+    const clr = document.getElementById('recDateClearBtn');
+    if (clr) clr.style.display = (window.recDateFrom && window.recDateTo) ? 'block' : 'none';
+    if (window._recFlatpickr) {
+        if (window.recDateFrom && window.recDateTo) {
+            window._recFlatpickr.setDate([window.recDateFrom, window.recDateTo], false);
+        } else {
+            window._recFlatpickr.clear(false);
+        }
+    }
+    window.loadRecordings(1);
+};
+
+window.debounceRecSearch = function () {
+    clearTimeout(_recSearchTimer);
+    _recSearchTimer = setTimeout(() => window.loadRecordings(1), 350);
+};
+
+window.clearRecFilters = function () {
+    const st = document.getElementById('recFilterStatus');
+    const tc = document.getElementById('recFilterTelecaller');
+    const tp = document.getElementById('recFilterType');
+    const sr = document.getElementById('recSearchInput');
+    if (st) st.value = 'All';
+    if (tc) tc.value = 'All';
+    if (tp) tp.value = 'All';
+    if (sr) sr.value = '';
+    window.setRecDatePreset('all', document.querySelector('.rec-preset-btn[data-preset="all"]'));
+};
+
+window.loadRecordings = async function (page = window.recCurrentPage) {
+    initRecDateRangePicker();
+    window.recCurrentPage = page;
+    const tbody = document.getElementById('recTableBody');
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:2.5rem;color:#64748b;"><i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i> Loading real recordings...</td></tr>';
+    }
+
+    try {
+        const params = new URLSearchParams({
+            page: String(window.recCurrentPage),
+            limit: String(window.recPageLimit || 25)
+        });
+        const st = document.getElementById('recFilterStatus')?.value;
+        const tc = document.getElementById('recFilterTelecaller')?.value;
+        const tp = document.getElementById('recFilterType')?.value;
+        const sr = document.getElementById('recSearchInput')?.value?.trim();
+
+        if (st && st !== 'All') params.append('status', st);
+        if (tc && tc !== 'All') params.append('telecaller', tc);
+        if (tp && tp !== 'All') params.append('direction', tp);
+        if (window.recDateFrom) params.append('date_from', window.recDateFrom);
+        if (window.recDateTo) params.append('date_to', window.recDateTo);
+        if (sr) params.append('search', sr);
+
+        const data = await safeFetchJson(`/telephony/recordings?${params.toString()}`);
+        if (!data || !data.success) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:2rem;color:#ef4444;">Failed to load recordings</td></tr>';
+            return;
+        }
+
+        if (data.stats) {
+            const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            setTxt('recKpiTotal', (data.stats.total_recordings || 0).toLocaleString('en-IN'));
+            setTxt('recKpiConnected', (data.stats.connected_calls || 0).toLocaleString('en-IN'));
+            setTxt('recKpiConnectedPct', `${data.stats.connected_pct || 0}%`);
+            setTxt('recKpiMissed', (data.stats.missed_calls || 0).toLocaleString('en-IN'));
+            setTxt('recKpiMissedPct', `${data.stats.missed_pct || 0}%`);
+            setTxt('recKpiDuration', data.stats.total_recording_formatted || '0h 0m');
+            setTxt('recKpiR2Pct', `${data.stats.stored_r2_pct || 0}%`);
+        }
+
+        if (data.charts) {
+            initRecordingStorageChart(data.charts.storage);
+            initRecordingDurationTrendChart(data.charts.durationTrend || []);
+            initTopTelecallersRecordingChart(data.charts.topTelecallers || []);
+        }
+
+        window.recCurrentRows = Array.isArray(data.recordings) ? data.recordings : [];
+        renderRecordingsTable(window.recCurrentRows);
+        renderRecPagination(data.pagination || { page: 1, limit: 25, total: window.recCurrentRows.length, totalPages: 1 });
+
+        if (window.recCurrentRows.length > 0) {
+            selectRecordingDetail(window.recCurrentRows[0].id, false);
+        }
+    } catch (err) {
+        console.error('[Recordings] load error:', err);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:2rem;color:#ef4444;">Error loading recordings: ${err.message}</td></tr>`;
+    }
+};
+
+function renderRecordingsTable(rows) {
+    const tbody = document.getElementById('recTableBody');
+    if (!tbody) return;
+    if (!rows || !rows.length) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:3rem;color:#64748b;">No recordings found matching the selected filters.</td></tr>';
+        return;
+    }
+    const startIdx = (window.recCurrentPage - 1) * (window.recPageLimit || 25);
+    tbody.innerHTML = rows.map((r, idx) => {
+        const dt = formatCdrDate(r.started_at || r.created_at);
+        const isConn = ['CONNECTED', 'COMPLETED', 'ANSWERED'].includes(String(r.technical_status || '').toUpperCase()) && Number(r.talk_time_seconds || 0) > 0;
+        const stCls = isConn ? 'status-pill-connected' : (r.technical_status === 'BUSY' ? 'status-pill-busy' : 'status-pill-missed');
+        const stLbl = isConn ? 'Connected' : (r.technical_status === 'BUSY' ? 'Busy' : (r.technical_status === 'NO_ANSWER' ? 'No Answer' : 'Missed'));
+        const isOut = String(r.direction || '').toLowerCase().includes('out');
+        const dur = formatCdrDuration(r.talk_time_seconds || 0);
+        const hasAudio = Boolean(r.r2_object_key || r.acefone_recording_url || r.recording_url);
+        const name = r.crm_user_name || r.agent_name || 'Telecaller';
+        const initials = name.split(' ').map(s => s[0]).join('').substring(0, 2).toUpperCase();
+        const leadBadge = r.lead_id ? `<span style="font-weight:700;color:#2563eb;">#${r.lead_id}</span>` : '<span style="color:#94a3b8;">--</span>';
+        return `
+            <tr style="cursor:pointer;" onclick="selectRecordingDetail(${r.id}, false)">
+                <td style="font-weight:600;color:#64748b;font-size:0.75rem;">${startIdx + idx + 1}</td>
+                <td style="white-space:nowrap;">
+                    <div style="font-size:0.78rem;font-weight:700;color:#1e293b;">${dt.date}</div>
+                    <div style="font-size:0.68rem;color:#64748b;">${dt.time}</div>
+                </td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <div class="telecaller-avatar" style="background:#dbeafe;color:#1d4ed8;font-size:0.72rem;font-weight:800;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">${acefoneAvatarInner(r.avatar_url, initials)}</div>
+                        <span style="font-weight:700;color:#1e293b;font-size:0.8rem;">${name}</span>
+                    </div>
+                </td>
+                <td style="font-weight:700;color:#0f172a;font-size:0.82rem;">${r.customer_phone || '--'}</td>
+                <td>${leadBadge}</td>
+                <td style="font-weight:700;color:#0f172a;">${dur}</td>
+                <td><span style="font-size:0.74rem;color:${isOut ? '#047857' : '#2563eb'};font-weight:700;">${isOut ? 'Outgoing' : 'Incoming'}</span></td>
+                <td><span class="status-pill ${stCls}"><span class="dot"></span> ${stLbl}</span></td>
+                <td style="text-align:center;" onclick="event.stopPropagation();">
+                    ${hasAudio ? `<button type="button" class="btn-play-icon" onclick="selectRecordingDetail(${r.id}, true)" title="Play Recording"><i class="fas fa-play"></i></button>` : '<span style="color:#94a3b8;">-</span>'}
+                </td>
+                <td style="text-align:right;" onclick="event.stopPropagation();">
+                    <button type="button" class="btn-icon-action" onclick="selectRecordingDetail(${r.id}, true)" title="View &amp; Play"><i class="fas fa-eye"></i></button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderRecPagination(pag) {
+    const info = document.getElementById('recPaginationInfo');
+    const ctrls = document.getElementById('recPaginationControls');
+    if (!info || !ctrls) return;
+    const total = Number(pag.total || 0);
+    const page = Number(pag.page || 1);
+    const limit = Number(pag.limit || 25);
+    const totalPages = Math.max(1, Number(pag.totalPages || 1));
+    const start = total === 0 ? 0 : (page - 1) * limit + 1;
+    const end = Math.min(page * limit, total);
+    info.textContent = `Showing ${start} to ${end} of ${total.toLocaleString('en-IN')} recordings`;
+
+    let html = `<button onclick="loadRecordings(${Math.max(1, page - 1)})" ${page <= 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''} class="btn-outline-blue" style="padding:0.25rem 0.5rem;background:#fff;color:#64748b;border-color:#cbd5e1;border-radius:4px;"><i class="fas fa-chevron-left"></i></button>`;
+    const s = Math.max(1, page - 2);
+    const e = Math.min(totalPages, page + 2);
+    for (let p = s; p <= e; p++) {
+        if (p === page) html += `<button class="btn-solid-green" style="padding:0.25rem 0.65rem;font-size:0.75rem;border-radius:4px;">${p}</button>`;
+        else html += `<button onclick="loadRecordings(${p})" class="btn-outline-blue" style="padding:0.25rem 0.65rem;font-size:0.75rem;background:#fff;color:#475569;border-color:#cbd5e1;border-radius:4px;cursor:pointer;">${p}</button>`;
+    }
+    html += `<button onclick="loadRecordings(${Math.min(totalPages, page + 1)})" ${page >= totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''} class="btn-outline-blue" style="padding:0.25rem 0.5rem;background:#fff;color:#64748b;border-color:#cbd5e1;border-radius:4px;"><i class="fas fa-chevron-right"></i></button>`;
+    ctrls.innerHTML = html;
+}
+
+window.selectRecordingDetail = function (id, autoPlay = false) {
+    const r = (window.recCurrentRows || []).find(x => Number(x.id) === Number(id));
+    if (!r) return;
+    window.recSelectedRow = r;
+    const dt = formatCdrDate(r.started_at || r.created_at);
+    const name = r.crm_user_name || r.agent_name || 'Telecaller';
+    const initials = name.split(' ').map(s => s[0]).join('').substring(0, 2).toUpperCase();
+    const dur = formatCdrDuration(r.talk_time_seconds || 0);
+    const setT = (elId, v) => { const el = document.getElementById(elId); if (el) el.textContent = v; };
+
+    const recAvatarEl = document.getElementById('recDetailAvatar');
+    if (recAvatarEl) {
+        recAvatarEl.style.overflow = 'hidden';
+        recAvatarEl.innerHTML = acefoneAvatarInner(r.avatar_url, initials);
+    }
+    setT('recDetailTelecallerName', name);
+    setT('recDetailTelecallerExt', r.agent_extension ? `Ext ${r.agent_extension}` : 'Telecaller');
+    setT('recDetailPhone', r.customer_phone || '--');
+    setT('recDetailLead', r.lead_id ? `#${r.lead_id} (${r.lead_name || 'Lead'})` : 'Customer Call');
+    setT('recDetailDirection', String(r.direction || '').toLowerCase().includes('out') ? 'Outgoing' : 'Incoming');
+    setT('recDetailStatus', r.technical_status || '--');
+    setT('recDetailDateTime', `${dt.date}, ${dt.time}`);
+    setT('recDetailDuration', dur);
+    setT('recDetailDurationTop', dur);
+    setT('recDetailDid', r.did_number || '--');
+    setT('recDetailStorage', r.r2_object_key ? 'Cloudflare R2' : (r.acefone_recording_url ? 'Acefone Cloud' : 'Not Synced'));
+    setT('recDetailStoragePill', r.r2_object_key ? 'Cloudflare R2' : 'Acefone Live');
+
+    const audioUrl = r.r2_object_key ? getApiUrl(`/media/${r.r2_object_key}`) : (r.recording_url || r.acefone_recording_url || '');
+    const player = document.getElementById('recDetailAudioPlayer');
+    const noAudio = document.getElementById('recDetailNoAudio');
+    const dlBtn = document.getElementById('recDetailDownloadBtn');
+
+    if (player && audioUrl) {
+        player.src = audioUrl;
+        player.style.display = 'block';
+        if (noAudio) noAudio.style.display = 'none';
+        if (dlBtn) { dlBtn.href = audioUrl; dlBtn.style.opacity = '1'; dlBtn.style.pointerEvents = 'auto'; }
+        if (autoPlay) player.play().catch(() => {});
+    } else if (player) {
+        player.pause();
+        player.removeAttribute('src');
+        player.style.display = 'none';
+        if (noAudio) noAudio.style.display = 'block';
+        if (dlBtn) { dlBtn.href = '#'; dlBtn.style.opacity = '0.5'; dlBtn.style.pointerEvents = 'none'; }
+    }
+};
+
+window.copySelectedRecordingLink = function () {
+    const r = window.recSelectedRow;
+    const url = r ? (r.r2_object_key ? getApiUrl(`/media/${r.r2_object_key}`) : (r.recording_url || r.acefone_recording_url || '')) : '';
+    if (!url) return alert('No recording URL available for this call.');
+    navigator.clipboard?.writeText(url).then(() => window.showAlert?.('Copied', 'Recording link copied to clipboard', 'success')).catch(() => prompt('Recording URL:', url));
+};
+
+window.exportRecordingsCsv = function () {
+    const rows = window.recCurrentRows || [];
+    if (!rows.length) return alert('No recordings to export.');
+    const csv = ['Date,Time,Telecaller,Customer,Lead,Duration,Type,Status,Recording URL'];
+    rows.forEach(r => {
+        const dt = formatCdrDate(r.started_at || r.created_at);
+        const url = r.r2_object_key ? getApiUrl(`/media/${r.r2_object_key}`) : (r.recording_url || '');
+        csv.push(`"${dt.date}","${dt.time}","${r.crm_user_name || r.agent_name || ''}","${r.customer_phone || ''}","${r.lead_id || ''}","${formatCdrDuration(r.talk_time_seconds || 0)}","${r.direction || ''}","${r.technical_status || ''}","${url}"`);
+    });
+    const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `acefone-recordings-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
 };

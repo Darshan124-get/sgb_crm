@@ -4073,7 +4073,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
         defs.innerHTML = `
             <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b" />
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#10b981" />
             </marker>
             <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                 <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#eab308" />
@@ -4084,23 +4084,34 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         connectionSvg.appendChild(defs);
 
-        const canvasRect = canvas.getBoundingClientRect();
+        const getPortCenterInCanvas = (el) => {
+            let x = (el.offsetWidth || 12) / 2;
+            let y = (el.offsetHeight || 12) / 2;
+            let cur = el;
+            while (cur && cur !== canvas) {
+                x += cur.offsetLeft || 0;
+                y += cur.offsetTop || 0;
+                cur = cur.offsetParent;
+            }
+            return { x, y };
+        };
 
         connections.forEach(conn => {
             const startPort = document.getElementById(conn.from);
             const endPort = document.getElementById(conn.to);
             if (!startPort || !endPort) return;
 
-            const startRect = startPort.getBoundingClientRect();
-            const endRect = endPort.getBoundingClientRect();
+            const startPt = getPortCenterInCanvas(startPort);
+            const endPt = getPortCenterInCanvas(endPort);
 
-            const x1 = (startRect.left - canvasRect.left + startRect.width / 2) / zoomLevel;
-            const y1 = (startRect.top - canvasRect.top + startRect.height / 2) / zoomLevel;
+            const x1 = startPt.x;
+            const y1 = startPt.y;
 
-            const x2 = (endRect.left - canvasRect.left + endRect.width / 2) / zoomLevel;
-            const y2 = (endRect.top - canvasRect.top + endRect.height / 2) / zoomLevel;
+            const x2 = endPt.x;
+            const y2 = endPt.y;
 
             const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('fill', 'none');
             path.dataset.from = conn.from;
             path.dataset.to = conn.to;
 
@@ -4129,6 +4140,17 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             path.setAttribute('d', pathD);
+
+            if (conn.active !== false) {
+                const track = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                track.setAttribute('class', 'connection-track');
+                track.setAttribute('fill', 'none');
+                track.setAttribute('stroke', 'rgba(16, 185, 129, 0.2)');
+                track.setAttribute('stroke-width', '4');
+                track.setAttribute('stroke-linecap', 'round');
+                track.setAttribute('d', pathD);
+                connectionSvg.appendChild(track);
+            }
 
             path.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -4238,23 +4260,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 return false;
             };
 
+            const formatCampaignOption = (c) => {
+                const tagLineDisplay = c.tag_line ? (c.tag_line.length > 40 ? c.tag_line.substring(0, 40) + '...' : c.tag_line) : 'No Tagline';
+                const campName = c.meta_campaign_name && c.meta_campaign_name !== c.campaign_id ? `${c.meta_campaign_name} (${c.campaign_id})` : c.campaign_id;
+                const isSelected = isCampaignMatched(c) ? 'selected' : '';
+                return `<option value="${c.campaign_id}" data-name="${encodeURIComponent(c.meta_campaign_name || c.campaign_id)}" data-tagline="${encodeURIComponent(c.tag_line || '')}" ${isSelected}>${campName} — "${tagLineDisplay}"</option>`;
+            };
+
             loadCrmCampaignsForFlowSettings().then(campaigns => {
                 const campaignSelectEl = document.getElementById('flow-campaign-select');
                 if (campaignSelectEl && Array.isArray(campaigns) && campaigns.length > 0) {
-                    campaignSelectEl.innerHTML = campaigns.map(c => {
-                        const tagLineDisplay = c.tag_line ? (c.tag_line.length > 40 ? c.tag_line.substring(0, 40) + '...' : c.tag_line) : 'No Tagline';
-                        const isSelected = isCampaignMatched(c) ? 'selected' : '';
-                        return `<option value="${c.campaign_id}" data-tagline="${encodeURIComponent(c.tag_line || '')}" ${isSelected}>${c.campaign_id} — "${tagLineDisplay}"</option>`;
-                    }).join('');
+                    campaignSelectEl.innerHTML = campaigns.map(formatCampaignOption).join('');
+                    const selOpt = campaignSelectEl.options[campaignSelectEl.selectedIndex];
+                    const previewEl = document.getElementById('flow-campaign-tagline-preview');
+                    if (selOpt && previewEl) {
+                        const cname = decodeURIComponent(selOpt.getAttribute('data-name') || '');
+                        const tline = decodeURIComponent(selOpt.getAttribute('data-tagline') || '');
+                        previewEl.innerHTML = `${cname ? `<div>Campaign: <b>${cname}</b></div>` : ''}${tline ? `<div>Trigger Line: "${tline}"</div>` : ''}`;
+                    }
                 }
             });
 
             const campaignOptionsHtml = (cachedCrmCampaigns.length > 0)
-                ? cachedCrmCampaigns.map(c => {
-                    const tagLineDisplay = c.tag_line ? (c.tag_line.length > 40 ? c.tag_line.substring(0, 40) + '...' : c.tag_line) : 'No Tagline';
-                    const isSelected = isCampaignMatched(c) ? 'selected' : '';
-                    return `<option value="${c.campaign_id}" data-tagline="${encodeURIComponent(c.tag_line || '')}" ${isSelected}>${c.campaign_id} — "${tagLineDisplay}"</option>`;
-                }).join('')
+                ? cachedCrmCampaigns.map(formatCampaignOption).join('')
                 : `<option value="">Loading Campaigns...</option>`;
 
             inspectorContent.innerHTML = `
@@ -4314,11 +4342,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let cachedCrmCampaigns = [];
     async function loadCrmCampaignsForFlowSettings() {
-        if (cachedCrmCampaigns.length > 0) return cachedCrmCampaigns;
         try {
             const token = localStorage.getItem('token');
             const res = await fetch(`${window.API_URL}/campaigns`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { 'Authorization': `Bearer ${token}` },
+                cache: 'no-store'
             });
             if (res.ok) {
                 const data = await res.json();
@@ -4338,12 +4366,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedOpt = select.options[select.selectedIndex];
         if (selectedOpt) {
             const rawTagLine = decodeURIComponent(selectedOpt.getAttribute('data-tagline') || '');
+            const rawCampName = decodeURIComponent(selectedOpt.getAttribute('data-name') || '');
             flowSettings.campaignId = select.value;
             flowSettings.campaignTagline = rawTagLine;
             flowSettings.keywords = rawTagLine || select.value;
             const previewEl = document.getElementById('flow-campaign-tagline-preview');
             if (previewEl) {
-                previewEl.textContent = rawTagLine ? `Trigger Tag Line: "${rawTagLine}"` : '';
+                previewEl.innerHTML = `${rawCampName ? `<div>Campaign: <b>${rawCampName}</b></div>` : ''}${rawTagLine ? `<div>Trigger Line: "${rawTagLine}"</div>` : ''}`;
             }
             const startNode = nodes.find(n => n.type === 'start');
             if (startNode) {

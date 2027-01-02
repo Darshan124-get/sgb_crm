@@ -323,7 +323,16 @@
                         <h1 style="font-size: 1.85rem; color: #0f172a; font-weight: 800; margin: 0;">📦 Sales Orders</h1>
                         <p style="color: #64748b; font-size: 0.875rem; margin-top: 4px;">Approved sales orders across Leads & Dealers prepared for Zoho Invoicing.</p>
                     </div>
-                    <div style="display: flex; gap: 0.75rem; align-items: center;">
+                    <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                        <button type="button" id="btnOpenUnsyncedZohoModal" onclick="if(window.openZohoUnsyncedModal) window.openZohoUnsyncedModal();" class="btn-billing" style="background: #fff7ed; border: 1.5px solid #fb923c; color: #9a3412; display: inline-flex; align-items: center; gap: 0.45rem;" title="View Sales Orders deleted/unsynced in Zoho Books">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <rect x="2" y="3" width="20" height="18" rx="3.5" fill="#ea580c"/>
+                                <path d="M6.5 8h11M6.5 12h8M6.5 16h5.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                                <circle cx="17.5" cy="15.5" r="3" fill="#fde047"/>
+                            </svg>
+                            <span>Unsynced Zoho</span>
+                            <span id="zohoUnsyncedBtnCount" style="background:#ea580c;color:#fff;font-size:0.72rem;font-weight:800;padding:1px 7px;border-radius:999px;">0</span>
+                        </button>
                         <a href="pending.html" class="btn-billing" style="background: white; border: 1px solid #cbd5e1; color: #3b82f6; text-decoration: none;">
                             <i class="fa-solid fa-arrow-left"></i> View Pending Orders
                         </a>
@@ -539,14 +548,26 @@
                     <td style="font-weight: 700;">₹${parseFloat(o.total_amount || 0).toLocaleString()}</td>
                     <td style="font-weight: 700; color: #10b981;">₹${parseFloat(o.advance_paid || o.advance_amount || 0).toLocaleString()}</td>
                     <td><span class="status-badge status-${o.order_status || 'approved'}">${(o.order_status || 'approved').toUpperCase()}</span></td>
-                    <td>
-                        ${o.order_status === 'approved' || o.order_status === 'so_created' ? `
-                            <button onclick="openZohoInvoiceWorkstation('${o.sales_order_number || o.order_id}')" class="btn-billing primary" style="padding: 0.45rem 0.9rem; font-size: 0.78rem;">
-                                <i class="fa-solid fa-file-invoice"></i> Generate Invoice
-                            </button>
-                        ` : `
-                            <a href="invoices.html?order_id=${o.order_id}" class="btn-billing" style="padding: 0.45rem 0.9rem; font-size: 0.78rem; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; text-decoration: none;">
-                                <i class="fa-solid fa-circle-check"></i> Invoiced ${o.invoice_number ? '(' + o.invoice_number + ')' : ''}
+                    <td style="text-align: center; white-space: nowrap;">
+                        ${o.order_status === 'approved' || o.order_status === 'so_created' ? (() => {
+                            const isMissingOrUnsynced = !o.zoho_salesorder_id || (window.zohoMissingSalesOrderIds && window.zohoMissingSalesOrderIds.has(String(o.order_id)));
+                            return `
+                            <div style="display: inline-flex; align-items: center; gap: 5px;">
+                                <button onclick="openZohoInvoiceWorkstation('${o.sales_order_number || o.order_id}')" class="btn-billing primary" title="Generate Invoice" aria-label="Generate Invoice" style="padding: 0; width: 30px; height: 30px; font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;">
+                                    <i class="fa-solid fa-file-invoice"></i>
+                                </button>
+                                ${isMissingOrUnsynced ? `
+                                <button onclick="window.zohoSyncSingleOrder(${o.order_id}, false)" title="Re-sync to Zoho Books" aria-label="Re-sync to Zoho Books" style="background: #ea580c; color: #fff; border: none; width: 30px; height: 30px; border-radius: 6px; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                                    <i class="fa-solid fa-rotate"></i>
+                                </button>
+                                <button onclick="window.zohoDeleteSingleOrder(${o.order_id}, false)" title="Delete from CRM" aria-label="Delete from CRM" style="background: #dc2626; color: #fff; border: none; width: 30px; height: 30px; border-radius: 6px; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                                ` : ''}
+                            </div>`;
+                        })() : `
+                            <a href="invoices.html?order_id=${o.order_id}" class="btn-billing" title="View Invoice ${o.invoice_number ? '(' + o.invoice_number + ')' : ''}" aria-label="View Invoice" style="padding: 0.45rem 0.65rem; font-size: 0.9rem; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">
+                                <i class="fa-solid fa-circle-check"></i>
                             </a>
                         `}
                     </td>

@@ -46,7 +46,7 @@ async function getVerifiedBalance(connection, orderId) {
 
 const getStats = async (req, res) => {
     try {
-        const { dateRange = 'today', billingUser, paymentStatus, customerType, salesExecutive } = req.query;
+        const { dateRange = 'today', billingUser, paymentStatus, customerType, salesExecutive, trendTimeframe = 'daily' } = req.query;
 
         // 1. Build common filters for orders (o)
         let orderConds = [];
@@ -241,11 +241,11 @@ const getStats = async (req, res) => {
             thisWeek: revTrendData.slice(7)
         };
 
-        // 5. Billing Status Distribution (Today's counts)
-        const distGen = await runQuery(`SELECT COUNT(*) as count FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'finalized' AND DATE(i.created_at) = CURRENT_DATE`, invoiceConds, invoiceParams);
-        const distPend = await runQuery(`SELECT COUNT(*) as count FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'draft' AND DATE(i.created_at) = CURRENT_DATE`, invoiceConds, invoiceParams);
-        const distVer = await runQuery(`SELECT COUNT(*) as count FROM payments p LEFT JOIN orders o ON p.order_id = o.order_id WHERE p.payment_status = 'verified' AND DATE(p.verified_at) = CURRENT_DATE`, payConds, payParams);
-        const distRej = await runQuery(`SELECT COUNT(*) as count FROM payments p LEFT JOIN orders o ON p.order_id = o.order_id WHERE p.payment_status = 'rejected' AND DATE(p.verified_at) = CURRENT_DATE`, payConds, payParams);
+        // 5. Billing Status Distribution (Matches selected Date Range)
+        const distGen = await runQuery(`SELECT COUNT(*) as count FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'finalized' AND ${getDateRangeSQL('i.created_at', dateRange)}`, invoiceConds, invoiceParams);
+        const distPend = await runQuery(`SELECT COUNT(*) as count FROM invoices i LEFT JOIN orders o ON i.order_id = o.order_id WHERE i.invoice_status = 'draft' AND ${getDateRangeSQL('i.created_at', dateRange)}`, invoiceConds, invoiceParams);
+        const distVer = await runQuery(`SELECT COUNT(*) as count FROM payments p LEFT JOIN orders o ON p.order_id = o.order_id WHERE p.payment_status = 'verified' AND ${getDateRangeSQL('p.verified_at', dateRange)}`, payConds, payParams);
+        const distRej = await runQuery(`SELECT COUNT(*) as count FROM payments p LEFT JOIN orders o ON p.order_id = o.order_id WHERE p.payment_status = 'rejected' AND ${getDateRangeSQL('p.verified_at', dateRange)}`, payConds, payParams);
 
         const statusDistribution = {
             generated: distGen[0]?.count || 0,

@@ -29,8 +29,10 @@ router.get('/calls/:callId', authenticateToken, TelephonyController.getCallDetai
 router.post('/calls/:callId/hangup', authenticateToken, TelephonyController.hangupCall);
 router.get('/calls', authenticateToken, TelephonyController.getCallLogs);
 router.get('/cdr', authenticateToken, TelephonyController.getCallLogs);
+router.get('/recordings', authenticateToken, TelephonyController.getRecordings);
 router.post('/cdr/sync', authenticateToken, isAdmin, TelephonyController.syncCdr);
 router.get('/performance', authenticateToken, isAdmin, TelephonyController.getPerformance);
+router.get('/overview', authenticateToken, isAdmin, TelephonyController.getOverview);
 router.get('/live-agent-status', authenticateToken, isAdmin, TelephonyController.getLiveAgentStatus);
 
 // Inbound Webhook Endpoint

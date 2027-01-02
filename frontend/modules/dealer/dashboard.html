@@ -8,7 +8,9 @@
     <link rel="stylesheet" href="../../css/styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
     <style>
         html, body {
@@ -357,6 +359,19 @@
             color: #64748b;
             text-transform: uppercase;
         }
+        /* Flatpickr range styling */
+        .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange,
+        .flatpickr-day.selected:hover, .flatpickr-day.startRange:hover, .flatpickr-day.endRange:hover {
+            background: #10b981 !important;
+            border-color: #10b981 !important;
+            color: #fff !important;
+        }
+        .flatpickr-day.inRange {
+            background: #d1fae5 !important;
+            border-color: #d1fae5 !important;
+            color: #065f46 !important;
+            box-shadow: -5px 0 0 #d1fae5, 5px 0 0 #d1fae5 !important;
+        }
     </style>
 </head>
 
@@ -367,7 +382,7 @@
 
         <main class="main-content">
             <!-- Top Bar Header -->
-            <header class="topbar" style="padding: 0.35rem 0.85rem; height: 42px; margin-bottom: 0.2rem;">
+            <header class="topbar">
                 <div class="search-bar">
                     <i class="fa-solid fa-magnifying-glass"></i>
                     <input type="text" id="topNavSearch" placeholder="Search dealer metrics, orders...">
@@ -397,32 +412,9 @@
                             <i class="fa-regular fa-calendar-days" style="color:#0284c7;"></i>
                             <span id="dateRangeDisplay">01 Aug 2026 – 31 Aug 2026</span>
                             <i class="fa-solid fa-chevron-down" id="dateRangeChevron" style="font-size:0.65rem;color:#64748b;margin-left:4px;transition:transform 0.2s ease;"></i>
-
-                            <!-- Interactive Floating Dropdown Menu attached to dateRangeBadge -->
-                            <div id="customDatePopover" onclick="event.stopPropagation()" style="display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:999;background:#ffffff;border:1px solid #cbd5e1;padding:0.65rem 0.85rem;border-radius:8px;box-shadow:0 10px 25px -5px rgba(0,0,0,0.15), 0 8px 10px -6px rgba(0,0,0,0.1);min-width:280px;flex-direction:column;gap:0.5rem;">
-                                <div style="font-size:0.75rem;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;padding-bottom:0.35rem;margin-bottom:0.15rem;display:flex;justify-content:space-between;align-items:center;">
-                                    <span>Select Custom Date Range</span>
-                                    <i class="fa-solid fa-xmark" onclick="toggleCustomDatePopover(event)" style="cursor:pointer;color:#94a3b8;font-size:0.85rem;"></i>
-                                </div>
-                                <div style="display:flex;flex-direction:column;gap:0.4rem;">
-                                    <div>
-                                        <label style="font-size:0.675rem;font-weight:700;color:#64748b;display:block;margin-bottom:2px;">FROM DATE</label>
-                                        <input type="date" id="dashStartDate" class="date-input-compact" style="width:100%;box-sizing:border-box;">
-                                    </div>
-                                    <div>
-                                        <label style="font-size:0.675rem;font-weight:700;color:#64748b;display:block;margin-bottom:2px;">TO DATE</label>
-                                        <input type="date" id="dashEndDate" class="date-input-compact" style="width:100%;box-sizing:border-box;">
-                                    </div>
-                                </div>
-                                <div style="display:flex;gap:0.4rem;margin-top:0.25rem;">
-                                    <button class="btn-amber" onclick="applyCustomDateFilter()" style="flex:1;padding:0.3rem 0.6rem;font-size:0.725rem;font-weight:700;text-align:center;">
-                                        <i class="fa-solid fa-check"></i> Apply Range
-                                    </button>
-                                    <button class="filter-btn-pill" onclick="resetDashboardFilter()" style="padding:0.3rem 0.6rem;font-size:0.725rem;border:1px solid #cbd5e1;color:#ef4444;font-weight:700;">
-                                        Reset
-                                    </button>
-                                </div>
-                            </div>
+                            <input type="text" id="dashFlatpickrInput" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;bottom:0;left:0;" tabindex="-1">
+                            <input type="hidden" id="dashStartDate">
+                            <input type="hidden" id="dashEndDate">
                         </div>
 
                         <button class="filter-btn-pill" onclick="setDashboardPeriod('today')">Today</button>

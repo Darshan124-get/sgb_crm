@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leaderboard | SGB Agro CRM</title>
+    <link rel="stylesheet" href="../../css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <style>
+        .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange,
+        .flatpickr-day.selected:hover, .flatpickr-day.startRange:hover, .flatpickr-day.endRange:hover {
+            background: #10b981 !important;
+            border-color: #10b981 !important;
+            color: #ffffff !important;
+        }
+        .flatpickr-day.inRange {
+            background: #ecfdf5 !important;
+            border-color: #ecfdf5 !important;
+            color: #065f46 !important;
+            box-shadow: -5px 0 0 #ecfdf5, 5px 0 0 #ecfdf5 !important;
+        }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+        .lb-tabs { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 1.25rem; overflow-x: auto; gap: 0.25rem; }
+        .lb-tab-btn {
+            white-space: nowrap; padding: 0.75rem 1.35rem; border: none; background: none;
+            font-weight: 600; font-size: 0.88rem; color: #64748b; cursor: pointer;
+            border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s; font-family: inherit;
+        }
+        .lb-tab-btn.active { color: #1e293b; border-bottom-color: #2563eb; font-weight: 700; }
+        .lb-tab-btn:hover:not(.active) { color: #1e293b; }
+
+        .lb-toolbar {
+            background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+            padding: 0.85rem 1.25rem; margin-bottom: 1.25rem;
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+        }
+        .lb-period-wrap { display: inline-flex; background: #f1f5f9; padding: 0.22rem; border-radius: 8px; gap: 0.2rem; }
+        .lb-period-btn {
+            padding: 0.4rem 1rem; border: none; border-radius: 6px; font-weight: 600; font-size: 0.8rem;
+            cursor: pointer; background: transparent; color: #64748b; transition: all 0.2s; font-family: inherit;
+        }
+        .lb-period-btn.active { background: #2563eb; color: #fff; box-shadow: 0 2px 6px rgba(37,99,235,0.25); }
+
+        .lb-podium-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+        .lb-podium-card {
+            background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.15rem;
+            display: flex; align-items: center; gap: 1rem; position: relative; overflow: hidden;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+        }
+        .lb-podium-card.rank-1 { border-color: #fcd34d; background: linear-gradient(135deg, #fffbeb 0%, #ffffff 70%); }
+        .lb-podium-card.rank-2 { border-color: #cbd5e1; background: linear-gradient(135deg, #f8fafc 0%, #ffffff 70%); }
+        .lb-podium-card.rank-3 { border-color: #fdba74; background: linear-gradient(135deg, #fff7ed 0%, #ffffff 70%); }
+
+        .lb-avatar {
+            width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; font-size: 1.15rem; color: #fff; background: #2563eb;
+            overflow: hidden; border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.12);
+        }
+        .lb-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .lb-avatar-sm {
+            width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 0.8rem; color: #fff; background: #3b82f6; overflow: hidden;
+        }
+        .lb-avatar-sm img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        .lb-rank-badge {
+            position: absolute; top: 0.7rem; right: 0.85rem;
+            font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 999px;
+        }
+        .lb-card {
+            background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+            padding: 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+        }
+        .lb-below-rev-strip {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 0.6rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed #e2e8f0;
+        }
+        .lb-below-item {
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+            padding: 0.55rem 0.65rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+        }
+        .lb-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+        .lb-table th {
+            background: #f8fafc; color: #475569; font-size: 0.72rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.04em; padding: 0.75rem 0.9rem;
+            text-align: left; border-bottom: 2px solid #e2e8f0;
+        }
+        .lb-table td { padding: 0.72rem 0.9rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .lb-table tbody tr:hover { background: #f8fafc; }
+    </style>
+</head>
+<body>
+<div class="dashboard-wrapper">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="lbSearchInput" placeholder="Search staff name...">
+            </div>
+            <div class="profile-section">
+                <span class="profile-name" id="profileName">Administrator</span>
+                <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            </div>
+        </header>
+
+        <div class="content-body" style="padding: 1.5rem 2rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.75rem;">
+                <div>
+                    <h1 style="font-size:1.5rem; font-weight:800; color:#0f172a; margin:0;">
+                        <i class="fas fa-trophy" style="color:#f59e0b; margin-right:0.45rem;"></i>Performance Leaderboard
+                    </h1>
+                    <p style="font-size:0.82rem; color:#64748b; margin:0.2rem 0 0;">Live revenue rankings with profile visuals across Telecallers, Sales Managers, Dealer Salesmen &amp; B2C vs B2B</p>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                    <span id="lbLivePill" style="display:inline-flex; align-items:center; gap:0.4rem; font-size:0.75rem; font-weight:700; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:0.35rem 0.75rem; border-radius:999px;">
+                        <span style="width:8px; height:8px; border-radius:50%; background:#10b981; display:inline-block;"></span>
+                        LIVE &bull; <span id="lbLastUpdated">Updating...</span>
+                    </span>
+                    <button type="button" id="btnLbRefresh" style="padding:0.35rem 0.75rem; border:1px solid #cbd5e1; background:#fff; color:#1e293b; border-radius:999px; font-size:0.75rem; font-weight:700; cursor:pointer;">
+                        <i class="fas fa-rotate"></i> Refresh
+                    </button>
+                    <span id="lbDateBadge" style="font-size:0.78rem; font-weight:700; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:0.35rem 0.85rem; border-radius:999px;">--</span>
+                </div>
+            </div>
+
+            <!-- 4 Leaderboard Category Tabs -->
+            <div class="lb-tabs">
+                <button type="button" class="lb-tab-btn active" data-lb="telecallers">Telecallers Leaderboard</button>
+                <button type="button" class="lb-tab-btn" data-lb="sales_managers">Sales Managers Leaderboard</button>
+                <button type="button" class="lb-tab-btn" data-lb="dealer_salesmen">Dealer Salesmen Leaderboard</button>
+                <button type="button" class="lb-tab-btn" data-lb="b2c_vs_b2b">B2C vs B2B Leaderboard</button>
+            </div>
+
+            <!-- Period Sub-Filter Bar: Daily | Weekly | Monthly -->
+            <div class="lb-toolbar">
+                <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                    <span style="font-size:0.76rem; font-weight:700; color:#64748b; text-transform:uppercase;">Period:</span>
+                    <div class="lb-period-wrap">
+                        <button type="button" class="lb-period-btn" data-period="daily">Daily</button>
+                        <button type="button" class="lb-period-btn" data-period="weekly">Weekly</button>
+                        <button type="button" class="lb-period-btn active" data-period="monthly">Monthly</button>
+                        <button type="button" class="lb-period-btn" data-period="last_month">Last Month</button>
+                    </div>
+                    <div style="position:relative;width:210px;">
+                        <i class="far fa-calendar-alt" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#10b981;font-size:0.82rem;pointer-events:none;"></i>
+                        <input type="text" id="lbCustomDateRange" placeholder="Custom Date / Range..." readonly style="width:100%;height:34px;padding:0 0.75rem 0 2rem;border:1px solid #cbd5e1;border-radius:8px;font-size:0.78rem;font-weight:600;color:#1e293b;background:#fff;cursor:pointer;box-sizing:border-box;">
+                    </div>
+                </div>
+                <div id="lbSummaryPills" style="display:flex; gap:0.75rem; flex-wrap:wrap; font-size:0.82rem; font-weight:700;"></div>
+            </div>
+
+            <!-- STAFF LEADERBOARD VIEW (Telecallers / Sales Managers / Dealer Salesmen) -->
+            <div id="lbStaffView">
+                <div class="lb-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:0.75rem;">
+                        <div style="display:flex; align-items:center; gap:0.75rem;">
+                            <div style="width:40px; height:40px; border-radius:10px; background:#ede9fe; color:#7c3aed; display:flex; align-items:center; justify-content:center; font-size:1.1rem;">
+                                <i class="fas fa-trophy"></i>
+                            </div>
+                            <div>
+                                <h3 id="lbChartTitle" style="font-size:1.05rem; font-weight:800; color:#0f172a; margin:0;">Revenue Leaderboard</h3>
+                                <div id="lbChartSubtitle" style="font-size:0.76rem; color:#64748b; margin-top:2px;">Telecaller-wise revenue &amp; order performance</div>
+                            </div>
+                        </div>
+                        <div style="display:inline-flex; background:#f1f5f9; padding:0.22rem; border-radius:999px; gap:0.2rem;">
+                            <button type="button" class="lb-metric-btn active" data-metric="revenue" style="padding:0.4rem 1rem; border:none; border-radius:999px; font-weight:700; font-size:0.78rem; cursor:pointer; background:linear-gradient(135deg,#7c3aed,#6366f1); color:#fff;">Revenue (₹)</button>
+                            <button type="button" class="lb-metric-btn" data-metric="orders" style="padding:0.4rem 1rem; border:none; border-radius:999px; font-weight:700; font-size:0.78rem; cursor:pointer; background:transparent; color:#475569;">Orders</button>
+                        </div>
+                    </div>
+                    <div style="position:relative; height:400px;">
+                        <canvas id="lbRevenueChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="lb-card" style="padding:0; overflow:hidden;">
+                    <div style="padding:1rem 1.25rem; border-bottom:1px solid #e2e8f0; font-size:0.9rem; font-weight:800; color:#0f172a;">
+                        Detailed Rankings
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="lb-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Staff Member</th>
+                                    <th>Role</th>
+                                    <th>Calls / Leads</th>
+                                    <th>Orders</th>
+                                    <th>Revenue (₹)</th>
+                                    <th>Share</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lbTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B2C vs B2B LEADERBOARD VIEW -->
+            <div id="lbChannelView" style="display:none;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:1rem; margin-bottom:1.25rem;">
+                    <div class="lb-card" style="margin-bottom:0; border-left:4px solid #2563eb;">
+                        <div style="font-size:0.74rem; font-weight:700; color:#64748b; text-transform:uppercase;">B2C (Direct Retail)</div>
+                        <div id="b2cTotalRev" style="font-size:1.65rem; font-weight:800; color:#2563eb; margin:0.25rem 0;">₹0</div>
+                        <div id="b2cMetaText" style="font-size:0.8rem; color:#475569;">0 orders &bull; 0 units</div>
+                    </div>
+                    <div class="lb-card" style="margin-bottom:0; border-left:4px solid #ea580c;">
+                        <div style="font-size:0.74rem; font-weight:700; color:#64748b; text-transform:uppercase;">B2B (Dealer Network)</div>
+                        <div id="b2bTotalRev" style="font-size:1.65rem; font-weight:800; color:#ea580c; margin:0.25rem 0;">₹0</div>
+                        <div id="b2bMetaText" style="font-size:0.8rem; color:#475569;">0 orders &bull; 0 units</div>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:1rem; margin-bottom:1.25rem;">
+                    <div class="lb-card" style="margin-bottom:0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem; flex-wrap:wrap; gap:0.5rem;">
+                            <div style="display:flex; align-items:center; gap:0.65rem;">
+                                <div style="width:36px; height:36px; border-radius:10px; background:#ede9fe; color:#7c3aed; display:flex; align-items:center; justify-content:center; font-size:1rem;">
+                                    <i class="fas fa-trophy"></i>
+                                </div>
+                                <div>
+                                    <h3 style="font-size:0.98rem; font-weight:800; margin:0;">B2C vs B2B Leaderboard</h3>
+                                    <div style="font-size:0.74rem; color:#64748b;">Channel-wise revenue &amp; order comparison</div>
+                                </div>
+                            </div>
+                            <div style="display:inline-flex; background:#f1f5f9; padding:0.2rem; border-radius:999px; gap:0.15rem;">
+                                <button type="button" class="lb-metric-btn active" data-metric="revenue" style="padding:0.35rem 0.85rem; border:none; border-radius:999px; font-weight:700; font-size:0.75rem; cursor:pointer; background:linear-gradient(135deg,#7c3aed,#6366f1); color:#fff;">Revenue (₹)</button>
+                                <button type="button" class="lb-metric-btn" data-metric="orders" style="padding:0.35rem 0.85rem; border:none; border-radius:999px; font-weight:700; font-size:0.75rem; cursor:pointer; background:transparent; color:#475569;">Orders</button>
+                            </div>
+                        </div>
+                        <div style="position:relative; height:340px;">
+                            <canvas id="lbChannelBarChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="lb-card" style="margin-bottom:0;">
+                        <h3 style="font-size:0.95rem; font-weight:800; margin:0 0 0.85rem;">Revenue Split</h3>
+                        <div style="position:relative; height:300px;">
+                            <canvas id="lbChannelDonutChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1rem;">
+                    <div class="lb-card" style="padding:0; overflow:hidden; margin-bottom:0;">
+                        <div style="padding:0.9rem 1.25rem; border-bottom:1px solid #e2e8f0; font-weight:800; color:#1d4ed8; background:#eff6ff;">
+                            Top B2C Performers
+                        </div>
+                        <div id="b2cTopList" style="padding:0.75rem 1rem; display:flex; flex-direction:column; gap:0.55rem;"></div>
+                    </div>
+                    <div class="lb-card" style="padding:0; overflow:hidden; margin-bottom:0;">
+                        <div style="padding:0.9rem 1.25rem; border-bottom:1px solid #e2e8f0; font-weight:800; color:#c2410c; background:#fff7ed;">
+                            Top B2B Performers
+                        </div>
+                        <div id="b2bTopList" style="padding:0.75rem 1rem; display:flex; flex-direction:column; gap:0.55rem;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script src="../../js/config.js"></script>
+<script src="../../js/components.js"></script>
+<script src="js/leaderboard.js?v=20261231_6"></script>
+</body>
+</html>

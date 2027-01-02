@@ -16,7 +16,7 @@
         <div id="sidebar-container"></div>
         <main class="main-content">
             <header class="topbar">
-                <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input type="text"
+                <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input type="text" id="globalReportSearch" name="globalReportSearch"
                         placeholder="Search..."></div>
                 <div class="profile-section"><span class="profile-name" id="profileName">Administrator</span>
                     <div class="avatar"><i class="fa-solid fa-user"></i></div>
@@ -54,30 +54,17 @@
                         <!-- Single Month Selection Input -->
                         <div id="tcMonthContainer" style="display: none; align-items: center; gap: 0.5rem;">
                             <label for="tcMonthPicker" style="font-size: 0.8rem; font-weight: 600; color: #475569;">Select Month:</label>
-                            <input type="month" id="tcMonthPicker" name="tcMonthPicker" value="2026-08" style="padding: 0.35rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; font-size: 0.8rem; color: #1e293b;">
+                            <input type="month" id="tcMonthPicker" name="tcMonthPicker" style="padding: 0.35rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; font-size: 0.8rem; color: #1e293b;">
                             <button type="button" id="btnTcApplyMonth" style="padding: 0.35rem 0.8rem; background: #2563eb; color: white; border: none; border-radius: 0.375rem; font-weight: 600; font-size: 0.8rem; cursor: pointer;">Apply</button>
                         </div>
 
-                        <!-- Multi-Month Selection Inputs (Custom Period) -->
-                        <div id="tcCustomMonthContainer" style="display: none; align-items: center; gap: 0.5rem;">
-                            <label for="tcFromMonthSelect" style="font-size: 0.8rem; font-weight: 600; color: #475569;">From Month:</label>
-                            <select id="tcFromMonthSelect" name="tcFromMonthSelect" style="padding: 0.35rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; font-size: 0.8rem; color: #1e293b;">
-                                <option value="2026-01">Jan 2026</option>
-                                <option value="2026-02">Feb 2026</option>
-                                <option value="2026-03">Mar 2026</option>
-                                <option value="2026-04">Apr 2026</option>
-                                <option value="2026-05">May 2026</option>
-                                <option value="2026-06" selected>June 2026</option>
-                                <option value="2026-07">July 2026</option>
-                                <option value="2026-08">August 2026</option>
-                            </select>
-                            <label for="tcToMonthSelect" style="font-size: 0.8rem; font-weight: 600; color: #475569;">To Month:</label>
-                            <select id="tcToMonthSelect" name="tcToMonthSelect" style="padding: 0.35rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; font-size: 0.8rem; color: #1e293b;">
-                                <option value="2026-06">June 2026</option>
-                                <option value="2026-07">July 2026</option>
-                                <option value="2026-08" selected>August 2026</option>
-                            </select>
-                            <button type="button" id="btnTcApplyCustomMonths" style="padding: 0.35rem 0.8rem; background: #2563eb; color: white; border: none; border-radius: 0.375rem; font-weight: 600; font-size: 0.8rem; cursor: pointer;">View Matrix</button>
+                        <!-- Custom Date Range Inputs -->
+                        <div id="tcCustomMonthContainer" style="display: none; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                            <label for="tcCustomStartDate" style="font-size: 0.8rem; font-weight: 600; color: #475569;">From:</label>
+                            <input type="date" id="tcCustomStartDate" name="tcCustomStartDate" style="padding: 0.35rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; font-size: 0.8rem; color: #1e293b;">
+                            <label for="tcCustomEndDate" style="font-size: 0.8rem; font-weight: 600; color: #475569;">To:</label>
+                            <input type="date" id="tcCustomEndDate" name="tcCustomEndDate" style="padding: 0.35rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; font-size: 0.8rem; color: #1e293b;">
+                            <button type="button" id="btnTcApplyCustomMonths" style="padding: 0.35rem 0.8rem; background: #2563eb; color: white; border: none; border-radius: 0.375rem; font-weight: 600; font-size: 0.8rem; cursor: pointer;">Apply</button>
                         </div>
 
                         <!-- Telecaller Selector & Excel Export -->
@@ -101,8 +88,8 @@
                         <div style="background: white; padding: 0.85rem 1rem; border-radius: 0.6rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between;">
                             <div>
                                 <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Total Calls</div>
-                                <div id="tcKpiTotalCalls" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">3,210</div>
-                                <div style="font-size: 0.675rem; color: #10b981; font-weight: 600; margin-top: 0.1rem;"><i class="fa-solid fa-arrow-up"></i> +18.6% <span style="color: #94a3b8; font-weight: 400;">vs prev</span></div>
+                                <div id="tcKpiTotalCalls" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">--</div>
+                                <div id="tcKpiTotalCallsDelta" style="font-size: 0.675rem; color: #64748b; font-weight: 600; margin-top: 0.1rem;">--</div>
                             </div>
                             <div style="width: 36px; height: 36px; background: #eff6ff; border-radius: 0.4rem; display: flex; align-items: center; justify-content: center; color: #3b82f6; font-size: 1rem;">
                                 <i class="fa-solid fa-phone"></i>
@@ -113,8 +100,8 @@
                         <div style="background: white; padding: 0.85rem 1rem; border-radius: 0.6rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between;">
                             <div>
                                 <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Connected Calls</div>
-                                <div id="tcKpiConnected" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">1,842</div>
-                                <div style="font-size: 0.675rem; color: #10b981; font-weight: 600; margin-top: 0.1rem;"><i class="fa-solid fa-arrow-up"></i> +15.3% <span style="color: #94a3b8; font-weight: 400;">vs prev</span></div>
+                                <div id="tcKpiConnected" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">--</div>
+                                <div id="tcKpiConnectedDelta" style="font-size: 0.675rem; color: #64748b; font-weight: 600; margin-top: 0.1rem;">--</div>
                             </div>
                             <div style="width: 36px; height: 36px; background: #ecfdf5; border-radius: 0.4rem; display: flex; align-items: center; justify-content: center; color: #10b981; font-size: 1rem;">
                                 <i class="fa-solid fa-phone-volume"></i>
@@ -125,8 +112,8 @@
                         <div style="background: white; padding: 0.85rem 1rem; border-radius: 0.6rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between;">
                             <div>
                                 <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Total Talk Time</div>
-                                <div id="tcKpiTalkTime" style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">48h 32m 11s</div>
-                                <div style="font-size: 0.675rem; color: #10b981; font-weight: 600; margin-top: 0.1rem;"><i class="fa-solid fa-arrow-up"></i> +12.7% <span style="color: #94a3b8; font-weight: 400;">vs prev</span></div>
+                                <div id="tcKpiTalkTime" style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">--</div>
+                                <div id="tcKpiTalkTimeDelta" style="font-size: 0.675rem; color: #64748b; font-weight: 600; margin-top: 0.1rem;">--</div>
                             </div>
                             <div style="width: 36px; height: 36px; background: #f3e8ff; border-radius: 0.4rem; display: flex; align-items: center; justify-content: center; color: #a855f7; font-size: 1rem;">
                                 <i class="fa-solid fa-clock"></i>
@@ -137,8 +124,8 @@
                         <div style="background: white; padding: 0.85rem 1rem; border-radius: 0.6rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between;">
                             <div>
                                 <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">New Leads</div>
-                                <div id="tcKpiNewLeadsCalled" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">356</div>
-                                <div style="font-size: 0.675rem; color: #10b981; font-weight: 600; margin-top: 0.1rem;"><i class="fa-solid fa-arrow-up"></i> +22.5% <span style="color: #94a3b8; font-weight: 400;">vs prev</span></div>
+                                <div id="tcKpiNewLeadsCalled" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">--</div>
+                                <div id="tcKpiNewLeadsDelta" style="font-size: 0.675rem; color: #64748b; font-weight: 600; margin-top: 0.1rem;">--</div>
                             </div>
                             <div style="width: 36px; height: 36px; background: #fef3c7; border-radius: 0.4rem; display: flex; align-items: center; justify-content: center; color: #d97706; font-size: 1rem;">
                                 <i class="fa-solid fa-user-plus"></i>
@@ -149,8 +136,8 @@
                         <div style="background: white; padding: 0.85rem 1rem; border-radius: 0.6rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between;">
                             <div>
                                 <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Follow-ups / Complaints</div>
-                                <div id="tcKpiFollowupsComplaints" style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">122 / 18</div>
-                                <div style="font-size: 0.675rem; color: #ef4444; font-weight: 600; margin-top: 0.1rem;"><i class="fa-solid fa-arrow-down"></i> -8.4% <span style="color: #94a3b8; font-weight: 400;">vs prev</span></div>
+                                <div id="tcKpiFollowupsComplaints" style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">--</div>
+                                <div id="tcKpiFollowupsDelta" style="font-size: 0.675rem; color: #64748b; font-weight: 600; margin-top: 0.1rem;">--</div>
                             </div>
                             <div style="width: 36px; height: 36px; background: #fae8ff; border-radius: 0.4rem; display: flex; align-items: center; justify-content: center; color: #c084fc; font-size: 1rem;">
                                 <i class="fa-solid fa-list-check"></i>
@@ -161,8 +148,8 @@
                         <div style="background: white; padding: 0.85rem 1rem; border-radius: 0.6rem; box-shadow: 0 2px 4px rgba(0,0,0,0.03); border: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between;">
                             <div>
                                 <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Conversion Rate</div>
-                                <div id="tcKpiConversionRate" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">28.57%</div>
-                                <div style="font-size: 0.675rem; color: #10b981; font-weight: 600; margin-top: 0.1rem;"><i class="fa-solid fa-arrow-up"></i> +6.8% <span style="color: #94a3b8; font-weight: 400;">vs prev</span></div>
+                                <div id="tcKpiConversionRate" style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 0.1rem;">--</div>
+                                <div id="tcKpiConversionDelta" style="font-size: 0.675rem; color: #64748b; font-weight: 600; margin-top: 0.1rem;">--</div>
                             </div>
                             <div style="width: 36px; height: 36px; background: #e0e7ff; border-radius: 0.4rem; display: flex; align-items: center; justify-content: center; color: #6366f1; font-size: 1rem;">
                                 <i class="fa-solid fa-chart-line"></i>
@@ -196,20 +183,20 @@
                             <h3 style="font-size: 0.9rem; font-weight: 700; color: #0f172a; margin-bottom: 0.5rem;">Conversion Funnel</h3>
                             <div style="display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.2rem;">
                                 <div style="background: #93c5fd; color: #1e3a8a; padding: 0.4rem 0.75rem; border-radius: 0.375rem; font-weight: 700; font-size: 0.75rem; display: flex; justify-content: space-between;">
-                                    <span>Total Calls</span><span>3,210</span>
+                                    <span>Total Calls</span><span id="tcFunnelTotalCalls">--</span>
                                 </div>
                                 <div style="background: #a7f3d0; color: #065f46; padding: 0.4rem 0.75rem; border-radius: 0.375rem; font-weight: 700; font-size: 0.75rem; display: flex; justify-content: space-between; margin: 0 5%;">
-                                    <span>Connected Calls</span><span>1,842</span>
+                                    <span>Connected Calls</span><span id="tcFunnelConnected">--</span>
                                 </div>
                                 <div style="background: #fde68a; color: #78350f; padding: 0.4rem 0.75rem; border-radius: 0.375rem; font-weight: 700; font-size: 0.75rem; display: flex; justify-content: space-between; margin: 0 10%;">
-                                    <span>Leads Generated</span><span>356</span>
+                                    <span>Leads Generated</span><span id="tcFunnelLeads">--</span>
                                 </div>
                                 <div style="background: #fbcfe8; color: #831843; padding: 0.4rem 0.75rem; border-radius: 0.375rem; font-weight: 700; font-size: 0.75rem; display: flex; justify-content: space-between; margin: 0 15%;">
-                                    <span>Converted / Sold</span><span>102</span>
+                                    <span>Converted / Sold</span><span id="tcFunnelSold">--</span>
                                 </div>
                             </div>
-                            <div style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; text-align: center; padding: 0.35rem; border-radius: 0.375rem; font-weight: 800; font-size: 0.75rem; margin-top: 0.5rem;">
-                                Overall Conversion Rate: 28.57%
+                            <div id="tcFunnelRate" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; text-align: center; padding: 0.35rem; border-radius: 0.375rem; font-weight: 800; font-size: 0.75rem; margin-top: 0.5rem;">
+                                Overall Conversion Rate: --
                             </div>
                         </div>
                     </div>
@@ -284,6 +271,9 @@
                                 </tfoot>
                             </table>
                         </div>
+                    </div>
+                </div>
+
                 <div id="campaign-analytics" class="tab-content" style="display: none;">
 
                     <style>
@@ -500,11 +490,11 @@
                     </style>
                     <div class="glass-filter animate-fade-in">
                         <div style="flex: 1; max-width: 280px; min-width: 200px;">
-                            <label
+                            <label for="dateRangeSelect"
                                 style="display: block; font-size: 0.875rem; font-weight: 600; color: #475569; margin-bottom: 0.5rem;"><i
                                     class="fa-regular fa-calendar" style="margin-right:0.5rem;"></i>Date Range</label>
                             <div style="position: relative; display: flex; align-items: center;">
-                                <input type="text" id="dateRangeSelect" placeholder="Select Date Range"
+                                <input type="text" id="dateRangeSelect" name="dateRangeSelect" placeholder="Select Date Range"
                                     style="width: 100%; padding: 0.6rem 2rem 0.6rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: white; font-size: 0.95rem; color: #1e293b; outline: none;">
                                 <button id="clearDateBtn"
                                     style="position: absolute; right: 0.5rem; background: none; border: none; color: #94a3b8; cursor: pointer; display: none;"><i
@@ -512,9 +502,9 @@
                             </div>
                         </div>
                         <div style="flex: 1; max-width: 280px; min-width: 200px;">
-                            <label
+                            <label for="campaignSelect"
                                 style="display: block; font-size: 0.875rem; font-weight: 600; color: #475569; margin-bottom: 0.5rem;">Campaign</label>
-                            <select id="campaignSelect"
+                            <select id="campaignSelect" name="campaignSelect"
                                 style="width: 100%; padding: 0.6rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: white; font-size: 0.95rem; color: #1e293b; outline: none;">
                                 <option value="all">All Campaigns</option>
                             </select>
@@ -619,7 +609,7 @@
                                         <div
                                             style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
                                             <h3 class="chart-title" style="margin-bottom: 0;">Performance Over Time</h3>
-                                            <select
+                                            <select id="perfTimeGranularity" name="perfTimeGranularity"
                                                 style="padding: 0.3rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.25rem; font-size: 0.75rem; color: #1e293b; background: white;">
                                                 <option value="daily">Daily</option>
                                             </select>
@@ -665,17 +655,17 @@
                                             style="display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.875rem; color: #475569;">
                                             <label
                                                 style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;"><input
-                                                    type="checkbox" checked
+                                                    type="checkbox" id="chkPerfLeads" name="chkPerfLeads" checked
                                                     style="accent-color: #3b82f6; width:16px; height:16px;"> Leads,
                                                 Sales & Spend Overview</label>
                                             <label
                                                 style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;"><input
-                                                    type="checkbox" checked
+                                                    type="checkbox" id="chkPerfConv" name="chkPerfConv" checked
                                                     style="accent-color: #3b82f6; width:16px; height:16px;"> Conversion
                                                 Rate Trend</label>
                                             <label
                                                 style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;"><input
-                                                    type="checkbox" checked
+                                                    type="checkbox" id="chkPerfCamp" name="chkPerfCamp" checked
                                                     style="accent-color: #3b82f6; width:16px; height:16px;"> Campaign
                                                 Performance Table</label>
                                         </div>
@@ -716,7 +706,7 @@
                                         <h3 class="chart-title" style="margin-bottom: 0;">Dynamic Analysis</h3>
                                         <div
                                             style="display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-end;">
-                                            <select id="dynamicType"
+                                            <select id="dynamicType" name="dynamicType"
                                                 style="padding: 0.3rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.25rem; font-size: 0.75rem; color: #1e293b; background: white;">
                                                 <option value="bar">Bar Chart</option>
                                                 <option value="line">Line Chart</option>
@@ -728,27 +718,27 @@
                                                 style="display: flex; gap: 0.75rem; font-size: 0.75rem; color: #1e293b; flex-wrap: wrap; justify-content: flex-end;">
                                                 <label
                                                     style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;"><input
-                                                        type="checkbox" value="leads" checked class="dyn-metric-chk"
+                                                        type="checkbox" id="dynChkLeads" name="dynChkLeads" value="leads" checked class="dyn-metric-chk"
                                                         style="accent-color: #3b82f6;"> Leads</label>
                                                 <label
                                                     style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;"><input
-                                                        type="checkbox" value="sales_qty" class="dyn-metric-chk"
+                                                        type="checkbox" id="dynChkSales" name="dynChkSales" value="sales_qty" class="dyn-metric-chk"
                                                         style="accent-color: #3b82f6;"> Sales</label>
                                                 <label
                                                     style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;"><input
-                                                        type="checkbox" value="sales_amount" class="dyn-metric-chk"
+                                                        type="checkbox" id="dynChkRevenue" name="dynChkRevenue" value="sales_amount" class="dyn-metric-chk"
                                                         style="accent-color: #3b82f6;"> Revenue</label>
                                                 <label
                                                     style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;"><input
-                                                        type="checkbox" value="ad_spend" class="dyn-metric-chk"
+                                                        type="checkbox" id="dynChkCost" name="dynChkCost" value="ad_spend" class="dyn-metric-chk"
                                                         style="accent-color: #3b82f6;"> Cost</label>
                                                 <label
                                                     style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;"><input
-                                                        type="checkbox" value="cpl" class="dyn-metric-chk"
+                                                        type="checkbox" id="dynChkCpl" name="dynChkCpl" value="cpl" class="dyn-metric-chk"
                                                         style="accent-color: #3b82f6;"> CPL</label>
                                                 <label
                                                     style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;"><input
-                                                        type="checkbox" value="cac" class="dyn-metric-chk"
+                                                        type="checkbox" id="dynChkCac" name="dynChkCac" value="cac" class="dyn-metric-chk"
                                                         style="accent-color: #3b82f6;"> CAC</label>
                                             </div>
                                         </div>

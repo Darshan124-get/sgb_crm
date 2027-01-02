@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dealer Sales Order Record | SGB Agro CRM</title>
+    <link rel="stylesheet" href="../../css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <style>
+        :root {
+            --tor-primary: #ea580c;
+            --tor-primary-dark: #c2410c;
+            --tor-amber: #f59e0b;
+            --tor-emerald: #10b981;
+            --tor-rose: #f43f5e;
+            --tor-slate: #64748b;
+            --tor-border: #e2e8f0;
+            --tor-bg: #f8fafc;
+        }
+        body { background: var(--tor-bg); font-family: 'Inter', system-ui, sans-serif; color: #0f172a; }
+
+        /* Page Header */
+        .tor-header {
+            background: linear-gradient(135deg, #1e293b 0%, #7c2d12 55%, #ea580c 100%);
+            border-radius: 16px; padding: 1.5rem 2rem; color: #fff;
+            margin-bottom: 1.5rem; display: flex; flex-wrap: wrap;
+            align-items: center; justify-content: space-between; gap: 1rem;
+            position: relative; overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.08);
+            box-shadow: 0 10px 30px -5px rgba(124,45,18,0.28);
+        }
+        .tor-header::after {
+            content:''; position:absolute; top:-50%; right:-3%;
+            width:280px; height:280px;
+            background: radial-gradient(circle, rgba(245,158,11,0.3) 0%, rgba(245,158,11,0) 70%);
+            pointer-events:none;
+        }
+        .tor-badge-dealer {
+            display:inline-flex; align-items:center; gap:0.4rem;
+            background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.45);
+            color:#fde68a; padding:0.3rem 0.9rem; border-radius:20px;
+            font-size:0.72rem; font-weight:700; letter-spacing:0.04em;
+        }
+
+        /* Tabs */
+        .tor-tabs { display:flex; gap:0.5rem; margin-bottom:1.5rem; border-bottom:2px solid var(--tor-border); overflow-x:auto; }
+        .tor-tab-btn {
+            padding:0.65rem 1.25rem; border:none; background:none;
+            font-size:0.875rem; font-weight:600; color:var(--tor-slate); cursor:pointer;
+            border-bottom:2px solid transparent; margin-bottom:-2px; white-space:nowrap;
+            border-radius:8px 8px 0 0; transition:all 0.2s; font-family:inherit;
+        }
+        .tor-tab-btn.active { color:var(--tor-primary); border-bottom-color:var(--tor-primary); background:rgba(234,88,12,0.06); }
+        .tor-tab-btn:hover:not(.active) { color:#1e293b; background:rgba(234,88,12,0.04); }
+
+        /* Cards */
+        .tor-card { background:#fff; border:1px solid var(--tor-border); border-radius:14px; padding:1.5rem; margin-bottom:1.5rem; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
+
+        /* Form fields */
+        .tor-field { display:flex; flex-direction:column; gap:0.35rem; }
+        .tor-field label { font-size:0.74rem; font-weight:600; color:var(--tor-slate); text-transform:uppercase; letter-spacing:0.04em; }
+        .tor-field label .req { color:var(--tor-rose); margin-left:2px; }
+        .tor-field input, .tor-field select, .tor-field textarea {
+            padding:0.55rem 0.8rem; border:1px solid var(--tor-border); border-radius:8px;
+            font-size:0.85rem; font-family:inherit; color:#1e293b; background:#fff;
+            transition:border-color 0.2s,box-shadow 0.2s; outline:none;
+        }
+        .tor-field input:focus, .tor-field select:focus { border-color:var(--tor-primary); box-shadow:0 0 0 3px rgba(234,88,12,0.12); }
+
+        /* Buttons */
+        .btn-tor-primary {
+            display:inline-flex; align-items:center; gap:0.45rem;
+            background:var(--tor-primary); color:#fff; border:none; border-radius:8px;
+            padding:0.6rem 1.25rem; font-size:0.85rem; font-weight:700; cursor:pointer;
+            font-family:inherit; transition:all 0.2s; box-shadow:0 2px 8px rgba(234,88,12,0.28);
+        }
+        .btn-tor-primary:hover { background:var(--tor-primary-dark); transform:translateY(-1px); }
+        .btn-tor-primary:disabled { opacity:0.6; transform:none; cursor:not-allowed; }
+        .btn-tor-secondary {
+            display:inline-flex; align-items:center; gap:0.45rem;
+            background:#f1f5f9; color:#475569; border:1px solid var(--tor-border);
+            border-radius:8px; padding:0.55rem 1.1rem; font-size:0.85rem; font-weight:600;
+            cursor:pointer; font-family:inherit; transition:all 0.2s;
+        }
+        .btn-tor-secondary:hover { background:#e2e8f0; color:#1e293b; }
+        .btn-tor-emerald {
+            display:inline-flex; align-items:center; gap:0.45rem;
+            background:#10b981; color:#fff; border:none; border-radius:8px;
+            padding:0.6rem 1.1rem; font-size:0.85rem; font-weight:700; cursor:pointer;
+            font-family:inherit; transition:all 0.2s;
+        }
+        .btn-tor-emerald:hover { background:#059669; }
+
+        /* Filter Bar */
+        .tor-filter-bar { display:flex; flex-wrap:wrap; gap:0.85rem; align-items:flex-end; }
+        .tor-filter-bar .tor-field { min-width:145px; flex: 1 1 145px; max-width: 220px; }
+
+        /* Stats Row */
+        .tor-stats-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:1rem; margin-bottom:1.5rem; }
+        .tor-stat { background:#fff; border:1px solid var(--tor-border); border-radius:12px; padding:1rem 1.25rem; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,0.03); }
+        .tor-stat .label { font-size:0.72rem; font-weight:700; color:var(--tor-slate); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.35rem; }
+        .tor-stat .value { font-size:1.35rem; font-weight:800; color:#0f172a; }
+        .tor-stat .value.orange { color:var(--tor-primary); }
+        .tor-stat .value.emerald { color:#059669; }
+
+        /* Tables */
+        .tor-table-wrap { overflow-x:auto; }
+        .tor-table, .tor-summary-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+        .tor-table th, .tor-summary-table th {
+            background:#f8fafc; color:#475569; font-size:0.72rem; font-weight:700;
+            text-transform:uppercase; letter-spacing:0.04em; padding:0.8rem 0.9rem;
+            text-align:left; border-bottom:2px solid var(--tor-border); white-space:nowrap;
+        }
+        .tor-table td, .tor-summary-table td {
+            padding:0.75rem 0.9rem; border-bottom:1px solid #f1f5f9; color:#1e293b; vertical-align:middle;
+        }
+        .tor-table tbody tr:hover, .tor-summary-table tbody tr:hover { background:#fff7ed; }
+        .tor-summary-table tfoot td { background:#fef3c7; font-weight:800; padding:0.85rem 0.9rem; border-top:2px solid #f59e0b; }
+        .tor-loading { text-align:center; padding:2rem !important; color:#94a3b8; }
+
+        /* Badges */
+        .tor-prod-pill {
+            display:inline-flex; align-items:center; gap:0.3rem;
+            background:#fff7ed; border:1px solid #fed7aa; color:#9a3412;
+            padding:0.2rem 0.55rem; border-radius:999px; font-size:0.73rem; font-weight:600;
+            margin:0.15rem 0.25rem 0.15rem 0;
+        }
+        .tor-status-pill {
+            display:inline-block; padding:0.2rem 0.55rem; border-radius:999px;
+            font-size:0.7rem; font-weight:700; text-transform:capitalize;
+        }
+        .tor-tc-section { background:#fff; border:1px solid var(--tor-border); border-radius:14px; overflow:hidden; margin-bottom:1.5rem; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
+        .tor-tc-section-title { padding:1rem 1.25rem; border-bottom:1px solid var(--tor-border); font-size:0.88rem; font-weight:700; color:#1e293b; background:#fff7ed; }
+
+        /* Modal */
+        .tor-modal-overlay {
+            position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999;
+            display:none; align-items:center; justify-content:center; padding:1rem;
+        }
+        .tor-modal {
+            background:#fff; border-radius:16px; width:100%; max-width:780px;
+            max-height:90vh; display:flex; flex-direction:column; overflow:hidden;
+            box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);
+        }
+        .tor-modal-hdr {
+            padding:1.1rem 1.5rem; background:linear-gradient(135deg, #1e293b, #ea580c);
+            color:#fff; display:flex; align-items:center; justify-content:space-between;
+        }
+        .tor-modal-body { padding:1.25rem 1.5rem; overflow-y:auto; flex:1; }
+        .tor-modal-ftr { padding:1rem 1.5rem; border-top:1px solid var(--tor-border); display:flex; justify-content:space-between; align-items:center; background:#f8fafc; }
+
+        .prod-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(155px, 1fr)); gap:0.6rem; max-height:210px; overflow-y:auto; padding:2px; }
+        .prod-card {
+            display:flex; flex-direction:column; gap:0.2rem; padding:0.65rem 0.8rem;
+            border:2px solid var(--tor-border); border-radius:10px; cursor:pointer;
+            background:#fff; position:relative; transition:all 0.15s;
+        }
+        .prod-card:hover { border-color:var(--tor-primary); background:#fff7ed; }
+        .prod-card.selected { border-color:var(--tor-emerald); background:rgba(16,185,129,0.08); }
+        .prod-card-name { font-size:0.8rem; font-weight:700; color:#1e293b; }
+        .prod-card-price { font-size:0.72rem; color:var(--tor-slate); }
+
+        .order-line {
+            display:grid; grid-template-columns: 1fr 90px 85px 110px 34px;
+            gap:0.55rem; align-items:center; padding:0.6rem 0.8rem;
+            border:1px solid var(--tor-border); border-radius:10px; margin-bottom:0.45rem;
+        }
+        .order-line input[type="number"] {
+            width:100%; padding:0.4rem 0.55rem; border:1px solid var(--tor-border);
+            border-radius:7px; font-size:0.83rem; text-align:right;
+        }
+        /* Flatpickr range styling */
+        .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange,
+        .flatpickr-day.selected:hover, .flatpickr-day.startRange:hover, .flatpickr-day.endRange:hover {
+            background: #10b981 !important;
+            border-color: #10b981 !important;
+            color: #fff !important;
+        }
+        .flatpickr-day.inRange {
+            background: #d1fae5 !important;
+            border-color: #d1fae5 !important;
+            color: #065f46 !important;
+            box-shadow: -5px 0 0 #d1fae5, 5px 0 0 #d1fae5 !important;
+        }
+    </style>
+</head>
+<body>
+<div class="dashboard-wrapper">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="globalSearch" placeholder="Search by dealer, product, city, salesperson…">
+            </div>
+            <div class="profile-section">
+                <span class="profile-name" id="profileName">Dealer Admin</span>
+                <div class="avatar" style="background:#ea580c; color:#fff;"><i class="fa-solid fa-user"></i></div>
+            </div>
+        </header>
+
+        <div class="content-body">
+            <!-- Page Header -->
+            <div class="tor-header">
+                <div>
+                    <div class="tor-badge-dealer" style="margin-bottom:0.6rem;">
+                        <i class="fas fa-handshake"></i> DEALER B2B RECORD
+                    </div>
+                    <h1 style="font-size:1.5rem;font-weight:800;margin:0;">Dealer Sales Order Record</h1>
+                    <p style="color:rgba(255,255,255,0.8);font-size:0.85rem;margin:0.25rem 0 0;">
+                        Track which dealer purchased which products, quantities, and order totals in real time
+                    </p>
+                </div>
+                <div style="display:flex; gap:0.65rem; flex-wrap:wrap; position:relative; z-index:2;">
+                    <button type="button" class="btn-tor-emerald" onclick="exportDealerRecordsExcel()">
+                        <i class="fas fa-file-excel"></i> Export Excel
+                    </button>
+                    <button type="button" class="btn-tor-primary" onclick="openAddModal()">
+                        <i class="fas fa-plus"></i> Add Records
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="tor-tabs">
+                <button type="button" class="tor-tab-btn active" id="tab-records" onclick="switchTab('records')">
+                    <i class="fas fa-list-ul"></i> Daily Records
+                </button>
+                <button type="button" class="tor-tab-btn" id="tab-summary" onclick="switchTab('summary')">
+                    <i class="fas fa-chart-bar"></i> Monthly Summary
+                </button>
+                <button type="button" class="tor-tab-btn" id="tab-weekly" onclick="switchTab('weekly')">
+                    <i class="fas fa-calendar-week"></i> Weekly Summary
+                </button>
+            </div>
+
+            <!-- TAB 1: DAILY RECORDS -->
+            <div id="panel-records">
+                <div class="tor-card" style="padding:1.25rem 1.5rem;">
+                    <div class="tor-filter-bar">
+                        <div class="tor-field">
+                            <label for="flt_date">Date</label>
+                            <input type="date" id="flt_date" onchange="filterChanged()">
+                        </div>
+                        <div class="tor-field">
+                            <label for="flt_dealer">Dealer</label>
+                            <select id="flt_dealer" onchange="filterChanged()">
+                                <option value="">All Dealers</option>
+                            </select>
+                        </div>
+                        <div class="tor-field">
+                            <label for="flt_salesperson">Salesperson</label>
+                            <select id="flt_salesperson" onchange="filterChanged()">
+                                <option value="">All Salespersons</option>
+                            </select>
+                        </div>
+                        <div class="tor-field">
+                            <label for="flt_product">Product / Category</label>
+                            <select id="flt_product" onchange="applyClientFilters()">
+                                <option value="">All Products</option>
+                            </select>
+                        </div>
+                        <div class="tor-field" style="flex:0 0 auto; min-width:auto;">
+                            <label>&nbsp;</label>
+                            <button type="button" class="btn-tor-secondary" onclick="clearFilters()">
+                                <i class="fas fa-rotate-left"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tor-stats-row">
+                    <div class="tor-stat"><div class="label">Order Items</div><div class="value orange" id="stat_count">—</div></div>
+                    <div class="tor-stat"><div class="label">Dealers</div><div class="value" id="stat_dealers">—</div></div>
+                    <div class="tor-stat"><div class="label">Total Qty</div><div class="value" id="stat_qty">—</div></div>
+                    <div class="tor-stat"><div class="label">Total Amount</div><div class="value emerald" id="stat_amount">—</div></div>
+                    <div class="tor-stat" style="cursor:pointer;" onclick="editMonthlyTarget()" title="Click to edit Monthly Target">
+                        <div class="label" style="display:flex;align-items:center;justify-content:center;gap:0.35rem;">
+                            <span>Monthly Target</span>
+                            <i class="fas fa-pen-to-square" style="color:var(--tor-primary);font-size:0.75rem;"></i>
+                        </div>
+                        <div class="value" id="stat_monthly_target" style="color:#2563eb;">₹50,00,000</div>
+                    </div>
+                    <div class="tor-stat">
+                        <div class="label">Remaining Target</div>
+                        <div class="value" id="stat_remaining_target" style="color:#d97706;">—</div>
+                    </div>
+                </div>
+
+                <div class="tor-card" style="padding:0; overflow:hidden;">
+                    <div class="tor-table-wrap">
+                        <table class="tor-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Date</th>
+                                    <th>Order ID</th>
+                                    <th>Dealer</th>
+                                    <th>City / District</th>
+                                    <th>Salesperson</th>
+                                    <th>Product</th>
+                                    <th>Unit Price</th>
+                                    <th>Qty</th>
+                                    <th>Final Amount</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recordsTableBody">
+                                <tr><td colspan="11" class="tor-loading"><i class="fas fa-circle-notch fa-spin"></i> Loading dealer sales records...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="recordsPaginationBar" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.85rem 1.25rem; border-top:1px solid var(--tor-border); background:#fff; font-size:0.8rem; color:#64748b;">
+                        <div id="recordsShowingText">Showing 0 to 0 of 0 entries</div>
+                        <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                            <select id="recordsPageSize" onchange="changeRecordsPageSize(this.value)" style="padding:0.3rem 0.6rem; border:1px solid #cbd5e1; border-radius:8px; font-size:0.78rem; color:#1e293b; background:#fff; cursor:pointer;">
+                                <option value="10">10 / page</option>
+                                <option value="25" selected>25 / page</option>
+                                <option value="50">50 / page</option>
+                                <option value="100">100 / page</option>
+                            </select>
+                            <div id="recordsPageBtns" style="display:flex; align-items:center; gap:0.25rem;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tor-tc-section" id="dailyDealerBreakdownSection" style="display:none;">
+                    <div class="tor-tc-section-title">
+                        <i class="fas fa-handshake" style="color:var(--tor-primary);margin-right:0.4rem;"></i>
+                        Dealer-wise Product Breakdown (Which Dealer Took Which Product &amp; Qty)
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Dealer</th>
+                                    <th>City</th>
+                                    <th>Products &amp; Qty Taken</th>
+                                    <th>Items</th>
+                                    <th>Total Qty</th>
+                                    <th>Total Amount (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dailyDealerBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: MONTHLY SUMMARY -->
+            <div id="panel-summary" style="display:none;">
+                <div class="tor-card" style="padding:1.25rem 1.5rem;">
+                    <div class="tor-filter-bar">
+                        <div class="tor-field">
+                            <label for="sum_dealer">Dealer</label>
+                            <select id="sum_dealer" onchange="loadSummary()">
+                                <option value="">All Dealers</option>
+                            </select>
+                        </div>
+                        <div class="tor-field">
+                            <label for="sum_month">Month</label>
+                            <select id="sum_month" onchange="loadSummary()"></select>
+                        </div>
+                        <div class="tor-field">
+                            <label for="sum_year">Year</label>
+                            <select id="sum_year" onchange="loadSummary()"></select>
+                        </div>
+                    </div>
+                </div>
+                <div class="tor-stats-row">
+                    <div class="tor-stat"><div class="label">Total Products Sold</div><div class="value orange" id="sum_stat_qty">—</div></div>
+                    <div class="tor-stat"><div class="label">Grand Total Amount</div><div class="value emerald" id="sum_stat_amount">—</div></div>
+                    <div class="tor-stat"><div class="label">Active Dealers</div><div class="value" id="sum_stat_dealers">—</div></div>
+                    <div class="tor-stat"><div class="label">Product Lines</div><div class="value" id="sum_stat_products">—</div></div>
+                </div>
+                <div class="tor-card" style="padding:0;overflow:hidden;">
+                    <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--tor-border);font-size:0.88rem;font-weight:700;color:#1e293b;">
+                        <i class="fas fa-boxes-stacked" style="color:var(--tor-primary);margin-right:0.4rem;"></i>Product-wise Breakdown
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead><tr><th>#</th><th>Product</th><th>Dealers</th><th>Qty Sold</th><th>Total Amount (₹)</th></tr></thead>
+                            <tbody id="summaryProductBody"><tr><td colspan="5" class="tor-loading"><i class="fas fa-circle-notch fa-spin"></i></td></tr></tbody>
+                            <tfoot><tr><td colspan="3">GRAND TOTAL</td><td id="sum_foot_qty">—</td><td id="sum_foot_amount">—</td></tr></tfoot>
+                        </table>
+                    </div>
+                </div>
+                <div class="tor-tc-section" id="summaryDealerSection" style="display:none;">
+                    <div class="tor-tc-section-title"><i class="fas fa-handshake" style="color:var(--tor-primary);margin-right:0.4rem;"></i>Dealer-wise Breakdown (Products &amp; Qty)</div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead><tr><th>#</th><th>Dealer</th><th>City</th><th>Products &amp; Qty Taken</th><th>Items</th><th>Total Qty</th><th>Total Amount (₹)</th></tr></thead>
+                            <tbody id="summaryDealerBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: WEEKLY SUMMARY -->
+            <div id="panel-weekly" style="display:none;">
+                <div class="tor-card" style="padding:1.25rem 1.5rem;">
+                    <div class="tor-filter-bar">
+                        <div class="tor-field" style="min-width:250px; max-width:300px;">
+                            <label for="wk_date_range"><i class="far fa-calendar-alt" style="margin-right:4px;"></i>Date Range</label>
+                            <input type="text" id="wk_date_range" placeholder="Select date range..." readonly style="cursor:pointer; background:#fff;">
+                        </div>
+                        <div class="tor-field">
+                            <label for="wk_dealer">Dealer</label>
+                            <select id="wk_dealer" onchange="loadWeeklySummary()">
+                                <option value="">All Dealers</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="tor-stats-row">
+                    <div class="tor-stat"><div class="label">Weekly Qty Sold</div><div class="value orange" id="wk_stat_qty">—</div></div>
+                    <div class="tor-stat"><div class="label">Weekly Amount</div><div class="value emerald" id="wk_stat_amount">—</div></div>
+                    <div class="tor-stat"><div class="label">Dealers Ordered</div><div class="value" id="wk_stat_dealers">—</div></div>
+                    <div class="tor-stat"><div class="label">Product Lines</div><div class="value" id="wk_stat_products">—</div></div>
+                </div>
+                <div class="tor-card" style="padding:0;overflow:hidden;">
+                    <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--tor-border);font-size:0.88rem;font-weight:700;color:#1e293b;">
+                        <i class="fas fa-boxes-stacked" style="color:var(--tor-primary);margin-right:0.4rem;"></i>Weekly Product-wise Breakdown
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead><tr><th>#</th><th>Product</th><th>Dealers</th><th>Qty Sold</th><th>Total Amount (₹)</th></tr></thead>
+                            <tbody id="weeklyProductBody"><tr><td colspan="5" class="tor-loading"><i class="fas fa-circle-notch fa-spin"></i></td></tr></tbody>
+                            <tfoot><tr><td colspan="3">WEEKLY TOTAL</td><td id="wk_foot_qty">—</td><td id="wk_foot_amount">—</td></tr></tfoot>
+                        </table>
+                    </div>
+                </div>
+                <div class="tor-tc-section" id="weeklyDealerSection" style="display:none;">
+                    <div class="tor-tc-section-title"><i class="fas fa-handshake" style="color:var(--tor-primary);margin-right:0.4rem;"></i>Weekly Dealer-wise Breakdown</div>
+                    <div style="overflow-x:auto;">
+                        <table class="tor-summary-table">
+                            <thead><tr><th>#</th><th>Dealer</th><th>City</th><th>Products &amp; Qty Taken</th><th>Items</th><th>Total Qty</th><th>Total Amount (₹)</th></tr></thead>
+                            <tbody id="weeklyDealerBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- Add Dealer Order Record Modal -->
+<div class="tor-modal-overlay" id="addRecordModal">
+    <div class="tor-modal">
+        <div class="tor-modal-hdr">
+            <div>
+                <h3 style="margin:0; font-size:1.05rem; font-weight:800;">Add Dealer Sales Order Record</h3>
+                <p style="margin:0.15rem 0 0; font-size:0.76rem; opacity:0.85;">Select a dealer → pick products → set quantities &amp; save</p>
+            </div>
+            <button type="button" onclick="closeAddModal()" style="background:none;border:none;color:#fff;font-size:1.25rem;cursor:pointer;">&times;</button>
+        </div>
+        <div class="tor-modal-body">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem; margin-bottom:1rem;">
+                <div class="tor-field">
+                    <label for="mdl_dealer">Dealer <span class="req">*</span></label>
+                    <select id="mdl_dealer"><option value="">Select Dealer...</option></select>
+                </div>
+                <div class="tor-field">
+                    <label for="mdl_advance">Advance Paid (₹)</label>
+                    <input type="number" id="mdl_advance" min="0" value="0">
+                </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.6rem;">
+                <div>
+                    <div style="font-size:0.74rem; font-weight:800; color:#1e293b; text-transform:uppercase; letter-spacing:0.04em;">SELECT PRODUCTS (CLICK TO ADD)</div>
+                    <div style="font-size:0.72rem; color:#64748b;">Click product cards to select. You can edit price for individual items in the list below.</div>
+                </div>
+                <div style="display:inline-flex; background:#f1f5f9; padding:0.2rem; border-radius:8px; gap:0.2rem;">
+                    <button type="button" id="btnModeB2B" onclick="setProductPriceMode('b2b')" style="padding:0.35rem 0.85rem; border:none; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer; background:var(--tor-primary); color:#fff;">B2B</button>
+                    <button type="button" id="btnModeB2C" onclick="setProductPriceMode('b2c')" style="padding:0.35rem 0.85rem; border:none; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer; background:transparent; color:#64748b;">B2C</button>
+                </div>
+            </div>
+            <div class="tor-field" style="margin-bottom:0.85rem;">
+                <input type="text" id="mdl_prod_search" placeholder="🔍 Search product name..." oninput="renderModalProducts()">
+            </div>
+            <div class="prod-grid" id="mdl_prod_grid" style="margin-bottom:1rem;"></div>
+            <div style="font-size:0.74rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:0.45rem;">Selected Products</div>
+            <div id="mdl_order_lines"></div>
+        </div>
+        <div class="tor-modal-ftr">
+            <div style="font-size:0.85rem; font-weight:700; color:#1e293b;">Grand Total: <span id="mdl_grand_total" style="color:var(--tor-primary);">₹0.00</span></div>
+            <div style="display:flex; gap:0.5rem;">
+                <button type="button" class="btn-tor-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="button" class="btn-tor-primary" id="btnSaveDealerRecord" onclick="saveDealerOrderRecord()">
+                    <i class="fas fa-check"></i> Save Order
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="../../js/config.js"></script>
+<script src="../../js/components.js"></script>
+<script src="js/sales-order-record.js"></script>
+</body>
+</html>

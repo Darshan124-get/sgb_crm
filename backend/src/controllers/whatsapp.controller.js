@@ -54,11 +54,13 @@ const receiveMessage = async (req, res) => {
         if (value.statuses) {
           for (const statusObj of value.statuses) {
             const { id, status, errors } = statusObj;
+            let errorReason = null;
             if (status === 'failed' || errors) {
+              errorReason = errors?.[0]?.error_data?.details || errors?.[0]?.message || errors?.[0]?.title || 'Delivery failed';
               logger.error(`[WhatsApp Status Webhook] Message ${id} FAILED: ${JSON.stringify(statusObj)}`);
             }
             try {
-              await messageService.updateMessageStatus(id, status);
+              await messageService.updateMessageStatus(id, status, errorReason);
               logger.info(`Message ${id} status updated to ${status}`);
               if (status === 'delivered' || status === 'read') {
                 deliveryNotifier.emit(`delivered:${id}`, status);
@@ -404,6 +406,7 @@ const sendReply = async (req, res) => {
     const category = mimeType ? (mimeType.startsWith('image') ? 'image' : (mimeType.startsWith('video') ? 'video' : (mimeType.startsWith('audio') ? 'audio' : 'document'))) : null;
 
     // 1. Handle Media Sending
+    let sendResult = null;
     if (mediaData && category) {
       let mediaId;
       let mediaBuffer = null;
@@ -422,13 +425,15 @@ const sendReply = async (req, res) => {
       }
 
       const waPhone = formatForWhatsApp(phone);
-      await whatsappService.sendMediaMessage(waPhone, mediaId, category, message, replyToMessageId, staffUserId, mediaBuffer, mimeType, qrName, cleanReplyToChatId);
+      sendResult = await whatsappService.sendMediaMessage(waPhone, mediaId, category, message, replyToMessageId, staffUserId, mediaBuffer, mimeType, qrName, cleanReplyToChatId);
     }
     // 2. Handle Text Sending
     else if (message) {
       const waPhone = formatForWhatsApp(phone);
-      await whatsappService.sendMessage(waPhone, message, replyToMessageId, staffUserId, qrName, cleanReplyToChatId);
+      sendResult = await whatsappService.sendMessage(waPhone, message, replyToMessageId, staffUserId, qrName, cleanReplyToChatId);
     }
+
+    const waMessageId = sendResult?.messages?.[0]?.id || null;
 
     // Auto-pause active chatbot session when human agent sends a manual reply
     try {
@@ -445,7 +450,7 @@ const sendReply = async (req, res) => {
       logger.warn('Error marking messages as read on reply:', readErr.message);
     }
 
-    res.json({ success: true });
+    res.json({ success: true, waMessageId, status: 'sent' });
   } catch (err) {
     logger.error('API Error (sendReply):', err);
     res.status(500).json({ error: 'Failed to send message: ' + err.message, stack: err.stack });
@@ -678,7 +683,7 @@ const deleteQuickReply = async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM whatsapp_quick_replies WHERE id=?', [id]);
-    res.json({ success: true });
+    res.json({ success: true, waMessageId, status: 'sent' });
   } catch (err) {
     logger.error('Error deleting quick reply:', err.message);
     res.status(500).json({ error: 'Failed to delete quick reply' });
@@ -689,7 +694,7 @@ const markRead = async (req, res) => {
   try {
     const { phone } = req.params;
     await messageService.markMessagesAsRead(phone);
-    res.json({ success: true });
+    res.json({ success: true, waMessageId, status: 'sent' });
   } catch (err) {
     logger.error('Error in markRead:', err.message);
     res.status(500).json({ error: 'Failed to mark messages as read' });
@@ -700,7 +705,7 @@ const markUnread = async (req, res) => {
   try {
     const { phone } = req.params;
     await messageService.markMessagesAsUnread(phone);
-    res.json({ success: true });
+    res.json({ success: true, waMessageId, status: 'sent' });
   } catch (err) {
     logger.error('Error in markUnread:', err.message);
     res.status(500).json({ error: 'Failed to mark messages as unread' });
@@ -1360,6 +1365,40 @@ const exportBulkChats = async (req, res) => {
   }
 };
 
+/**
+ * Real-time SSE stream for WhatsApp message status ticks (SENT / DELIVERED / READ / FAILED)
+ */
+const streamEvents = (req, res) => {
+  const { whatsappEvents } = require('../services/whatsappEvents');
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
+
+  const onEvent = (payload) => {
+    try {
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    } catch (e) { /* client disconnected */ }
+  };
+
+  whatsappEvents.on('event', onEvent);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch (e) { /* client disconnected */ }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    whatsappEvents.off('event', onEvent);
+  });
+};
+
 module.exports = {
   exportChat,
   exportBulkChats,
@@ -1368,6 +1407,7 @@ module.exports = {
   getCustomers,
   getHistory,
   sendReply,
+  streamEvents,
   getMedia,
   getMetaMedia,
   deleteMessage,

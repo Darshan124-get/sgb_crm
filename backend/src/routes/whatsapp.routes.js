@@ -4,6 +4,7 @@ const whatsappController = require('../controllers/whatsapp.controller');
 const { authenticateToken } = require('../middleware/auth.middleware');
 
 // Protected Internal API Endpoints
+router.get('/events', authenticateToken, whatsappController.streamEvents);
 router.get('/customers', authenticateToken, whatsappController.getCustomers);
 router.put('/customers/:phone/read', authenticateToken, whatsappController.markRead);
 router.put('/customers/:phone/unread', authenticateToken, whatsappController.markUnread);

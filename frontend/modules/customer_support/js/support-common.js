@@ -997,8 +997,12 @@
             nameEl.textContent = userName;
         }
         const avatarEl = profileSec.querySelector('.avatar');
-        if (avatarEl && !avatarEl.querySelector('span')) {
-            avatarEl.innerHTML = `<span style="font-weight:700;font-size:0.9rem;">${initial}</span>`;
+        if (avatarEl && !avatarEl.querySelector('img') && !avatarEl.querySelector('span')) {
+            if (user.avatar_url) {
+                avatarEl.innerHTML = `<img src="${user.avatar_url}" alt="${userName}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+            } else {
+                avatarEl.innerHTML = `<span style="font-weight:700;font-size:0.9rem;">${initial}</span>`;
+            }
         }
 
         if (!profileSec.dataset.profileBound) {

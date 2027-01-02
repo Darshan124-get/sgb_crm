@@ -16,28 +16,20 @@
     <div id="sidebar-container"></div>
     <main class="main-content">
         <header class="topbar">
-            <div style="display:flex; align-items:center; gap:1rem;">
-                <i class="fa-solid fa-bars" style="font-size:1.2rem; color:#64748b; cursor:pointer;"></i>
-                <h1 style="font-size:1.1rem; font-weight:800; color:#1e293b; margin:0;" id="welcomeMessage">Admin Control Tower</h1>
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="globalSearch" placeholder="Search dashboard...">
             </div>
             <div class="profile-section">
-                <div class="notif-bell" style="margin-right:1rem;position:relative;cursor:pointer;">
-                    <i class="far fa-bell" style="font-size:1.2rem;color:#6b7280;"></i>
-                    <span id="notifBadge" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;border-radius:50%;width:14px;height:14px;font-size:8px;display:flex;align-items:center;justify-content:center;font-weight:700;">0</span>
-                </div>
-                <div class="notif-envelope" style="margin-right:1.5rem;position:relative;cursor:pointer;">
-                    <i class="far fa-envelope" style="font-size:1.2rem;color:#6b7280;"></i>
-                    <span id="msgBadge" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;border-radius:50%;width:14px;height:14px;font-size:8px;display:flex;align-items:center;justify-content:center;font-weight:700;">0</span>
-                </div>
-                <div style="text-align:right;">
-                    <p class="profile-name" id="profileName" style="margin:0; line-height:1.2; font-size:0.8rem;">Administrator</p>
-                    <p style="margin:0; font-size:0.65rem; color:#64748b; font-weight:600;">Super Admin</p>
-                </div>
+                <span class="profile-name" id="profileName">Administrator</span>
                 <div class="avatar"><i class="fa-solid fa-user"></i></div>
             </div>
         </header>
 
         <div class="dashboard-grid-container">
+            <div style="margin-bottom:0.75rem;">
+                <h1 style="font-size:1.35rem; font-weight:800; color:#1e293b; margin:0;" id="welcomeMessage">Admin Control Tower</h1>
+            </div>
             <!-- Control Bar Row -->
             <div class="control-bar">
                 <div style="display:flex; align-items:center; gap:0.75rem;">

@@ -10,9 +10,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Elements
     const addCampaignBtn = document.getElementById('addCampaignBtn');
     const refreshDataBtn = document.getElementById('refreshDataBtn');
+    const syncMetaCampaignsBtn = document.getElementById('syncMetaCampaignsBtn');
     const globalModal = document.getElementById('globalModal');
     const campaignTableBody = document.getElementById('campaignTableBody');
     let campaignsList = [];
+    let metaCampaignsList = [];
     let visibleCampaigns = [];
     const selectedCampaignIds = new Set();
     const fltMonth = document.getElementById('fltCampaignMonth');
@@ -60,11 +62,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const q = (globalSearch?.value || '').trim().toLowerCase();
         const filtered = campaignsList.filter(c => {
             if (q) {
-                const hay = `${c.campaign_id || ''} ${c.tag_line || ''} ${c.product_name || ''}`.toLowerCase();
+                const hay = `${c.campaign_id || ''} ${c.meta_campaign_name || ''} ${c.tag_line || ''} ${c.product_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             if (m || y) {
-                const dt = c.created_at ? new Date(c.created_at) : null;
+                const dateSrc = c.meta_created_time || c.created_at;
+                const dt = dateSrc ? new Date(dateSrc) : null;
                 if (!dt || isNaN(dt.getTime())) return false;
                 if (m && (dt.getMonth() + 1) !== Number(m)) return false;
                 if (y && dt.getFullYear() !== Number(y)) return false;
@@ -93,6 +96,59 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (refreshDataBtn) {
         refreshDataBtn.addEventListener('click', loadCampaigns);
+    }
+    if (syncMetaCampaignsBtn) {
+        syncMetaCampaignsBtn.addEventListener('click', syncCampaignsFromMeta);
+    }
+
+    async function fetchMetaCampaignOptions(force = false) {
+        if (!force && metaCampaignsList.length > 0) return metaCampaignsList;
+        try {
+            const res = await fetch(`${window.API_URL}/campaigns/meta-campaigns`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok && data.success && Array.isArray(data.campaigns)) {
+                metaCampaignsList = data.campaigns;
+            }
+        } catch (err) {
+            console.error('Error fetching Meta campaigns list:', err);
+        }
+        return metaCampaignsList;
+    }
+
+    async function syncCampaignsFromMeta() {
+        if (!syncMetaCampaignsBtn) return;
+        const origHtml = syncMetaCampaignsBtn.innerHTML;
+        syncMetaCampaignsBtn.disabled = true;
+        syncMetaCampaignsBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Syncing Meta...';
+        try {
+            const res = await fetch(`${window.API_URL}/campaigns/sync-meta`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                metaCampaignsList = [];
+                await loadCampaigns();
+                if (typeof window.showAlert === 'function') {
+                    window.showAlert('Meta Sync Complete', data.message || 'Campaigns synced from Meta!', 'success');
+                } else {
+                    alert(data.message || 'Campaigns synced from Meta!');
+                }
+            } else {
+                const msg = data.error || 'Failed to sync Meta campaigns';
+                if (typeof window.showAlert === 'function') window.showAlert('Error', msg, 'error');
+                else alert(msg);
+            }
+        } catch (err) {
+            console.error(err);
+            if (typeof window.showAlert === 'function') window.showAlert('Error', 'Server connection error', 'error');
+            else alert('Server connection error');
+        } finally {
+            syncMetaCampaignsBtn.disabled = false;
+            syncMetaCampaignsBtn.innerHTML = origHtml;
+        }
     }
 
     // Close Modal on outside click
@@ -123,24 +179,50 @@ document.addEventListener('DOMContentLoaded', () => {
         updateSelectedButtons();
         if (selectAllChk) selectAllChk.checked = false;
         if (!campaigns || campaigns.length === 0) {
-            campaignTableBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #64748b;">No campaigns found.</td></tr>`;
+            campaignTableBody.innerHTML = `<tr><td colspan="11" style="text-align: center; color: #64748b;">No campaigns found.</td></tr>`;
             return;
         }
 
-        campaignTableBody.innerHTML = campaigns.map(c => `
+        const fmtCampDate = (val) => {
+            if (!val) return '-';
+            const d = new Date(val);
+            if (isNaN(d.getTime())) return '-';
+            return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const renderMetaStatusBadge = (metaStatus) => {
+            const ms = String(metaStatus || '').trim().toUpperCase();
+            if (!ms) return `<span style="color:#94a3b8; font-size:0.68rem; font-weight:600;">Not Linked</span>`;
+            const isOn = ms === 'ACTIVE';
+            const bg = isOn ? '#dcfce7' : '#fee2e2';
+            const color = isOn ? '#166534' : '#991b1b';
+            const shortLabel = isOn ? 'ON' : (ms === 'PAUSED' || ms === 'CAMPAIGN_PAUSED' ? 'OFF' : ms.replace(/_/g, ' '));
+            return `<span class="badge" title="${ms}" style="background:${bg}; color:${color};">${shortLabel}</span>`;
+        };
+
+        campaignTableBody.innerHTML = campaigns.map(c => {
+            const createdTxt = fmtCampDate(c.meta_created_time || c.created_at);
+            const endedTxt = c.meta_stop_time
+                ? fmtCampDate(c.meta_stop_time)
+                : (String(c.meta_status || '').toUpperCase() === 'ACTIVE' ? '<span style="color:#059669; font-weight:600;">Ongoing</span>' : '-');
+            return `
             <tr>
                 <td style="text-align:center;">
-                    <input type="checkbox" class="camp-row-chk" value="${c.id}" aria-label="Select campaign ${c.campaign_id}" ${selectedCampaignIds.has(c.id) ? 'checked' : ''} onchange="window.toggleCampaignSelect(${c.id}, this.checked)" style="cursor:pointer; width:15px; height:15px;">
+                    <input type="checkbox" class="camp-row-chk" value="${c.id}" aria-label="Select campaign ${c.campaign_id}" ${selectedCampaignIds.has(c.id) ? 'checked' : ''} onchange="window.toggleCampaignSelect(${c.id}, this.checked)" style="cursor:pointer; width:14px; height:14px;">
                 </td>
-                <td style="font-weight: 600; color: #1e293b;">${c.campaign_id}</td>
-                <td>${c.tag_line || ''}</td>
-                <td><span style="font-weight: 600; color: #059669;">${c.product_name || '-'}</span></td>
-                <td style="font-weight: 500;">₹${parseFloat(c.ad_spend || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td style="font-weight: 600; color: #1e293b; font-size:0.7rem; white-space:nowrap;">${c.campaign_id}</td>
+                <td style="font-weight: 600; color: #0f172a; max-width:155px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${(c.meta_campaign_name || '-').replace(/"/g, '&quot;')}">${c.meta_campaign_name || '-'}</td>
+                <td style="max-width:195px; line-height:1.25; word-break:break-word;">${c.tag_line || ''}</td>
+                <td style="white-space:nowrap;"><span style="font-weight: 600; color: #059669;">${c.product_name || '-'}</span></td>
+                <td style="font-weight: 600; white-space:nowrap;">₹${parseFloat(c.ad_spend || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td style="white-space:nowrap; color:#475569;">${createdTxt}</td>
+                <td style="white-space:nowrap; color:#475569;">${endedTxt}</td>
                 <td>
-                    <span class="badge badge-${c.status}">
-                        ${c.status.toUpperCase()}
+                    <span class="badge badge-${c.status}" title="${c.status === 'active' ? 'ON (ACTIVE)' : 'OFF (DEACTIVE)'}">
+                        ${c.status === 'active' ? 'ON' : 'OFF'}
                     </span>
                 </td>
+                <td>${renderMetaStatusBadge(c.meta_status)}</td>
                 <td class="action-btns" style="white-space:nowrap;">
                     <button onclick="window.exportCampaignLeads(${c.id}, 'xlsx')" title="Export Leads (Excel)" style="color:#10b981;"><i class="fas fa-file-excel"></i></button>
                     <button onclick="window.exportCampaignLeads(${c.id}, 'csv')" title="Export Leads (CSV)" style="color:#0284c7;"><i class="fas fa-file-csv"></i></button>
@@ -152,7 +234,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <button onclick="window.deleteCampaign(${c.id})" title="Delete" style="color:#ef4444;"><i class="fas fa-trash-alt"></i></button>
                 </td>
             </tr>
-        `).join('');
+        `;
+        }).join('');
     }
 
     function openCampaignModal(campaign = null) {
@@ -168,9 +251,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="modal-body">
                     <form id="campaignForm">
                         <input type="hidden" id="c_id" value="${isEdit ? campaign.id : ''}">
+                        <input type="hidden" id="c_meta_campaign_id" value="${isEdit ? (campaign.meta_campaign_id || '') : ''}">
+                        <div class="form-group" style="margin-bottom: 1rem; padding: 0.85rem; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 0.65rem;">
+                            <label for="c_meta_picker" style="display:block; margin-bottom:0.4rem; font-weight:700; font-size:0.82rem; color:#1e40af;">
+                                <i class="fab fa-meta"></i> Pick / Link Meta Campaign (Auto-fills ID, Spend, Product, Status & Syncs Chatbot Flow)
+                            </label>
+                            <select id="c_meta_picker" class="form-control-premium" style="width:100%; padding:0.65rem; border:1px solid #93c5fd; border-radius:0.5rem; background:#fff; font-size:0.85rem;">
+                                <option value="">Loading Meta campaigns...</option>
+                            </select>
+                        </div>
                         <div class="form-group" style="margin-bottom: 1rem;">
-                            <label for="c_campaign_id" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Campaign ID</label>
-                            <input type="text" id="c_campaign_id" class="form-control-premium" value="${isEdit ? campaign.campaign_id : ''}" required style="width:100%; padding:0.75rem; border:1px solid #cbd5e1; border-radius:0.5rem;" ${isEdit ? 'readonly' : ''}>
+                            <label for="c_campaign_id" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Campaign ID (Meta Campaign ID)</label>
+                            <input type="text" id="c_campaign_id" class="form-control-premium" value="${isEdit ? campaign.campaign_id : ''}" required style="width:100%; padding:0.75rem; border:1px solid #cbd5e1; border-radius:0.5rem;">
                         </div>
                         <div class="form-group" style="margin-bottom: 1rem;">
                             <label for="c_tag_line" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Tag Line / Text</label>
@@ -184,19 +276,17 @@ document.addEventListener('DOMContentLoaded', () => {
                             <label for="c_ad_spend" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Ad Spend Amount (₹)</label>
                             <input type="number" step="0.01" id="c_ad_spend" class="form-control-premium" value="${isEdit ? (campaign.ad_spend || 0) : ''}" style="width:100%; padding:0.75rem; border:1px solid #cbd5e1; border-radius:0.5rem;">
                         </div>
-                        ${isEdit ? `
                         <div class="form-group" style="margin-bottom: 1rem;">
                             <label for="c_status" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Status</label>
                             <select id="c_status" class="form-control-premium" style="width:100%; padding:0.75rem; border:1px solid #cbd5e1; border-radius:0.5rem;">
-                                <option value="active" ${campaign.status === 'active' ? 'selected' : ''}>Active</option>
-                                <option value="deactive" ${campaign.status === 'deactive' ? 'selected' : ''}>Deactive</option>
+                                <option value="active" ${(!isEdit || campaign.status === 'active') ? 'selected' : ''}>Active</option>
+                                <option value="deactive" ${(isEdit && campaign.status === 'deactive') ? 'selected' : ''}>Deactive</option>
                             </select>
                         </div>
-                        ` : ''}
                         
                         <div class="form-group" style="margin-bottom: 1rem; border-top: 1px solid #e2e8f0; padding-top: 1rem;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                                <label style="font-weight:600; font-size:0.875rem;">Auto Replies Sequence</label>
+                                <span style="font-weight:600; font-size:0.875rem; color:#1e293b;">Auto Replies Sequence</span>
                                 <button type="button" class="btn btn-outline" onclick="window.addAutoReplyBlock()" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;"><i class="fas fa-plus"></i> Add Reply</button>
                             </div>
                             <div id="autoRepliesContainer" style="display: flex; flex-direction: column; gap: 0.75rem;">
@@ -215,6 +305,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
         globalModal.innerHTML = html;
         globalModal.classList.add('show');
+
+        fetchMetaCampaignOptions().then(list => {
+            const picker = document.getElementById('c_meta_picker');
+            if (!picker) return;
+            if (!list.length) {
+                picker.innerHTML = '<option value="">-- No Meta campaigns found (enter manually) --</option>';
+                return;
+            }
+            const currentMetaId = isEdit ? (campaign.meta_campaign_id || campaign.campaign_id || '') : '';
+            picker.innerHTML = '<option value="">-- Select Meta Campaign to auto-fill / replace ID --</option>' +
+                list.map(m => `<option value="${m.meta_id}" ${m.meta_id === currentMetaId ? 'selected' : ''}>${m.name} (${m.meta_id}) • ${m.effective_status} • ₹${Number(m.ad_spend || 0).toLocaleString('en-IN')}</option>`).join('');
+
+            picker.addEventListener('change', () => {
+                const m = list.find(x => x.meta_id === picker.value);
+                if (!m) return;
+                document.getElementById('c_campaign_id').value = m.meta_id;
+                document.getElementById('c_meta_campaign_id').value = m.meta_id;
+                document.getElementById('c_ad_spend').value = m.ad_spend || 0;
+                const statusEl = document.getElementById('c_status');
+                if (statusEl) statusEl.value = m.crm_status || 'active';
+                const prodEl = document.getElementById('c_product_name');
+                if (prodEl && (!prodEl.value.trim() || !isEdit) && m.product_name) {
+                    prodEl.value = m.product_name;
+                }
+                const tagEl = document.getElementById('c_tag_line');
+                if (tagEl && !tagEl.value.trim()) {
+                    tagEl.value = m.tag_line || m.name;
+                }
+            });
+        });
 
         document.getElementById('campaignForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -624,13 +744,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function saveCampaign(isEdit) {
         const id = document.getElementById('c_id').value;
-        const campaign_id = document.getElementById('c_campaign_id').value;
+        const campaign_id = document.getElementById('c_campaign_id').value.trim();
+        const meta_campaign_id = (document.getElementById('c_meta_campaign_id')?.value || '').trim() || null;
         const tag_line = document.getElementById('c_tag_line').value;
         const product_name = document.getElementById('c_product_name').value.trim();
         const ad_spend = parseFloat(document.getElementById('c_ad_spend').value) || 0;
-        const status = isEdit ? document.getElementById('c_status').value : 'active';
+        const status = document.getElementById('c_status')?.value || 'active';
 
-        const payload = { campaign_id, tag_line, product_name, ad_spend, status, auto_replies: window.currentAutoReplies };
+        const payload = { campaign_id, meta_campaign_id, tag_line, product_name, ad_spend, status, auto_replies: window.currentAutoReplies };
         const url = isEdit ? `${window.API_URL}/campaigns/${id}` : `${window.API_URL}/campaigns`;
         const method = isEdit ? 'PUT' : 'POST';
 
@@ -645,12 +766,14 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             if (res.ok) {
+                const resData = await res.json().catch(() => ({}));
                 closeModal();
                 loadCampaigns();
+                const syncNote = resData.chatbot_nodes_synced > 0 ? ` (${resData.chatbot_nodes_synced} Chatbot Flow(s) synced!)` : '';
                 if (typeof window.showAlert === 'function') {
-                    window.showAlert('Success', isEdit ? 'Campaign updated successfully!' : 'Campaign created successfully!', 'success');
+                    window.showAlert('Success', (isEdit ? 'Campaign updated successfully!' : 'Campaign created successfully!') + syncNote, 'success');
                 } else {
-                    alert(isEdit ? 'Campaign updated successfully!' : 'Campaign created successfully!');
+                    alert((isEdit ? 'Campaign updated successfully!' : 'Campaign created successfully!') + syncNote);
                 }
             } else {
                 let errMsg = 'Failed to save campaign';

@@ -2057,8 +2057,9 @@ async function initLeadList(filters = {}, page = 1) {
         if (!Array.isArray(window._cachedCampaignsList)) return;
 
         const formatOpt = (c) => {
-            const tag = c.tag_line || '';
-            return `<option value="${c.id}">${c.campaign_id} - ${tag.substring(0, 30)}${tag.length > 30 ? '...' : ''}</option>`;
+            const cname = (c.meta_campaign_name || c.campaign_id || '').trim();
+            const label = cname.length > 60 ? cname.substring(0, 60) + '...' : cname;
+            return `<option value="${c.id}" title="${cname.replace(/"/g, '&quot;')}">${label}</option>`;
         };
 
         const activeCampaigns = window._cachedCampaignsList.filter(c => (c.status || '').toLowerCase() === 'active');
@@ -2229,7 +2230,7 @@ async function initLeadList(filters = {}, page = 1) {
         };
     }
 
-    tbody.innerHTML = '<tr><td colspan="13" class="loading-state"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading leads...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="14" class="loading-state"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading leads...</td></tr>';
 
     window.currentBaseFilters = filters; // Original context (e.g. {assigned_to: NULL})
     window.currentLeadsPage = page;
@@ -2294,7 +2295,7 @@ async function initLeadList(filters = {}, page = 1) {
         }
 
         if (!leads || leads.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="13" class="empty-state">No leads available.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="14" class="empty-state">No leads available.</td></tr>';
             // Clear pagination controls if empty
             const pagContainer = document.getElementById('leadsPagination');
             if (pagContainer) pagContainer.style.display = 'none';
@@ -2453,10 +2454,11 @@ async function initLeadList(filters = {}, page = 1) {
                 `;
             }
 
+            const campNameText = (lead.campaign_name || '').trim();
             return `
             <tr id="lead-row-${lead.lead_id}" onclick="viewLeadDetails(${lead.lead_id})" style="cursor:pointer;">
-                <td onclick="event.stopPropagation()" style="text-align: center; width: 38px; padding: 0.5rem 0.25rem;"><input type="checkbox" class="lead-checkbox" data-id="${lead.lead_id}" ${isChecked} onclick="event.stopPropagation(); toggleLeadSelection(this)"></td>
-                <td style="text-align: center; font-weight: 600; color: #64748b; font-size: 0.78rem;">${slNo}</td>
+                <td onclick="event.stopPropagation()" style="text-align: center; width: 30px; padding: 0.4rem 0.2rem;"><input type="checkbox" class="lead-checkbox" data-id="${lead.lead_id}" ${isChecked} onclick="event.stopPropagation(); toggleLeadSelection(this)"></td>
+                <td style="text-align: center; font-weight: 600; color: #64748b; font-size: 0.72rem;">${slNo}</td>
                 <td title="${rawName}">
                     <div class="name-cell">
                         <div class="name-initial">${nameInitial}</div>
@@ -2466,7 +2468,10 @@ async function initLeadList(filters = {}, page = 1) {
                         </div>
                     </div>
                 </td>
-                <td style="text-align: center;"><span class="${statusClass}" style="white-space: nowrap; font-size: 0.72rem; padding: 0.2rem 0.5rem;">${displayStatus}</span></td>
+                <td title="${campNameText || '-'}">
+                    <div class="cell-truncate" style="font-size: 0.71rem; font-weight: 600; color: ${campNameText ? '#1e40af' : '#94a3b8'};">${campNameText || '-'}</div>
+                </td>
+                <td style="text-align: center;"><span class="${statusClass}" style="white-space: nowrap; font-size: 0.66rem; padding: 0.16rem 0.4rem;">${displayStatus}</span></td>
                 <td style="text-align: center;">${scoreBadgeHtml}</td>
                 <td style="text-align: center;">${priorityBadgeHtml}</td>
                 <td title="${lead.state || '-'}"><div class="cell-truncate" style="font-size: 0.78rem; color: #475569;">${lead.state || '-'}</div></td>
@@ -2816,7 +2821,7 @@ window.openBulkAssignModal = async function () {
                 ${warningHtml}
 
                 <div class="form-group" style="margin-bottom: 1.5rem; position: relative;">
-                    <label style="display: block; margin-bottom: 0.5rem; color: #475569; font-weight: 700; font-size: 0.85rem;">SELECT TEAM MEMBER</label>
+                    <label for="bulkStaffSearchInput" style="display: block; margin-bottom: 0.5rem; color: #475569; font-weight: 700; font-size: 0.85rem;">SELECT TEAM MEMBER</label>
                     <div style="position: relative;">
                         <i class="fas fa-search" style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 0.85rem; pointer-events: none;"></i>
                         <input type="text" id="bulkStaffSearchInput" autocomplete="off" placeholder="Type staff name or language to search..." oninput="window.filterBulkStaffSearch()" style="width: 100%; border: 1px solid #cbd5e1; padding: 0.6rem 2.2rem 0.6rem 2.25rem; border-radius: 8px; font-size: 0.9rem; outline: none;">
@@ -4018,11 +4023,11 @@ window.rescheduleCallFromDetails = function () {
     const content = `
         <div style="padding: 1rem;">
             <div class="form-group">
-                <label>Next Call Date & Time</label>
+                <label for="rescheduleDate">Next Call Date & Time</label>
                 <input type="text" id="rescheduleDate" class="form-control-premium flatpickr-input" style="width: 100%;" placeholder="Select Date & Time">
             </div>
             <div class="form-group" style="margin-top: 1rem;">
-                <label>Reason / Note</label>
+                <label for="rescheduleNote">Reason / Note</label>
                 <textarea id="rescheduleNote" class="form-control-premium" placeholder="Reminder for next call..." style="width: 100%; height: 80px;"></textarea>
             </div>
             <div style="margin-top: 1.5rem; display: flex; gap: 1rem;">
@@ -5194,7 +5199,7 @@ window.openPasswordResetOtpModal = function (options = {}) {
 
                 <!-- Password Inputs -->
                 <div style="margin-bottom: 1rem;">
-                    <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 0.4rem;">New Password</label>
+                    <label for="otpNewPasswordInput" style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 0.4rem;">New Password</label>
                     <div style="position: relative;">
                         <input type="password" id="otpNewPasswordInput" placeholder="Enter new password (min 6 chars)" style="width: 100%; padding: 0.65rem 2.5rem 0.65rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
                         <i class="fas fa-eye" id="toggleNewPwdEye" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; cursor: pointer;"></i>
@@ -5202,7 +5207,7 @@ window.openPasswordResetOtpModal = function (options = {}) {
                 </div>
 
                 <div style="margin-bottom: 1.25rem;">
-                    <label style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 0.4rem;">Confirm Password</label>
+                    <label for="otpConfirmPasswordInput" style="display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 0.4rem;">Confirm Password</label>
                     <div style="position: relative;">
                         <input type="password" id="otpConfirmPasswordInput" placeholder="Re-enter new password" style="width: 100%; padding: 0.65rem 2.5rem 0.65rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; outline: none; box-sizing: border-box;">
                         <i class="fas fa-eye" id="toggleConfirmPwdEye" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; cursor: pointer;"></i>
@@ -7722,12 +7727,22 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         return `${map[cat] || 'Champion'} · ${medal}`;
     }
 
+    function getCelStorageKey(kind, eventKey) {
+        let uid = 'u';
+        try {
+            const u = JSON.parse(localStorage.getItem('user') || '{}');
+            uid = u.user_id || u.id || 'u';
+        } catch (_) {}
+        return `sgb_cel_${kind}_${uid}_${eventKey}`;
+    }
+
     async function apiPost(path, body) {
         const token = localStorage.getItem('token');
         if (!token || !window.API_URL) return;
         try {
             await fetch(`${window.API_URL}${path}`, {
                 method: 'POST',
+                keepalive: true,
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${token}`
@@ -7910,8 +7925,11 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         document.body.appendChild(modal);
 
         const closeAndMark = async () => {
+            if (!String(data.event_key || '').startsWith('PREVIEW-')) {
+                try { localStorage.setItem(getCelStorageKey('winners', data.event_key), '1'); } catch (_) {}
+            }
             modal.remove();
-            await apiPost('/reports/leaderboard/celebration/seen', { event_key: data.event_key });
+            apiPost('/reports/leaderboard/celebration/seen', { event_key: data.event_key });
             if (onDone) onDone();
         };
         modal.querySelector('#sgbCelCloseBtn').addEventListener('click', closeAndMark);
@@ -7954,8 +7972,11 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
         document.body.appendChild(modal);
 
         const dismiss = async () => {
+            if (!String(data.event_key || '').startsWith('PREVIEW-')) {
+                try { localStorage.setItem(getCelStorageKey('composer', data.event_key), '1'); } catch (_) {}
+            }
             modal.remove();
-            await apiPost('/reports/leaderboard/celebration/message', { event_key: data.event_key, dismiss: true });
+            apiPost('/reports/leaderboard/celebration/message', { event_key: data.event_key, dismiss: true });
             if (onDone) onDone();
         };
         modal.querySelector('#sgbCompCloseBtn').addEventListener('click', dismiss);
@@ -7973,6 +7994,9 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
             btn.disabled = true;
             btn.textContent = 'Sending...';
             await apiPost('/reports/leaderboard/celebration/message', { event_key: data.event_key, message: txt });
+            if (!String(data.event_key || '').startsWith('PREVIEW-')) {
+                try { localStorage.setItem(getCelStorageKey('composer', data.event_key), '1'); } catch (_) {}
+            }
             modal.remove();
             data.unread_messages = [
                 {
@@ -8029,7 +8053,12 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
                         if (!stack.querySelector('.sgb-wmsg-card')) stack.remove();
                     }, 200);
                 }
-                if (id) await apiPost('/reports/leaderboard/celebration/read-messages', { message_ids: [id] });
+                if (id) {
+                    if (!String(data.event_key || '').startsWith('PREVIEW-')) {
+                        try { localStorage.setItem(getCelStorageKey(`msg_${id}`, data.event_key), '1'); } catch (_) {}
+                    }
+                    apiPost('/reports/leaderboard/celebration/read-messages', { message_ids: [id] });
+                }
             });
         });
     }
@@ -8050,13 +8079,32 @@ window.recordDealerActivityClient = function (action, entity_type, entity_id, de
             const data = await res.json();
             if (!data || !data.active) return;
 
+            const isPreview = preview || String(data.event_key || '').startsWith('PREVIEW-');
+            let shouldShowWinners = !!data.should_show_winners;
+            let shouldShowComposer = !!data.should_show_composer;
+            if (!isPreview && data.event_key) {
+                try {
+                    if (localStorage.getItem(getCelStorageKey('winners', data.event_key)) === '1') {
+                        shouldShowWinners = false;
+                    }
+                    if (localStorage.getItem(getCelStorageKey('composer', data.event_key)) === '1') {
+                        shouldShowComposer = false;
+                    }
+                    if (Array.isArray(data.unread_messages)) {
+                        data.unread_messages = data.unread_messages.filter(m =>
+                            localStorage.getItem(getCelStorageKey(`msg_${m.id}`, data.event_key)) !== '1'
+                        );
+                    }
+                } catch (_) {}
+            }
+
             const stepMessages = () => showMessagesModal(data);
             const stepComposer = () => {
-                if (data.should_show_composer) showComposerModal(data, stepMessages);
+                if (shouldShowComposer) showComposerModal(data, stepMessages);
                 else stepMessages();
             };
 
-            if (data.should_show_winners) {
+            if (shouldShowWinners) {
                 showWinnersModal(data, stepComposer);
             } else {
                 stepComposer();

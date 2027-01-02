@@ -120,19 +120,13 @@ html, body {
     height: 34px;
     background: #e2e8f0;
     border-radius: 50%;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
     color: #0f172a;
     font-weight: 700;
     font-size: 0.875rem;
-}
-
-/* Hide call/dialer button & payment verification button in Customer Support */
-#topbarDialerBtn,
-#globalDialerFloatingBtn,
-#btn-top-payment {
-    display: none !important;
 }
 
 /* Page Content Body below Topbar */

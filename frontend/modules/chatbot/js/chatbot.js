@@ -4260,23 +4260,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 return false;
             };
 
+            const formatCampaignOption = (c) => {
+                const tagLineDisplay = c.tag_line ? (c.tag_line.length > 40 ? c.tag_line.substring(0, 40) + '...' : c.tag_line) : 'No Tagline';
+                const campName = c.meta_campaign_name && c.meta_campaign_name !== c.campaign_id ? `${c.meta_campaign_name} (${c.campaign_id})` : c.campaign_id;
+                const isSelected = isCampaignMatched(c) ? 'selected' : '';
+                return `<option value="${c.campaign_id}" data-name="${encodeURIComponent(c.meta_campaign_name || c.campaign_id)}" data-tagline="${encodeURIComponent(c.tag_line || '')}" ${isSelected}>${campName} — "${tagLineDisplay}"</option>`;
+            };
+
             loadCrmCampaignsForFlowSettings().then(campaigns => {
                 const campaignSelectEl = document.getElementById('flow-campaign-select');
                 if (campaignSelectEl && Array.isArray(campaigns) && campaigns.length > 0) {
-                    campaignSelectEl.innerHTML = campaigns.map(c => {
-                        const tagLineDisplay = c.tag_line ? (c.tag_line.length > 40 ? c.tag_line.substring(0, 40) + '...' : c.tag_line) : 'No Tagline';
-                        const isSelected = isCampaignMatched(c) ? 'selected' : '';
-                        return `<option value="${c.campaign_id}" data-tagline="${encodeURIComponent(c.tag_line || '')}" ${isSelected}>${c.campaign_id} — "${tagLineDisplay}"</option>`;
-                    }).join('');
+                    campaignSelectEl.innerHTML = campaigns.map(formatCampaignOption).join('');
+                    const selOpt = campaignSelectEl.options[campaignSelectEl.selectedIndex];
+                    const previewEl = document.getElementById('flow-campaign-tagline-preview');
+                    if (selOpt && previewEl) {
+                        const cname = decodeURIComponent(selOpt.getAttribute('data-name') || '');
+                        const tline = decodeURIComponent(selOpt.getAttribute('data-tagline') || '');
+                        previewEl.innerHTML = `${cname ? `<div>Campaign: <b>${cname}</b></div>` : ''}${tline ? `<div>Trigger Line: "${tline}"</div>` : ''}`;
+                    }
                 }
             });
 
             const campaignOptionsHtml = (cachedCrmCampaigns.length > 0)
-                ? cachedCrmCampaigns.map(c => {
-                    const tagLineDisplay = c.tag_line ? (c.tag_line.length > 40 ? c.tag_line.substring(0, 40) + '...' : c.tag_line) : 'No Tagline';
-                    const isSelected = isCampaignMatched(c) ? 'selected' : '';
-                    return `<option value="${c.campaign_id}" data-tagline="${encodeURIComponent(c.tag_line || '')}" ${isSelected}>${c.campaign_id} — "${tagLineDisplay}"</option>`;
-                }).join('')
+                ? cachedCrmCampaigns.map(formatCampaignOption).join('')
                 : `<option value="">Loading Campaigns...</option>`;
 
             inspectorContent.innerHTML = `
@@ -4336,11 +4342,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let cachedCrmCampaigns = [];
     async function loadCrmCampaignsForFlowSettings() {
-        if (cachedCrmCampaigns.length > 0) return cachedCrmCampaigns;
         try {
             const token = localStorage.getItem('token');
             const res = await fetch(`${window.API_URL}/campaigns`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { 'Authorization': `Bearer ${token}` },
+                cache: 'no-store'
             });
             if (res.ok) {
                 const data = await res.json();
@@ -4360,12 +4366,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedOpt = select.options[select.selectedIndex];
         if (selectedOpt) {
             const rawTagLine = decodeURIComponent(selectedOpt.getAttribute('data-tagline') || '');
+            const rawCampName = decodeURIComponent(selectedOpt.getAttribute('data-name') || '');
             flowSettings.campaignId = select.value;
             flowSettings.campaignTagline = rawTagLine;
             flowSettings.keywords = rawTagLine || select.value;
             const previewEl = document.getElementById('flow-campaign-tagline-preview');
             if (previewEl) {
-                previewEl.textContent = rawTagLine ? `Trigger Tag Line: "${rawTagLine}"` : '';
+                previewEl.innerHTML = `${rawCampName ? `<div>Campaign: <b>${rawCampName}</b></div>` : ''}${rawTagLine ? `<div>Trigger Line: "${rawTagLine}"</div>` : ''}`;
             }
             const startNode = nodes.find(n => n.type === 'start');
             if (startNode) {

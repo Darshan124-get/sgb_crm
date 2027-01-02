@@ -1,3 +1,4 @@
+import 'quick_order_conversion_sheet.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -879,6 +880,14 @@ class _CrmOrderConversionWizardState extends State<CrmOrderConversionWizard> {
 
   @override
   Widget build(BuildContext context) {
+    return QuickOrderConversionSheet(
+      lead: widget.lead,
+      onConverted: widget.onConverted,
+      onUpdated: widget.onUpdated,
+    );
+  }
+
+  Widget _legacyBuild(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,

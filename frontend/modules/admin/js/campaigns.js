@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <input type="hidden" id="c_id" value="${isEdit ? campaign.id : ''}">
                         <div class="form-group" style="margin-bottom: 1rem;">
                             <label for="c_campaign_id" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Campaign ID</label>
-                            <input type="text" id="c_campaign_id" class="form-control-premium" value="${isEdit ? campaign.campaign_id : ''}" required style="width:100%; padding:0.75rem; border:1px solid #cbd5e1; border-radius:0.5rem;" ${isEdit ? 'readonly' : ''}>
+                            <input type="text" id="c_campaign_id" class="form-control-premium" value="${isEdit ? campaign.campaign_id : ''}" required style="width:100%; padding:0.75rem; border:1px solid #cbd5e1; border-radius:0.5rem;">
                         </div>
                         <div class="form-group" style="margin-bottom: 1rem;">
                             <label for="c_tag_line" style="display:block; margin-bottom:0.5rem; font-weight:600; font-size:0.875rem;">Tag Line / Text</label>

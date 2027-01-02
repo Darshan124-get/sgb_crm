@@ -411,6 +411,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const kpi3Title = document.getElementById('kpi3Title');
             if (kpi3Title) kpi3Title.textContent = 'Calls Done & Connected';
 
+            const myRep = (typeof data !== 'undefined' && data?.my_performance) || {};
             const callsConnected = parseInt(myRep.calls_connected || 0);
             const callsMade = parseInt(myRep.no_of_calls || 0);
             const connRate = callsMade > 0 ? Math.round((callsConnected / callsMade) * 100) : (leadsCount > 0 ? Math.round((callsConnected / leadsCount) * 100) : 0);

@@ -282,8 +282,18 @@ const sendAddressWhatsAppForm = async (req, res) => {
         const phone = req.body.phone || rows[0].phone_number;
         if (!phone) return res.status(400).json({ success: false, message: 'Customer phone number is missing' });
 
+        const last10 = String(phone).replace(/\D/g, '').slice(-10);
+        const [inboundRows] = await pool.query(
+            `SELECT timestamp FROM chat_messages
+             WHERE phone_number LIKE ? AND direction = 'inbound'
+             ORDER BY chat_id DESC LIMIT 1`,
+            [`%${last10}`]
+        ).catch(() => [[]]);
+        const lastInbound = inboundRows[0]?.timestamp ? new Date(inboundRows[0].timestamp) : null;
+        const windowOpen = lastInbound && (Date.now() - lastInbound.getTime()) < 24 * 60 * 60 * 1000;
+
         const flowId = process.env.WHATSAPP_ADDRESS_FLOW_ID || process.env.WHATSAPP_FLOW_ID;
-        if (flowId && typeof whatsappService.sendFlow === 'function') {
+        if (windowOpen && flowId && typeof whatsappService.sendFlow === 'function') {
             const flowRes = await whatsappService.sendFlow(
                 phone,
                 'Delivery Address',
@@ -309,12 +319,50 @@ const sendAddressWhatsAppForm = async (req, res) => {
                         }],
                         req.user?.user_id || null
                     );
-                } else {
+                } else if (!windowOpen && flowId && typeof whatsappService.sendTemplateMessage === 'function') {
+            const tmplRes = await whatsappService.sendTemplateMessage(
+                phone,
+                process.env.WHATSAPP_ADDRESS_TEMPLATE_NAME || 'sgb_delivery_address',
+                'en',
+                [{
+                    type: 'button',
+                    sub_type: 'flow',
+                    index: '0',
+                    parameters: [{ type: 'action', action: { flow_token: `lead_${id}` } }]
+                }],
+                req.user?.user_id || null
+            );
+            if (!tmplRes || tmplRes.error || tmplRes.success === false) {
+                return res.status(400).json({
+                    success: false,
+                    message: tmplRes?.error?.message || 'WhatsApp 24h window is closed and template send failed.'
+                });
+            }
+        } else {
                     return res.status(400).json({
                         success: false,
                         message: flowRes?.error?.message || 'WhatsApp 24h window is closed and template fallback failed.'
                     });
                 }
+            }
+        } else if (!windowOpen && flowId && typeof whatsappService.sendTemplateMessage === 'function') {
+            const tmplRes = await whatsappService.sendTemplateMessage(
+                phone,
+                process.env.WHATSAPP_ADDRESS_TEMPLATE_NAME || 'sgb_delivery_address',
+                'en',
+                [{
+                    type: 'button',
+                    sub_type: 'flow',
+                    index: '0',
+                    parameters: [{ type: 'action', action: { flow_token: `lead_${id}` } }]
+                }],
+                req.user?.user_id || null
+            );
+            if (!tmplRes || tmplRes.error || tmplRes.success === false) {
+                return res.status(400).json({
+                    success: false,
+                    message: tmplRes?.error?.message || 'WhatsApp 24h window is closed and template send failed.'
+                });
             }
         } else {
             const msgText = `Please reply with your delivery address in this format:\n\nName - \nStreet - \nArea - \nNearest Landmark - \nTaluk - \nDistrict - \nState - \nPincode - \nMobile Number - `;
@@ -322,7 +370,26 @@ const sendAddressWhatsAppForm = async (req, res) => {
                 await whatsappService.sendMessage(phone, msgText);
             } else if (typeof whatsappService.sendTextMessage === 'function') {
                 await whatsappService.sendTextMessage(phone, msgText);
-            } else {
+            } else if (!windowOpen && flowId && typeof whatsappService.sendTemplateMessage === 'function') {
+            const tmplRes = await whatsappService.sendTemplateMessage(
+                phone,
+                process.env.WHATSAPP_ADDRESS_TEMPLATE_NAME || 'sgb_delivery_address',
+                'en',
+                [{
+                    type: 'button',
+                    sub_type: 'flow',
+                    index: '0',
+                    parameters: [{ type: 'action', action: { flow_token: `lead_${id}` } }]
+                }],
+                req.user?.user_id || null
+            );
+            if (!tmplRes || tmplRes.error || tmplRes.success === false) {
+                return res.status(400).json({
+                    success: false,
+                    message: tmplRes?.error?.message || 'WhatsApp 24h window is closed and template send failed.'
+                });
+            }
+        } else {
                 throw new Error('WhatsApp send method not available');
             }
         }

@@ -160,6 +160,19 @@ const receiveMessage = async (req, res) => {
                         );
                         const io = req.app?.get('io') || global.io;
                         if (io) io.emit('lead_address_updated', { lead_id: leadRow.lead_id, address: st.address });
+                        if (leadRow.assigned_to) {
+                            try {
+                                const fcmService = require('../services/fcm.service');
+                                if (typeof fcmService.sendToUser === 'function') {
+                                    fcmService.sendToUser(
+                                        leadRow.assigned_to,
+                                        'Address Submitted!',
+                                        `${name || 'Customer'} filled delivery address. Tap to review & confirm order.`,
+                                        { type: 'lead_address_submitted', lead_id: String(leadRow.lead_id) }
+                                    ).catch(() => {});
+                                }
+                            } catch (_) {}
+                        }
                     }).catch(err => logger.error('Failed to save Flow address to lead:', err.message));
                 }
               } catch (e) {

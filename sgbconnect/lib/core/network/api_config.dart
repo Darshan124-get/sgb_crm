@@ -6,22 +6,24 @@ class ApiConfig {
   static const String keyCustomBaseUrl = 'custom_backend_base_url';
 
   /// Local development host (active network IP)
-  static const String localUrl = 'http://127.0.0.1:5000/api';
-  static const String altLocalUrl = 'http://192.168.137.1:5000/api';
+  static const String localUrl = 'http://192.168.1.147:5000/api';
+  static const String altLocalUrl = 'http://127.0.0.1:5000/api';
   static const String hotspotUrl = 'http://192.168.137.1:5000/api';
 
   /// Production host
   static const String productionUrl = 'https://crmapi.sgbagroindustries.com/api';
 
-  /// Default production backend URL
-  static String get defaultBaseUrl => productionUrl;
+  /// Default development backend URL
+  static String get defaultBaseUrl => localUrl;
 
-  /// Candidate hosts (production)
+  /// Candidate hosts
   static List<String> get candidateHosts => const [
+        localUrl,
+        altLocalUrl,
         productionUrl,
       ];
 
-  static String _activeBaseUrl = productionUrl;
+  static String _activeBaseUrl = localUrl;
 
   static String get baseUrl {
     if (_activeBaseUrl.isNotEmpty) return _activeBaseUrl;

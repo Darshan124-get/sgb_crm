@@ -1059,8 +1059,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const isDealerMode = localStorage.getItem('dealerMode') === 'true';
                             dealerModeToggle.checked = isDealerMode;
                             dealerModeToggle.addEventListener('change', (e) => {
-                                localStorage.setItem('dealerMode', e.target.checked ? 'true' : 'false');
-                                window.location.reload();
+                                const toDealer = !!e.target.checked;
+                                localStorage.setItem('dealerMode', toDealer ? 'true' : 'false');
+                                const root = window.ROOT_PATH || '../../';
+                                window.location.href = toDealer
+                                    ? `${root}modules/dealer/dashboard.html`
+                                    : `${root}modules/admin/dashboard.html`;
                             });
                         }
                     } else {

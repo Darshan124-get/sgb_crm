@@ -4570,7 +4570,8 @@ function initStatusDistributionChart(dist) {
         statusDistributionChartInstance.destroy();
     }
 
-    document.getElementById('distributionTotal').innerText = dist.total;
+    const distTotalEl = document.getElementById('distributionTotal');
+    if (distTotalEl) distTotalEl.innerText = dist.total || 0;
 
     const legendDiv = document.getElementById('statusDistributionLegend');
     const items = [
@@ -4581,31 +4582,37 @@ function initStatusDistributionChart(dist) {
     ];
 
     const total = dist.total || 1;
-    legendDiv.innerHTML = items.map(item => {
-        const pct = Math.round((item.val / total) * 100);
-        return `
-            <div style="display:flex; align-items:center; gap: 0.35rem;">
-                <div style="width: 8px; height: 8px; border-radius: 50%; background: ${item.color};"></div>
-                <div style="font-weight: 500; color: #64748b; flex: 1;">${item.label}</div>
-                <div style="font-weight: 700; color: #1e293b;">${pct}% (${item.val})</div>
-            </div>
-        `;
-    }).join('');
+    if (legendDiv) {
+        legendDiv.innerHTML = items.map(item => {
+            const pct = Math.round((item.val / total) * 100);
+            return `
+                <div style="display:flex; align-items:center; gap: 0.35rem;">
+                    <div style="width: 8px; height: 8px; border-radius: 50%; background: ${item.color};"></div>
+                    <div style="font-weight: 500; color: #64748b; flex: 1;">${item.label}</div>
+                    <div style="font-weight: 700; color: #1e293b;">${pct}% (${item.val})</div>
+                </div>
+            `;
+        }).join('');
+    }
 
+    const isEmptyDist = !(dist.total > 0);
     statusDistributionChartInstance = new Chart(canvas.getContext('2d'), {
         type: 'doughnut',
         data: {
-            labels: ['Generated', 'Pending', 'Verified', 'Rejected'],
+            labels: isEmptyDist ? ['No Activity'] : ['Generated', 'Pending', 'Verified', 'Rejected'],
             datasets: [{
-                data: [dist.generated, dist.pending, dist.verified, dist.rejected],
-                backgroundColor: ['#3b82f6', '#f59e0b', '#10b981', '#ef4444'],
-                borderWidth: 2,
-                hoverOffset: 4
+                data: isEmptyDist ? [1] : [dist.generated, dist.pending, dist.verified, dist.rejected],
+                backgroundColor: isEmptyDist ? ['#e2e8f0'] : ['#3b82f6', '#f59e0b', '#10b981', '#ef4444'],
+                borderWidth: isEmptyDist ? 0 : 2,
+                hoverOffset: isEmptyDist ? 0 : 4
             }]
         },
         options: {
             cutout: '72%',
-            plugins: { legend: { display: false } },
+            plugins: {
+                legend: { display: false },
+                tooltip: { enabled: !isEmptyDist }
+            },
             responsive: true,
             maintainAspectRatio: false
         }
@@ -4718,31 +4725,45 @@ async function loadDashboard() {
         const paymentStatus = document.getElementById('dashPaymentStatus')?.value || '';
         const customerType = document.getElementById('dashCustomerType')?.value || '';
         const salesExecutive = document.getElementById('dashSalesExecutive')?.value || '';
+        const trendTimeframe = document.getElementById('trendTimeframe')?.value || 'daily';
 
         const params = new URLSearchParams({
             dateRange,
             billingUser,
             paymentStatus,
             customerType,
-            salesExecutive
+            salesExecutive,
+            trendTimeframe
         });
 
         const res = await fetch(`${BILLING_API_URL}/stats?${params.toString()}`, {
-            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            cache: 'no-store'
         });
         const stats = await res.json();
 
         await populateDashboardFilters(stats.billingUsers);
 
+        const rangeLabelMap = {
+            today: 'Today',
+            yesterday: 'Yesterday',
+            last_7_days: 'Last 7 Days',
+            this_month: 'This Month',
+            this_year: 'This Year'
+        };
+        const rLabel = rangeLabelMap[dateRange] || 'Today';
+
         const statsRow = document.getElementById('dashboardStatsRow');
         const kpis = stats.kpis;
-        statsRow.innerHTML = `
-            ${renderKpiCard('New Orders Today', kpis.newOrders.value, kpis.newOrders.trend, 'fa-solid fa-cart-shopping', 'rgba(59, 130, 246, 0.1)', '#3b82f6', 'rgba(59, 130, 246, 0.2)', 'sparklineNewOrders')}
-            ${renderKpiCard('Pending Orders', kpis.pendingOrders.value, kpis.pendingOrders.trend, 'fa-solid fa-clipboard-list', 'rgba(245, 158, 11, 0.1)', '#f59e0b', 'rgba(245, 158, 11, 0.2)', 'sparklinePendingOrders')}
-            ${renderKpiCard('Billing (Drafts)', kpis.billingDrafts.value, kpis.billingDrafts.trend, 'fa-solid fa-file-invoice', 'rgba(16, 185, 129, 0.1)', '#10b981', 'rgba(16, 185, 129, 0.2)', 'sparklineBillingDrafts')}
-            ${renderKpiCard('Bills Generated Today', kpis.billsGenerated.value, kpis.billsGenerated.trend, 'fa-solid fa-file-invoice-dollar', 'rgba(139, 92, 246, 0.1)', '#8b5cf6', 'rgba(139, 92, 246, 0.2)', 'sparklineBillsGenerated')}
-            ${renderKpiCard('Revenue Billed Today', '₹' + kpis.revenueBilled.value.toLocaleString(), kpis.revenueBilled.trend, 'fa-solid fa-indian-rupee-sign', 'rgba(99, 102, 241, 0.1)', '#6366f1', 'rgba(99, 102, 241, 0.2)', 'sparklineRevenue')}
-        `;
+        if (statsRow) {
+            statsRow.innerHTML = `
+                ${renderKpiCard(`New Orders (${rLabel})`, kpis.newOrders.value, kpis.newOrders.trend, 'fa-solid fa-cart-shopping', 'rgba(59, 130, 246, 0.1)', '#3b82f6', 'rgba(59, 130, 246, 0.2)', 'sparklineNewOrders')}
+                ${renderKpiCard('Pending Orders', kpis.pendingOrders.value, kpis.pendingOrders.trend, 'fa-solid fa-clipboard-list', 'rgba(245, 158, 11, 0.1)', '#f59e0b', 'rgba(245, 158, 11, 0.2)', 'sparklinePendingOrders')}
+                ${renderKpiCard('Billing (Drafts)', kpis.billingDrafts.value, kpis.billingDrafts.trend, 'fa-solid fa-file-invoice', 'rgba(16, 185, 129, 0.1)', '#10b981', 'rgba(16, 185, 129, 0.2)', 'sparklineBillingDrafts')}
+                ${renderKpiCard(`Bills Generated (${rLabel})`, kpis.billsGenerated.value, kpis.billsGenerated.trend, 'fa-solid fa-file-invoice-dollar', 'rgba(139, 92, 246, 0.1)', '#8b5cf6', 'rgba(139, 92, 246, 0.2)', 'sparklineBillsGenerated')}
+                ${renderKpiCard(`Revenue Billed (${rLabel})`, '₹' + kpis.revenueBilled.value.toLocaleString(), kpis.revenueBilled.trend, 'fa-solid fa-indian-rupee-sign', 'rgba(99, 102, 241, 0.1)', '#6366f1', 'rgba(99, 102, 241, 0.2)', 'sparklineRevenue')}
+            `;
+        }
 
         setTimeout(() => {
             initSparkline('sparklineNewOrders', kpis.newOrders.sparkline, '#3b82f6');
@@ -4786,7 +4807,7 @@ async function loadDashboard() {
         const tTimeClean = isTimeNeg || bkpis.avgBillingTime.trend.startsWith('+') ? bkpis.avgBillingTime.trend.substring(1) : bkpis.avgBillingTime.trend;
         const tBillsPending = getTrendArrowInfo(bkpis.billsPending.trend);
 
-        bottomRow.innerHTML = `
+        if (bottomRow) bottomRow.innerHTML = `
             <div class="stat-card" style="padding: 1.25rem; border-radius: 16px; display: flex; align-items: center; gap: 1.25rem; box-shadow: 0 4px 20px rgba(0,0,0,0.02); border: 1px solid #f1f5f9; background: white; transition: all 0.3s ease; height: 110px;">
                 <div style="width: 48px; height: 48px; border-radius: 12px; background: rgba(59, 130, 246, 0.1); color: #3b82f6; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0;">
                     <i class="fa-solid fa-receipt"></i>
@@ -4886,6 +4907,14 @@ async function loadDashboard() {
 
     } catch (err) {
         console.error('Error loading dashboard stats:', err);
+    }
+
+    if (!window._billingDashAutoRefresh) {
+        window._billingDashAutoRefresh = setInterval(() => {
+            if (document.getElementById('dashboardStatsRow')) {
+                loadDashboard();
+            }
+        }, 20000);
     }
 }
 
@@ -6753,24 +6782,19 @@ window.runZohoTwoWaySyncCheck = async function (force = false) {
         if (data.clearedContactsCount > 0 && typeof loadPendingOrders === 'function') {
             loadPendingOrders();
         }
-        if (window.zohoMissingSalesOrderIds.size > 0) {
-            let banner = document.getElementById('zoho-sync-warning-banner');
-            if (!banner) {
-                banner = document.createElement('div');
-                banner.id = 'zoho-sync-warning-banner';
-                banner.style.cssText = 'position:fixed;bottom:18px;right:18px;z-index:9999;background:#fff7ed;border:1.5px solid #f97316;color:#9a3412;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.12);font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px;cursor:pointer;';
-                document.body.appendChild(banner);
-            }
-            banner.onclick = (e) => {
-                if (e.target.tagName !== 'BUTTON') window.openZohoUnsyncedModal();
-            };
-            banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color:#ea580c;font-size:16px;"></i>
-                <span>${window.zohoMissingSalesOrderIds.size} Sales Order(s) deleted in Zoho Books. Click to Re-sync or Delete.</span>
-                <button onclick="event.stopPropagation();this.parentElement.remove()" style="border:none;background:transparent;color:#9a3412;cursor:pointer;font-weight:800;">✕</button>`;
-        } else {
-            const existing = document.getElementById('zoho-sync-warning-banner');
-            if (existing) existing.remove();
+        const btnCountEl = document.getElementById('zohoUnsyncedBtnCount');
+        const btnWrapEl = document.getElementById('btnOpenUnsyncedZohoModal');
+        const missCnt = window.zohoMissingSalesOrderIds.size;
+        if (btnCountEl) btnCountEl.textContent = String(missCnt);
+        if (btnWrapEl) {
+            btnWrapEl.style.background = missCnt > 0 ? '#fff7ed' : '#f8fafc';
+            btnWrapEl.style.borderColor = missCnt > 0 ? '#fb923c' : '#cbd5e1';
+            btnWrapEl.style.color = missCnt > 0 ? '#9a3412' : '#475569';
+            if (btnCountEl) btnCountEl.style.background = missCnt > 0 ? '#ea580c' : '#94a3b8';
         }
+        const existingBanner = document.getElementById('zoho-sync-warning-banner');
+        if (existingBanner) existingBanner.remove();
+        if (typeof renderPaginatedSoTable === 'function') renderPaginatedSoTable();
     } catch (_) {}
 };
 
@@ -6792,9 +6816,13 @@ window.openZohoUnsyncedModal = function () {
                 <td style="padding:10px;">${o.customer_name || '-'}</td>
                 <td style="padding:10px;">${o.phone || '-'}</td>
                 <td style="padding:10px;font-weight:600;">₹${Number(o.total_amount || 0).toFixed(0)}</td>
-                <td style="padding:10px;display:flex;gap:6px;">
-                    <button onclick="window.zohoSyncSingleOrder(${o.order_id})" style="background:#ea580c;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Re-sync</button>
-                    <button onclick="window.zohoDeleteSingleOrder(${o.order_id})" style="background:#dc2626;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Delete</button>
+                <td style="padding:10px;display:flex;gap:6px;white-space:nowrap;">
+                    <button onclick="window.zohoSyncSingleOrder(${o.order_id})" style="background:#ea580c;color:#fff;border:none;width:32px;height:32px;border-radius:6px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;" title="Re-sync to Zoho Books" aria-label="Re-sync to Zoho Books">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                    <button onclick="window.zohoDeleteSingleOrder(${o.order_id})" style="background:#dc2626;color:#fff;border:none;width:32px;height:32px;border-radius:6px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;" title="Delete from CRM" aria-label="Delete from CRM">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
                 </td>
             </tr>`).join('');
 
@@ -6802,7 +6830,11 @@ window.openZohoUnsyncedModal = function () {
         <div style="background:#fff;border-radius:14px;width:100%;max-width:860px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.2);">
             <div style="padding:16px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#fff7ed;border-radius:14px 14px 0 0;">
                 <div style="display:flex;align-items:center;gap:10px;">
-                    <i class="fa-solid fa-triangle-exclamation" style="color:#ea580c;font-size:18px;"></i>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="2" y="3" width="20" height="18" rx="3.5" fill="#ea580c"/>
+                        <path d="M6.5 8h11M6.5 12h8M6.5 16h5.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                        <circle cx="17.5" cy="15.5" r="3" fill="#fde047"/>
+                    </svg>
                     <h3 style="margin:0;font-size:16px;font-weight:800;color:#9a3412;">Unsynced Sales Orders (${list.length})</h3>
                 </div>
                 <button onclick="document.getElementById('zoho-unsynced-modal').remove()" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:#64748b;">✕</button>
@@ -6812,8 +6844,8 @@ window.openZohoUnsyncedModal = function () {
                     <input type="checkbox" id="zoho-unsynced-select-all" onchange="document.querySelectorAll('.zoho-unsynced-cb').forEach(cb => cb.checked = this.checked)"> Select All
                 </label>
                 <div style="display:flex;gap:8px;">
-                    <button onclick="window.zohoBulkAction('sync')" style="background:#ea580c;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;">Bulk Re-sync Selected</button>
-                    <button onclick="window.zohoBulkAction('delete')" style="background:#dc2626;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;">Bulk Delete Selected</button>
+                    <button onclick="window.zohoBulkAction('sync')" style="background:#ea580c;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><i class="fa-solid fa-rotate"></i> Bulk Re-sync Selected</button>
+                    <button onclick="window.zohoBulkAction('delete')" style="background:#dc2626;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><i class="fa-solid fa-trash-can"></i> Bulk Delete Selected</button>
                 </div>
             </div>
             <div style="overflow-y:auto;flex:1;">
@@ -6835,7 +6867,7 @@ window.openZohoUnsyncedModal = function () {
     document.body.appendChild(modal);
 };
 
-window.zohoSyncSingleOrder = async function (orderId) {
+window.zohoSyncSingleOrder = async function (orderId, reopenModal = true) {
     const token = localStorage.getItem('token');
     const res = await fetch(`${window.API_URL}/billing/sales-orders/${orderId}/sync`, {
         method: 'POST',
@@ -6844,10 +6876,11 @@ window.zohoSyncSingleOrder = async function (orderId) {
     const data = await res.json();
     alert(data.message || (res.ok ? 'Re-synced!' : 'Sync failed'));
     await window.runZohoTwoWaySyncCheck(true);
-    window.openZohoUnsyncedModal();
+    if (reopenModal) window.openZohoUnsyncedModal();
+    if (typeof loadSalesOrdersList === 'function') loadSalesOrdersList();
 };
 
-window.zohoDeleteSingleOrder = async function (orderId) {
+window.zohoDeleteSingleOrder = async function (orderId, reopenModal = true) {
     if (!confirm(`Delete Order #${orderId} from CRM?`)) return;
     const token = localStorage.getItem('token');
     const res = await fetch(`${window.API_URL}/billing/sales-orders/${orderId}`, {
@@ -6857,7 +6890,7 @@ window.zohoDeleteSingleOrder = async function (orderId) {
     const data = await res.json();
     alert(data.message || (res.ok ? 'Deleted!' : 'Delete failed'));
     await window.runZohoTwoWaySyncCheck(true);
-    window.openZohoUnsyncedModal();
+    if (reopenModal) window.openZohoUnsyncedModal();
     if (typeof loadSalesOrdersList === 'function') loadSalesOrdersList();
     if (typeof loadPendingOrders === 'function') loadPendingOrders();
 };

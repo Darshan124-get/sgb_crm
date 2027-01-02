@@ -13,6 +13,7 @@ router.get('/telecaller/daily-summary', authenticateToken, reportController.getD
 router.get('/telecaller/daily-pdf', authenticateToken, reportController.getDailyTelecallerPdf);
 router.get('/monthly-analysis', authenticateToken, reportController.getMonthlyAnalysis);
 router.get('/leaderboard', authenticateToken, reportController.getLeaderboard);
+router.get('/my-achievements', authenticateToken, reportController.getMyAchievements);
 router.get('/leaderboard/celebration', authenticateToken, reportController.getLeaderboardCelebration);
 router.post('/leaderboard/celebration/seen', authenticateToken, reportController.markCelebrationSeen);
 router.post('/leaderboard/celebration/message', authenticateToken, reportController.submitWinnerMessage);

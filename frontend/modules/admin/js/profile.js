@@ -54,12 +54,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             'permissions': 'profileTabPermissions',
             'devices': 'profileTabDevices',
             'login-history': 'profileTabLoginHistory',
-            'preferences': 'profileTabPreferences'
+            'preferences': 'profileTabPreferences',
+            'achievements': 'profileTabAchievements'
         };
         Object.entries(map).forEach(([key, id]) => {
             const el = document.getElementById(id);
             if (el) el.style.display = key === targetTab ? 'block' : 'none';
         });
+        if (targetTab === 'achievements' && typeof window.loadMyAchievements === 'function') {
+            window.loadMyAchievements();
+        }
     };
 
     const tabBtns = document.querySelectorAll('.profile-tab-item');
@@ -81,9 +85,15 @@ async function loadUserProfileData(currentUser) {
         const userId = currentUser.user_id || currentUser.id;
         let user = currentUser;
         try {
-            let res = await window.fetchWithAuth(`${window.API_BASE_URL}/users/profile/me`);
+            const authToken = localStorage.getItem('token');
+            const apiBase = window.API_URL || window.API_BASE_URL || '';
+            const fetchJson = async (url) => {
+                const r = await fetch(url, { headers: { 'Authorization': `Bearer ${authToken}` } });
+                return r.ok ? r.json() : null;
+            };
+            let res = await fetchJson(`${apiBase}/users/profile/me`);
             if (!res || (!res.email && userId)) {
-                res = await window.fetchWithAuth(`${window.API_BASE_URL}/users/${userId}`);
+                res = await fetchJson(`${apiBase}/users/${userId}`);
             }
             if (res && (res.user_id || res.id)) {
                 user = Object.assign({}, currentUser, res);
@@ -647,4 +657,160 @@ function renderProfileSubPages(ctx) {
             window.showAlert?.('Preferences Saved', 'Your workspace preferences have been updated.', 'success');
         });
     }
+
+    // 6. My Achievements Sub-Page (Yearly Monthly Crowns + Monthly Weekly Achievers)
+    let achState = {
+        mode: 'yearly',
+        year: new Date().getFullYear(),
+        month: new Date().getMonth() + 1
+    };
+
+    const achYearSel = document.getElementById('achYearSelect');
+    const achMonthSel = document.getElementById('achMonthSelect');
+    if (achYearSel) {
+        const curY = new Date().getFullYear();
+        achYearSel.innerHTML = [curY, curY - 1, curY - 2].map(y => `<option value="${y}">${y}</option>`).join('');
+        achYearSel.value = String(achState.year);
+        achYearSel.addEventListener('change', () => {
+            achState.year = Number(achYearSel.value);
+            window.loadMyAchievements();
+        });
+    }
+    if (achMonthSel) {
+        achMonthSel.value = String(achState.month);
+        achMonthSel.addEventListener('change', () => {
+            achState.month = Number(achMonthSel.value);
+            window.loadMyAchievements();
+        });
+    }
+
+    window.setAchievementMode = function (mode) {
+        achState.mode = mode === 'monthly' ? 'monthly' : 'yearly';
+        document.getElementById('achBtnYearly')?.classList.toggle('active', achState.mode === 'yearly');
+        document.getElementById('achBtnMonthly')?.classList.toggle('active', achState.mode === 'monthly');
+        if (achMonthSel) achMonthSel.style.display = achState.mode === 'monthly' ? 'inline-block' : 'none';
+        window.loadMyAchievements();
+    };
+
+    window.loadMyAchievements = async function () {
+        const arena = document.getElementById('achOrbitArena');
+        const listEl = document.getElementById('achBreakdownList');
+        if (!arena) return;
+        arena.innerHTML = '<div style="color:#cbd5e1;font-size:0.9rem;"><i class="fas fa-spinner fa-spin"></i> Loading your achievements...</div>';
+        try {
+            const params = new URLSearchParams({
+                mode: achState.mode,
+                year: achState.year,
+                month: achState.month
+            });
+            const authToken = localStorage.getItem('token');
+            const res = await fetch(`${window.API_URL}/reports/my-achievements?${params.toString()}`, {
+                headers: { 'Authorization': `Bearer ${authToken}` },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load');
+
+            const sum = data.summary || {};
+            document.getElementById('achGoldCount').textContent = sum.gold || 0;
+            document.getElementById('achSilverCount').textContent = sum.silver || 0;
+            document.getElementById('achBronzeCount').textContent = sum.bronze || 0;
+            document.getElementById('achTotalRev').textContent = `₹${Math.round(sum.total_revenue || 0).toLocaleString('en-IN')}`;
+
+            const curUser = JSON.parse(localStorage.getItem('user') || '{}');
+            const uName = curUser.name || 'User';
+            const uRole = (curUser.role || 'Staff').replace(/_/g, ' ');
+            const uAvatar = curUser.avatar_url || '';
+            const initial = uName.charAt(0).toUpperCase();
+            const dpInner = uAvatar
+                ? `<img src="${uAvatar}" alt="${uName}" style="width:100%;height:100%;object-fit:cover;">`
+                : initial;
+
+            const crownFile = (r) => r === 1
+                ? '../../assets/crowns/crown-gold.png'
+                : r === 2
+                    ? '../../assets/crowns/crown-silver.png'
+                    : '../../assets/crowns/crown-bronze.png';
+
+            const items = data.items || [];
+            const radius = achState.mode === 'yearly' ? 212 : 185;
+            const n = items.length || 1;
+            const nodesHtml = items.map((it, idx) => {
+                const angle = (-Math.PI / 2) + (2 * Math.PI * idx) / n;
+                const xPct = 50 + (radius / 5.6) * Math.cos(angle);
+                const yPct = 50 + (radius / 5.6) * Math.sin(angle);
+                const wonCls = it.crown_rank ? `won-${it.crown_rank}` : '';
+                const crownHtml = it.crown_rank
+                    ? `<img src="${crownFile(it.crown_rank)}" alt="Crown #${it.crown_rank}" class="ach-orbit-crown">`
+                    : `<div style="height:22px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:0.7rem;">${it.is_future ? 'Upcoming' : (it.rank ? `Rank #${it.rank}` : '—')}</div>`;
+                const revTxt = it.is_future ? '—' : `₹${Math.round(it.revenue || 0).toLocaleString('en-IN')}`;
+                const rankTag = it.crown_rank
+                    ? `<div style="font-size:0.62rem;font-weight:800;color:${it.crown_rank === 1 ? '#fde68a' : it.crown_rank === 2 ? '#e2e8f0' : '#fed7aa'};">#${it.crown_rank} ${it.category_label || ''}</div>`
+                    : '';
+                return `
+                    <div class="ach-orbit-node ${wonCls}" style="left:${xPct.toFixed(2)}%;top:${yPct.toFixed(2)}%;" title="${it.label} • ${revTxt}">
+                        <div style="font-size:0.72rem;font-weight:800;color:#fff;margin-bottom:2px;">${it.short_label}</div>
+                        ${crownHtml}
+                        ${rankTag}
+                        <div style="font-size:0.72rem;font-weight:700;color:#93c5fd;margin-top:2px;">${revTxt}</div>
+                    </div>
+                `;
+            }).join('');
+
+            arena.innerHTML = `
+                <div class="ach-orbit-ring"></div>
+                <div class="ach-center-dp">
+                    <div class="ach-center-avatar">${dpInner}</div>
+                    <div style="font-size:0.95rem;font-weight:800;color:#fff;">${uName}</div>
+                    <div style="font-size:0.7rem;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">${uRole}</div>
+                    <div style="margin-top:0.45rem;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);color:#fde68a;padding:0.2rem 0.65rem;border-radius:999px;font-size:0.72rem;font-weight:800;">
+                        👑 ${sum.total_crowns || 0} Crown${(sum.total_crowns || 0) === 1 ? '' : 's'}
+                    </div>
+                </div>
+                ${nodesHtml}
+            `;
+
+            const titleEl = document.getElementById('achBreakdownTitle');
+            if (titleEl) {
+                titleEl.textContent = achState.mode === 'yearly'
+                    ? `${achState.year} Monthly Achievement Breakdown`
+                    : `${achMonthSel?.options[achMonthSel.selectedIndex]?.text || ''} ${achState.year} Weekly Achievers Breakdown`;
+            }
+
+            if (listEl) {
+                listEl.innerHTML = `
+                    <table style="width:100%;border-collapse:collapse;font-size:0.82rem;text-align:left;">
+                        <thead>
+                            <tr style="border-bottom:2px solid #e2e8f0;color:#64748b;font-size:0.72rem;text-transform:uppercase;">
+                                <th style="padding:0.55rem 0.6rem;">Period</th>
+                                <th style="padding:0.55rem 0.6rem;">Category</th>
+                                <th style="padding:0.55rem 0.6rem;">Crown / Rank</th>
+                                <th style="padding:0.55rem 0.6rem;text-align:right;">Orders</th>
+                                <th style="padding:0.55rem 0.6rem;text-align:right;">Revenue</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${items.map(it => {
+                                const crownCell = it.crown_rank
+                                    ? `<span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;color:${it.crown_rank === 1 ? '#b45309' : it.crown_rank === 2 ? '#475569' : '#c2410c'};"><img src="${crownFile(it.crown_rank)}" style="width:18px;height:auto;"> #${it.crown_rank} ${it.crown_rank === 1 ? 'Gold' : it.crown_rank === 2 ? 'Silver' : 'Bronze'}</span>`
+                                    : (it.is_future ? '<span style="color:#94a3b8;">Upcoming</span>' : (it.rank ? `<span style="color:#64748b;">Rank #${it.rank}</span>` : '<span style="color:#94a3b8;">—</span>'));
+                                return `
+                                    <tr style="border-bottom:1px solid #f1f5f9;">
+                                        <td style="padding:0.55rem 0.6rem;font-weight:600;color:#0f172a;">${it.label}</td>
+                                        <td style="padding:0.55rem 0.6rem;color:#475569;">${it.category_label || '—'}</td>
+                                        <td style="padding:0.55rem 0.6rem;">${crownCell}</td>
+                                        <td style="padding:0.55rem 0.6rem;text-align:right;font-weight:600;">${it.orders_count || 0}</td>
+                                        <td style="padding:0.55rem 0.6rem;text-align:right;font-weight:700;color:#0f172a;">₹${Math.round(it.revenue || 0).toLocaleString('en-IN')}</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }
+        } catch (err) {
+            console.error('loadMyAchievements error:', err);
+            arena.innerHTML = `<div style="color:#fca5a5;font-size:0.88rem;">Failed to load achievements: ${err.message}</div>`;
+        }
+    };
 }

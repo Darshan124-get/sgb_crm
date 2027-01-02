@@ -51,27 +51,26 @@ if (document.readyState === 'loading') {
     initAcefoneModule();
 }
 
-// 1. Chart: Today's Call Summary Line/Area Chart
+// 1. Chart: Today's Call Summary Line/Area Chart (Live)
 function initCallSummaryChart() {
     const ctx = document.getElementById('callSummaryChart');
     if (!ctx) return;
 
     const hours = ['9 AM', '10 AM', '11 AM', '12 PM', '1 PM', '2 PM', '3 PM', '4 PM', '5 PM'];
 
-    // Gradient fill for line chart
     const chartCtx = ctx.getContext('2d');
     const greenGradient = chartCtx.createLinearGradient(0, 0, 0, 200);
     greenGradient.addColorStop(0, 'rgba(16, 185, 129, 0.35)');
     greenGradient.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
 
-    new Chart(ctx, {
+    window._ovSummaryChart = new Chart(ctx, {
         type: 'line',
         data: {
             labels: hours,
             datasets: [
                 {
                     label: 'Connected Calls',
-                    data: [14, 8, 12, 6, 15, 20, 14, 25, 27],
+                    data: new Array(hours.length).fill(0),
                     borderColor: '#10b981',
                     borderWidth: 2.5,
                     backgroundColor: greenGradient,
@@ -105,8 +104,8 @@ function initCallSummaryChart() {
                 },
                 y: {
                     min: 0,
-                    max: 30,
-                    ticks: { stepSize: 10, color: '#64748b', font: { family: 'Inter', size: 11 } },
+                    suggestedMax: 10,
+                    ticks: { precision: 0, color: '#64748b', font: { family: 'Inter', size: 11 } },
                     grid: { color: '#f1f5f9' }
                 }
             }
@@ -114,22 +113,22 @@ function initCallSummaryChart() {
     });
 }
 
-// 2. Chart: Call Status Distribution Donut Chart
+// 2. Chart: Call Status Distribution Donut Chart (Live)
 function initCallDistributionChart() {
     const ctx = document.getElementById('callDistributionChart');
     if (!ctx) return;
 
-    new Chart(ctx, {
+    window._ovDistChart = new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: ['Connected', 'Missed', 'Busy', 'Failed'],
             datasets: [{
-                data: [96, 18, 7, 3],
+                data: [0, 0, 0, 0],
                 backgroundColor: [
-                    '#10b981', // Connected Green
-                    '#ef4444', // Missed Red
-                    '#f59e0b', // Busy Yellow/Orange
-                    '#2563eb'  // Failed Blue
+                    '#10b981',
+                    '#ef4444',
+                    '#f59e0b',
+                    '#2563eb'
                 ],
                 borderWidth: 2,
                 borderColor: '#ffffff',
@@ -147,8 +146,9 @@ function initCallDistributionChart() {
                     cornerRadius: 8,
                     callbacks: {
                         label: function (context) {
-                            const total = 124;
-                            const val = context.raw;
+                            const dataArr = context.dataset.data || [];
+                            const total = dataArr.reduce((a, b) => a + b, 0) || 1;
+                            const val = context.raw || 0;
                             const pct = Math.round((val / total) * 100);
                             return ` ${context.label}: ${val} (${pct}%)`;
                         }
@@ -931,9 +931,125 @@ function initPerfBestCallingDaysChart() {
 // REAL BACKEND TELEPHONY API INTEGRATION
 // ==========================================
 
+async function loadOverviewData() {
+    try {
+        const res = await safeFetchJson('/telephony/overview');
+        if (!res || !res.success) return;
+
+        const t = res.today || {};
+        const y = res.yesterday || {};
+        const ag = res.agents || {};
+        const dids = res.dids || {};
+
+        const fmtDurationHm = (secs) => {
+            const s = Math.max(0, Math.round(Number(secs || 0)));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const remS = s % 60;
+            if (h > 0) return `${h}h ${m}m`;
+            if (m > 0) return `${m}m ${remS}s`;
+            return `${remS}s`;
+        };
+        const fmtTrend = (cur, prev, invertGood = false) => {
+            if (!prev && !cur) return 'Today <span style="color:#64748b;">0%</span>';
+            if (!prev) return `Today <span class="trend-up"><i class="fas fa-arrow-up"></i> Live</span>`;
+            const pct = Math.round(((cur - prev) / prev) * 100);
+            const up = pct >= 0;
+            const cls = (invertGood ? !up : up) ? 'trend-up' : 'trend-down';
+            const icon = up ? 'fa-arrow-up' : 'fa-arrow-down';
+            return `Today <span class="${cls}"><i class="fas ${icon}"></i> ${Math.abs(pct)}%</span>`;
+        };
+
+        const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        const setHtml = (id, h) => { const el = document.getElementById(id); if (el) el.innerHTML = h; };
+
+        setText('ovTotalCalls', (t.total_calls || 0).toLocaleString('en-IN'));
+        setHtml('ovTotalCallsTrend', fmtTrend(t.total_calls || 0, y.total_calls || 0));
+
+        setText('ovConnectedCalls', (t.connected_calls || 0).toLocaleString('en-IN'));
+        setHtml('ovConnectedTrend', fmtTrend(t.connected_calls || 0, y.connected_calls || 0));
+
+        setText('ovMissedCalls', (t.missed_calls || 0).toLocaleString('en-IN'));
+        setHtml('ovMissedTrend', fmtTrend(t.missed_calls || 0, y.missed_calls || 0, true));
+
+        setText('ovTalkTime', fmtDurationHm(t.talk_seconds || 0));
+        setHtml('ovTalkTimeTrend', fmtTrend(t.talk_seconds || 0, y.talk_seconds || 0));
+
+        setText('ovTotalAgents', (ag.total || 0).toLocaleString('en-IN'));
+        setHtml('ovActiveAgentsSub', `Active <span class="sub-active-green">${ag.active || 0} Active</span>`);
+
+        setText('ovTotalDids', (dids.total || 0).toLocaleString('en-IN'));
+        setHtml('ovActiveDidsSub', `Assigned <span class="sub-active-green">${dids.active || 0} Active</span>`);
+
+        // Lower Card 1: Today's Call Summary pills & Hourly Chart
+        setText('ovSummaryConnected', `● Connected ${t.connected_calls || 0}`);
+        setText('ovSummaryMissed', `● Missed ${t.missed_calls || 0}`);
+        setText('ovSummaryBusy', `● Busy ${t.busy_calls || 0}`);
+        setText('ovSummaryTotal', `● Total ${t.total_calls || 0}`);
+
+        if (window._ovSummaryChart) {
+            const hourly = Array.isArray(res.hourly) ? res.hourly : [];
+            const hourMap = new Map(hourly.map(r => [r.hour, r]));
+            const minH = hourly.length ? Math.min(9, ...hourly.map(r => r.hour)) : 9;
+            const maxH = hourly.length ? Math.max(18, ...hourly.map(r => r.hour)) : 18;
+            const labels = [];
+            const connData = [];
+            for (let h = minH; h <= maxH; h++) {
+                const ampm = h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`;
+                labels.push(ampm);
+                connData.push(hourMap.get(h)?.connected_calls || 0);
+            }
+            window._ovSummaryChart.data.labels = labels;
+            window._ovSummaryChart.data.datasets[0].data = connData;
+            window._ovSummaryChart.update('none');
+        }
+
+        // Lower Card 2: Call Status Distribution Donut & Legend
+        const total = t.total_calls || 0;
+        const pctOf = (v) => total > 0 ? Math.round((v / total) * 100) : 0;
+        setText('ovDonutTotal', total.toLocaleString('en-IN'));
+        setHtml('ovDistConnected', `${t.connected_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.connected_calls || 0)}%)</span>`);
+        setHtml('ovDistMissed', `${t.missed_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.missed_calls || 0)}%)</span>`);
+        setHtml('ovDistBusy', `${t.busy_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.busy_calls || 0)}%)</span>`);
+        setHtml('ovDistFailed', `${t.failed_calls || 0} <span style="font-weight: 500; color: #64748b;">(${pctOf(t.failed_calls || 0)}%)</span>`);
+
+        if (window._ovDistChart) {
+            window._ovDistChart.data.datasets[0].data = [
+                t.connected_calls || 0,
+                t.missed_calls || 0,
+                t.busy_calls || 0,
+                t.failed_calls || 0
+            ];
+            window._ovDistChart.update('none');
+        }
+
+        // Lower Card 3: Top Agents Today
+        const topBody = document.getElementById('ovTopAgentsBody');
+        if (topBody) {
+            const top = Array.isArray(res.top_agents) ? res.top_agents : [];
+            if (!top.length) {
+                topBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:1.25rem;">No calls recorded today yet.</td></tr>';
+            } else {
+                topBody.innerHTML = top.map(a => `
+                    <tr>
+                        <td style="font-weight: 700; color: #0f172a;">${a.agent_name}</td>
+                        <td>${a.total_calls}</td>
+                        <td style="color: #10b981; font-weight: 700;">${a.connected_calls}</td>
+                        <td style="color: #ef4444; font-weight: 700;">${a.missed_calls}</td>
+                        <td>${fmtDurationHm(a.talk_seconds)}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+    } catch (err) {
+        console.warn('loadOverviewData error:', err.message);
+    }
+}
+
 async function loadTelephonyData() {
     console.log("📡 Connecting Acefone Frontend to Backend API...");
     await Promise.allSettled([
+        loadOverviewData(),
         loadIntegrationDetails(),
         loadCrmUsers(),
         loadAcefoneAgents(),
@@ -943,6 +1059,16 @@ async function loadTelephonyData() {
         loadPerformanceData(),
         window.loadLiveAgentStatus ? window.loadLiveAgentStatus() : Promise.resolve()
     ]);
+
+    if (!window._ovAutoRefreshTimer) {
+        window._ovAutoRefreshTimer = setInterval(() => {
+            const ovPanel = document.getElementById('tab-panel-overview');
+            if (ovPanel && ovPanel.style.display !== 'none') {
+                loadOverviewData();
+                loadCdrCallLogs();
+            }
+        }, 15000);
+    }
 }
 
 // Global stores
@@ -3241,7 +3367,7 @@ window.loadLiveAgentStatus = async function (requestedDate = null) {
             const elTeamAvgGap = document.getElementById('kpiTeamAvgGap');
             const elOffline = document.getElementById('kpiOfflineCount');
 
-            const cardTitles = document.querySelectorAll('.acefone-kpi-grid .acefone-kpi-title');
+            const cardTitles = document.querySelectorAll('#tab-panel-live-agent-status .acefone-kpi-grid .acefone-kpi-title');
 
             if (isToday) {
                 if (cardTitles[0]) cardTitles[0].textContent = 'Currently In Call';

@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order &amp; Pending Sheet | Dealer Panel | SGB Agro CRM</title>
+    <link rel="stylesheet" href="../../css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <style>
+        :root {
+            --dlr-primary: #ea580c;
+            --dlr-primary-dark: #c2410c;
+            --dlr-amber: #f59e0b;
+            --dlr-emerald: #10b981;
+            --dlr-rose: #e11d48;
+            --dlr-border: #e2e8f0;
+            --dlr-bg: #f8fafc;
+        }
+        body { background: var(--dlr-bg); font-family: 'Inter', system-ui, sans-serif; color: #0f172a; }
+        .dlr-hero {
+            background: linear-gradient(135deg, #1e293b 0%, #7c2d12 55%, #ea580c 100%);
+            border-radius: 14px; padding: 1.2rem 1.5rem; color: #fff;
+            margin-bottom: 1rem; display: flex; flex-wrap: wrap;
+            align-items: center; justify-content: space-between; gap: 0.85rem;
+            box-shadow: 0 8px 24px -6px rgba(124, 45, 18, 0.28);
+        }
+        .dlr-badge {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.45);
+            color: #fde68a; padding: 0.22rem 0.7rem; border-radius: 999px;
+            font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em;
+        }
+        .dlr-kpi-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 0.8rem; margin-bottom: 1rem;
+        }
+        .dlr-kpi {
+            background: #fff; border: 1px solid var(--dlr-border); border-radius: 12px;
+            padding: 0.8rem 1rem; display: flex; align-items: center; gap: 0.75rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+        .dlr-kpi-icon {
+            width: 36px; height: 36px; border-radius: 10px;
+            display: flex; align-items: center; justify-content: center; font-size: 0.95rem; flex-shrink: 0;
+        }
+        .dlr-kpi-val { font-size: 1.15rem; font-weight: 800; color: #0f172a; line-height: 1.15; }
+        .dlr-kpi-lbl { font-size: 0.68rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+        .dlr-card {
+            background: #fff; border: 1px solid var(--dlr-border); border-radius: 12px;
+            padding: 1rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+        .dlr-filter-bar {
+            display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end;
+        }
+        .dlr-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 145px; }
+        .dlr-field label { font-size: 0.68rem; font-weight: 700; color: #64748b; text-transform: uppercase; }
+        .dlr-field input, .dlr-field select {
+            padding: 0.42rem 0.65rem; border: 1px solid var(--dlr-border); border-radius: 8px;
+            font-size: 0.78rem; color: #1e293b; background: #fff; outline: none; font-family: inherit;
+        }
+        .dlr-field input:focus, .dlr-field select:focus { border-color: var(--dlr-primary); }
+        .btn-dlr {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.78rem;
+            font-weight: 700; cursor: pointer; border: none; font-family: inherit;
+        }
+        .btn-dlr-primary { background: var(--dlr-primary); color: #fff; }
+        .btn-dlr-primary:hover { background: var(--dlr-primary-dark); }
+        .btn-dlr-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+        .btn-dlr-outline:hover { background: #f1f5f9; }
+        .sheet-wrap { overflow-x: auto; }
+        .sheet-table { width: 100%; border-collapse: collapse; text-align: left; }
+        .sheet-table th {
+            background: #fff7ed; color: #9a3412; font-size: 0.65rem; font-weight: 800;
+            text-transform: uppercase; letter-spacing: 0.03em; padding: 0.6rem 0.45rem;
+            border-bottom: 2px solid #fed7aa; white-space: nowrap;
+        }
+        .sheet-table td {
+            font-size: 0.74rem; color: #1e293b; padding: 0.5rem 0.45rem;
+            border-bottom: 1px solid #f1f5f9; vertical-align: middle;
+        }
+        .sheet-table tbody tr:hover { background: #fffbeb; }
+        .sheet-table tbody tr.row-cleared { background: #f0fdf4; }
+        .sheet-table tbody tr.row-cleared:hover { background: #dcfce7; }
+    </style>
+</head>
+<body>
+<div class="dashboard-wrapper">
+    <div id="sidebar-container"></div>
+    <main class="main-content">
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="sheetTopSearch" placeholder="Search dealer, item, state, booked through...">
+            </div>
+            <div class="profile-section">
+                <span class="profile-name" id="profileName">Dealer Manager</span>
+                <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            </div>
+        </header>
+
+        <div class="content-body">
+            <div class="dlr-hero">
+                <div>
+                    <span class="dlr-badge"><i class="fas fa-handshake"></i> DEALER PANEL &bull; B2B LEDGER</span>
+                    <h1 style="margin:0.35rem 0 0.15rem; font-size:1.3rem; font-weight:800;">Dealer Order &amp; Pending Amount Sheet</h1>
+                    <p style="margin:0; font-size:0.78rem; color:rgba(255,255,255,0.82);">Live item-wise B2B dealer orders, receivables, total amount, booked through &amp; pending balances.</p>
+                </div>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="button" class="btn-dlr btn-dlr-outline" onclick="exportSheet('xlsx')" style="color:#15803d; border-color:#bbf7d0;" title="Export Excel">
+                        <i class="fas fa-file-excel"></i> Excel
+                    </button>
+                    <button type="button" class="btn-dlr btn-dlr-outline" onclick="exportSheet('csv')" style="color:#0369a1; border-color:#bae6fd;" title="Export CSV">
+                        <i class="fas fa-file-csv"></i> CSV
+                    </button>
+                    <button type="button" class="btn-dlr btn-dlr-primary" onclick="loadOrderSheet()">
+                        <i class="fas fa-rotate"></i> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <div class="dlr-kpi-grid">
+                <div class="dlr-kpi">
+                    <div class="dlr-kpi-icon" style="background:#fff7ed; color:#ea580c;"><i class="fas fa-list-ol"></i></div>
+                    <div><div class="dlr-kpi-val" id="kpiTotalRows">0</div><div class="dlr-kpi-lbl">Total Line Items</div></div>
+                </div>
+                <div class="dlr-kpi">
+                    <div class="dlr-kpi-icon" style="background:#eff6ff; color:#2563eb;"><i class="fas fa-cubes"></i></div>
+                    <div><div class="dlr-kpi-val" id="kpiTotalQty">0</div><div class="dlr-kpi-lbl">Total Quantity</div></div>
+                </div>
+                <div class="dlr-kpi">
+                    <div class="dlr-kpi-icon" style="background:#dcfce7; color:#15803d;"><i class="fas fa-hand-holding-dollar"></i></div>
+                    <div><div class="dlr-kpi-val" id="kpiTotalReceivable">₹0</div><div class="dlr-kpi-lbl">Total Receivable</div></div>
+                </div>
+                <div class="dlr-kpi">
+                    <div class="dlr-kpi-icon" style="background:#f3e8ff; color:#7e22ce;"><i class="fas fa-indian-rupee-sign"></i></div>
+                    <div><div class="dlr-kpi-val" id="kpiTotalAmount">₹0</div><div class="dlr-kpi-lbl">Total Amount</div></div>
+                </div>
+                <div class="dlr-kpi">
+                    <div class="dlr-kpi-icon" style="background:#fee2e2; color:#dc2626;"><i class="fas fa-clock"></i></div>
+                    <div><div class="dlr-kpi-val" id="kpiPendingAmount">₹0</div><div class="dlr-kpi-lbl">Pending Amount</div></div>
+                </div>
+            </div>
+
+            <div class="dlr-card">
+                <div class="dlr-filter-bar">
+                    <div class="dlr-field" style="flex:1; min-width:190px;">
+                        <label for="fltSheetDateRange">Date Range</label>
+                        <input type="text" id="fltSheetDateRange" placeholder="Select date range...">
+                    </div>
+                    <div class="dlr-field">
+                        <label for="fltSheetProduct">Product</label>
+                        <select id="fltSheetProduct"><option value="">All Products</option></select>
+                    </div>
+                    <div class="dlr-field">
+                        <label for="fltSheetState">State</label>
+                        <select id="fltSheetState"><option value="">All States</option></select>
+                    </div>
+                    <div class="dlr-field">
+                        <label for="fltSheetBooked">Booked Through</label>
+                        <select id="fltSheetBooked"><option value="">All Staff / Sources</option></select>
+                    </div>
+                    <div class="dlr-field">
+                        <label for="fltSheetPending">Pending Status</label>
+                        <select id="fltSheetPending">
+                            <option value="">All Orders</option>
+                            <option value="pending">Pending Balance (&gt; ₹0)</option>
+                            <option value="cleared">Cleared (₹0)</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn-dlr btn-dlr-outline" onclick="clearSheetFilters()" style="height:33px;">Clear</button>
+                </div>
+            </div>
+
+            <div class="dlr-card" style="padding:0; overflow:hidden;">
+                <div class="sheet-wrap">
+                    <table class="sheet-table" id="dealerSheetTable">
+                        <thead>
+                            <tr>
+                                <th style="text-align:center;">SL NO</th>
+                                <th>DATE</th>
+                                <th>Name</th>
+                                <th>STATE</th>
+                                <th>ITEM</th>
+                                <th>ITEM</th>
+                                <th>Direction</th>
+                                <th style="text-align:center;">Quantity</th>
+                                <th>ITEM Discription</th>
+                                <th style="text-align:right;">TOTAL RECIEVABLE</th>
+                                <th style="text-align:right;">TOTAL AMOUNT</th>
+                                <th>BOOKED THROUGH</th>
+                                <th style="text-align:right;">PENDING AMOUNT</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dealerSheetBody">
+                            <tr><td colspan="13" style="text-align:center; padding:2rem; color:#64748b;">Loading dealer orders...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script src="../../js/config.js"></script>
+<script src="../../js/components.js"></script>
+<script>
+    let allSheetRecords = [];
+    let filteredSheetRecords = [];
+    let sheetStartDate = '';
+    let sheetEndDate = '';
+    let sheetDatePicker = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!window.requireAuth(['admin', 'super-admin', 'dealer_manager', 'dealer'])) return;
+
+        if (typeof flatpickr !== 'undefined') {
+            sheetDatePicker = flatpickr('#fltSheetDateRange', {
+                mode: 'range',
+                dateFormat: 'Y-m-d',
+                onChange: (dates) => {
+                    if (dates.length === 2) {
+                        sheetStartDate = flatpickr.formatDate(dates[0], 'Y-m-d');
+                        sheetEndDate = flatpickr.formatDate(dates[1], 'Y-m-d');
+                        loadOrderSheet();
+                    } else if (dates.length === 0) {
+                        sheetStartDate = '';
+                        sheetEndDate = '';
+                        loadOrderSheet();
+                    }
+                }
+            });
+        }
+
+        document.getElementById('sheetTopSearch')?.addEventListener('input', applySheetFilters);
+        document.getElementById('fltSheetProduct')?.addEventListener('change', applySheetFilters);
+        document.getElementById('fltSheetState')?.addEventListener('change', applySheetFilters);
+        document.getElementById('fltSheetBooked')?.addEventListener('change', applySheetFilters);
+        document.getElementById('fltSheetPending')?.addEventListener('change', applySheetFilters);
+
+        loadOrderSheet();
+    });
+
+    async function loadOrderSheet() {
+        const tbody = document.getElementById('dealerSheetBody');
+        tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; padding:2rem; color:#64748b;"><i class="fas fa-spinner fa-spin"></i> Loading dealer orders...</td></tr>';
+        try {
+            const token = localStorage.getItem('token');
+            const params = new URLSearchParams();
+            if (sheetStartDate && sheetEndDate) {
+                params.set('start_date', sheetStartDate);
+                params.set('end_date', sheetEndDate);
+            }
+            const res = await fetch(`${window.API_URL}/dealers/sales-order-records?${params.toString()}`, {
+                headers: { 'Authorization': `Bearer ${token}` },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            allSheetRecords = Array.isArray(data.records) ? data.records : [];
+            populateSheetFilterOptions(allSheetRecords);
+            applySheetFilters();
+        } catch (err) {
+            console.error('loadOrderSheet error:', err);
+            tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; padding:2rem; color:#dc2626;">Failed to load dealer orders.</td></tr>';
+        }
+    }
+
+    function populateSheetFilterOptions(rows) {
+        const prSel = document.getElementById('fltSheetProduct');
+        const stSel = document.getElementById('fltSheetState');
+        const bkSel = document.getElementById('fltSheetBooked');
+        const prevPr = prSel?.value || '';
+        const prevSt = stSel?.value || '';
+        const prevBk = bkSel?.value || '';
+        const products = [...new Set(rows.map(r => (r.product_name || '').trim()).filter(Boolean))].sort();
+        const states = [...new Set(rows.map(r => (r.dealer_state || '').trim()).filter(s => s && s !== '-'))].sort();
+        const booked = [...new Set(rows.map(r => (r.booked_through || r.salesperson_name || '').trim()).filter(Boolean))].sort();
+        if (prSel) {
+            prSel.innerHTML = '<option value="">All Products</option>' + products.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+            prSel.value = products.includes(prevPr) ? prevPr : '';
+        }
+        if (stSel) {
+            stSel.innerHTML = '<option value="">All States</option>' + states.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+            stSel.value = states.includes(prevSt) ? prevSt : '';
+        }
+        if (bkSel) {
+            bkSel.innerHTML = '<option value="">All Staff / Sources</option>' + booked.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+            bkSel.value = booked.includes(prevBk) ? prevBk : '';
+        }
+    }
+
+    function clearSheetFilters() {
+        sheetStartDate = '';
+        sheetEndDate = '';
+        if (sheetDatePicker) sheetDatePicker.clear();
+        const s = document.getElementById('sheetTopSearch'); if (s) s.value = '';
+        const pr = document.getElementById('fltSheetProduct'); if (pr) pr.value = '';
+        const st = document.getElementById('fltSheetState'); if (st) st.value = '';
+        const bk = document.getElementById('fltSheetBooked'); if (bk) bk.value = '';
+        const p = document.getElementById('fltSheetPending'); if (p) p.value = '';
+        loadOrderSheet();
+    }
+
+    function applySheetFilters() {
+        const q = (document.getElementById('sheetTopSearch')?.value || '').trim().toLowerCase();
+        const pr = document.getElementById('fltSheetProduct')?.value || '';
+        const st = document.getElementById('fltSheetState')?.value || '';
+        const bk = document.getElementById('fltSheetBooked')?.value || '';
+        const pend = document.getElementById('fltSheetPending')?.value || '';
+
+        filteredSheetRecords = allSheetRecords.filter(r => {
+            if (pr && (r.product_name || '') !== pr) return false;
+            if (st && (r.dealer_state || '') !== st) return false;
+            if (bk && (r.booked_through || r.salesperson_name || '') !== bk) return false;
+            const pAmt = Number(r.balance_amount || 0);
+            if (pend === 'pending' && pAmt <= 0) return false;
+            if (pend === 'cleared' && pAmt > 0) return false;
+            if (q) {
+                const hay = `${r.dealer_name || ''} ${r.dealer_state || ''} ${r.product_category || ''} ${r.product_name || ''} ${r.direction || ''} ${r.item_description || ''} ${r.booked_through || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+        renderSheetTable(filteredSheetRecords);
+    }
+
+    function esc(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderSheetTable(rows) {
+        const tbody = document.getElementById('dealerSheetBody');
+        const seenOrders = new Set();
+        let totalQty = 0, totalReceivable = 0, totalAmount = 0, totalPending = 0;
+
+        rows.forEach(r => {
+            totalQty += Number(r.quantity || 0);
+            if (!seenOrders.has(r.order_id)) {
+                seenOrders.add(r.order_id);
+                totalReceivable += Number(r.advance_amount || 0);
+                totalAmount += Number(r.order_total_amount || 0);
+                totalPending += Number(r.balance_amount || 0);
+            }
+        });
+
+        document.getElementById('kpiTotalRows').textContent = rows.length.toLocaleString('en-IN');
+        document.getElementById('kpiTotalQty').textContent = totalQty.toLocaleString('en-IN');
+        document.getElementById('kpiTotalReceivable').textContent = '₹' + Math.round(totalReceivable).toLocaleString('en-IN');
+        document.getElementById('kpiTotalAmount').textContent = '₹' + Math.round(totalAmount).toLocaleString('en-IN');
+        document.getElementById('kpiPendingAmount').textContent = '₹' + Math.round(totalPending).toLocaleString('en-IN');
+
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; padding:2rem; color:#64748b;">No matching dealer order records found.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = rows.map((r, idx) => {
+            const pend = Number(r.balance_amount || 0);
+            const rec = Number(r.advance_amount || 0);
+            const tot = Number(r.order_total_amount || r.final_amount || 0);
+            const rowClass = pend <= 0 ? 'row-cleared' : '';
+            const pendBadge = pend > 0
+                ? `<span style="background:#fee2e2;color:#b91c1c;padding:2px 7px;border-radius:999px;font-weight:800;">₹${pend.toLocaleString('en-IN')}</span>`
+                : `<span style="background:#dcfce7;color:#15803d;padding:2px 7px;border-radius:999px;font-weight:700;">₹0</span>`;
+            return `
+                <tr class="${rowClass}">
+                    <td style="text-align:center; font-weight:700; color:#64748b;">${idx + 1}</td>
+                    <td style="white-space:nowrap;">${esc(r.order_date || '-')}</td>
+                    <td style="font-weight:700; color:#0f172a;">${esc(r.dealer_name || '-')}</td>
+                    <td>${esc(r.dealer_state || '-')}</td>
+                    <td><span style="background:#fff7ed;color:#c2410c;padding:2px 6px;border-radius:4px;font-weight:600;">${esc(r.product_category || '-')}</span></td>
+                    <td style="font-weight:600;">${esc(r.product_name || '-')}</td>
+                    <td>${esc(r.direction || '-')}</td>
+                    <td style="text-align:center; font-weight:700;">${Number(r.quantity || 0)}</td>
+                    <td style="max-width:190px; color:#475569;" title="${esc(r.item_description || '')}">${esc(r.item_description || '-')}</td>
+                    <td style="text-align:right; font-weight:700; color:#15803d; white-space:nowrap;">₹${rec.toLocaleString('en-IN')}</td>
+                    <td style="text-align:right; font-weight:800; color:#0f172a; white-space:nowrap;">₹${tot.toLocaleString('en-IN')}</td>
+                    <td>${esc(r.booked_through || r.salesperson_name || '-')}</td>
+                    <td style="text-align:right; white-space:nowrap;">${pendBadge}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function exportSheet(format) {
+        if (!filteredSheetRecords.length) return alert('No records to export.');
+        const data = filteredSheetRecords.map((r, idx) => ({
+            'SL NO': idx + 1,
+            'DATE': r.order_date || '',
+            'Name': r.dealer_name || '',
+            'STATE': r.dealer_state || '',
+            'ITEM': r.product_category || '',
+            'ITEM (Product)': r.product_name || '',
+            'Direction': r.direction || '',
+            'Quantity': Number(r.quantity || 0),
+            'ITEM Discription': r.item_description || '',
+            'TOTAL RECIEVABLE': Number(r.advance_amount || 0),
+            'TOTAL AMOUNT': Number(r.order_total_amount || r.final_amount || 0),
+            'BOOKED THROUGH': r.booked_through || r.salesperson_name || '',
+            'PENDING AMOUNT': Number(r.balance_amount || 0)
+        }));
+        const fname = `dealer_order_pending_sheet_${new Date().toISOString().slice(0, 10)}`;
+        if (format === 'xlsx' && typeof XLSX !== 'undefined') {
+            const ws = XLSX.utils.json_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Dealer Orders');
+            XLSX.writeFile(wb, `${fname}.xlsx`);
+        } else {
+            const headers = Object.keys(data[0]);
+            const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const csv = [headers.map(escCsv).join(','), ...data.map(row => headers.map(h => escCsv(row[h])).join(','))].join('\r\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+            a.download = `${fname}.csv`;
+            a.click();
+        }
+    }
+</script>
+</body>
+</html>

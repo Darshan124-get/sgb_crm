@@ -300,7 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     const maxCrownRank = activeTab === 'telecallers' ? 3 : 1;
                     const rank = i + 1;
-                    const hasCrown = rank <= maxCrownRank && (Number(activeMetric === 'orders' ? u.orders_count : u.revenue) > 0 || i === 0);
+                    const hasCrown = rank <= maxCrownRank && Number(activeMetric === 'orders' ? u.orders_count : u.revenue) > 0;
 
                     // 2. Larger Profile DP Circle sitting above the Value Pill
                     const r = 24;
@@ -476,7 +476,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         const winnerIdx = activeMetric === 'orders'
                             ? (chBars[0].ord >= chBars[1].ord ? 0 : 1)
                             : (chBars[0].rev >= chBars[1].rev ? 0 : 1);
-                        const hasCrown = i === winnerIdx;
+                        const winnerVal = activeMetric === 'orders' ? Number(chBars[winnerIdx].ord || 0) : Number(chBars[winnerIdx].rev || 0);
+                        const hasCrown = winnerVal > 0 && i === winnerIdx;
 
                         const r = 24;
                         const cy = Math.max(r + 44, py - r - 4);

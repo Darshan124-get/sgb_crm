@@ -2972,6 +2972,165 @@ exports.markWinnerMessagesRead = async (req, res) => {
     }
 };
 
+exports.getMyAchievements = async (req, res) => {
+    try {
+        const userId = Number(req.user.user_id || req.user.id);
+        const nowIst = new Date(Date.now() + 5.5 * 3600000);
+        const curYear = nowIst.getUTCFullYear();
+        const curMonth = nowIst.getUTCMonth() + 1;
+        const todayStr = nowIst.toISOString().split('T')[0];
+
+        const mode = String(req.query.mode || 'yearly').toLowerCase() === 'monthly' ? 'monthly' : 'yearly';
+        const year = Number(req.query.year) || curYear;
+        const month = Math.min(12, Math.max(1, Number(req.query.month) || curMonth));
+
+        const evalUserInPeriod = async (label, shortLabel, startStr, endStr, isFuture) => {
+            if (isFuture) {
+                return {
+                    label, short_label: shortLabel, start_date: startStr, end_date: endStr,
+                    is_future: true, crown_rank: null, category_label: null, revenue: 0, orders_count: 0
+                };
+            }
+            const lb = await computeLeaderboardData(startStr, endStr);
+            const candidates = [];
+
+            const tcList = lb.telecallers || [];
+            const tcIdx = tcList.findIndex(u => Number(u.user_id) === userId);
+            if (tcIdx >= 0) {
+                const u = tcList[tcIdx];
+                const rank = tcIdx + 1;
+                const hasVal = Number(u.revenue || 0) > 0 || Number(u.orders_count || 0) > 0;
+                candidates.push({
+                    category: 'telecaller',
+                    category_label: 'Telecallers',
+                    rank,
+                    crown_rank: (rank <= 3 && hasVal) ? rank : null,
+                    revenue: Number(u.revenue || 0),
+                    orders_count: Number(u.orders_count || 0)
+                });
+            }
+
+            const smList = lb.sales_managers || [];
+            const smIdx = smList.findIndex(u => Number(u.user_id) === userId);
+            if (smIdx >= 0) {
+                const u = smList[smIdx];
+                const rank = smIdx + 1;
+                const hasVal = Number(u.revenue || 0) > 0 || Number(u.orders_count || 0) > 0;
+                candidates.push({
+                    category: 'sales_manager',
+                    category_label: 'Sales Manager',
+                    rank,
+                    crown_rank: (rank === 1 && hasVal) ? 1 : null,
+                    revenue: Number(u.revenue || 0),
+                    orders_count: Number(u.orders_count || 0)
+                });
+            }
+
+            const dsList = lb.dealer_salesmen || [];
+            const dsIdx = dsList.findIndex(u => Number(u.user_id) === userId);
+            if (dsIdx >= 0) {
+                const u = dsList[dsIdx];
+                const rank = dsIdx + 1;
+                const hasVal = Number(u.revenue || 0) > 0 || Number(u.orders_count || 0) > 0;
+                candidates.push({
+                    category: 'dealer_salesman',
+                    category_label: 'Dealer Salesman',
+                    rank,
+                    crown_rank: (rank === 1 && hasVal) ? 1 : null,
+                    revenue: Number(u.revenue || 0),
+                    orders_count: Number(u.orders_count || 0)
+                });
+            }
+
+            // Pick best crown if won; otherwise pick highest revenue category
+            const crowned = candidates.filter(c => c.crown_rank !== null).sort((a, b) => a.crown_rank - b.crown_rank);
+            const best = crowned[0] || candidates.sort((a, b) => b.revenue - a.revenue)[0] || null;
+
+            return {
+                label,
+                short_label: shortLabel,
+                start_date: startStr,
+                end_date: endStr,
+                is_future: false,
+                crown_rank: best ? best.crown_rank : null,
+                rank: best ? best.rank : null,
+                category_label: best ? best.category_label : null,
+                revenue: best ? best.revenue : 0,
+                orders_count: best ? best.orders_count : 0
+            };
+        };
+
+        const pad2 = (n) => String(n).padStart(2, '0');
+        let periods = [];
+
+        if (mode === 'yearly') {
+            const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            const shortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            for (let m = 1; m <= 12; m++) {
+                const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
+                const startStr = `${year}-${pad2(m)}-01`;
+                const endStr = `${year}-${pad2(m)}-${pad2(lastDay)}`;
+                const isFuture = startStr > todayStr;
+                periods.push({ label: monthNames[m - 1], shortLabel: shortNames[m - 1], startStr, endStr, isFuture });
+            }
+        } else {
+            const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+            const monthShort = new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+            const ranges = [
+                [1, 7],
+                [8, 14],
+                [15, 21],
+                [22, Math.min(28, lastDay)]
+            ];
+            if (lastDay > 28) ranges.push([29, lastDay]);
+            ranges.forEach(([sDay, eDay], idx) => {
+                const startStr = `${year}-${pad2(month)}-${pad2(sDay)}`;
+                const endStr = `${year}-${pad2(month)}-${pad2(eDay)}`;
+                const isFuture = startStr > todayStr;
+                periods.push({
+                    label: `Week ${idx + 1} (${pad2(sDay)}–${pad2(eDay)} ${monthShort})`,
+                    shortLabel: `Week ${idx + 1}`,
+                    startStr,
+                    endStr,
+                    isFuture
+                });
+            });
+        }
+
+        const items = await Promise.all(
+            periods.map(p => evalUserInPeriod(p.label, p.shortLabel, p.startStr, p.endStr, p.isFuture))
+        );
+
+        let gold = 0, silver = 0, bronze = 0, totalRevenue = 0, totalOrders = 0;
+        for (const it of items) {
+            if (it.crown_rank === 1) gold++;
+            else if (it.crown_rank === 2) silver++;
+            else if (it.crown_rank === 3) bronze++;
+            totalRevenue += Number(it.revenue || 0);
+            totalOrders += Number(it.orders_count || 0);
+        }
+
+        res.json({
+            success: true,
+            mode,
+            year,
+            month,
+            summary: {
+                gold,
+                silver,
+                bronze,
+                total_crowns: gold + silver + bronze,
+                total_revenue: totalRevenue,
+                total_orders: totalOrders
+            },
+            items
+        });
+    } catch (err) {
+        console.error('[Achievements] getMyAchievements error:', err);
+        res.status(500).json({ success: false, message: 'Failed to load achievements: ' + err.message });
+    }
+};
+
 
 
 

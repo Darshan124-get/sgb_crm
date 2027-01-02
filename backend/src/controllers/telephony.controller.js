@@ -1,3 +1,4 @@
+const db = require('../config/db');
 const TelephonyService = require('../services/telephony.service');
 
 class TelephonyController {
@@ -373,6 +374,121 @@ class TelephonyController {
             return res.json(data);
         } catch (err) {
             console.error('getLiveAgentStatus error:', err);
+            return res.status(500).json({ success: false, error: err.message });
+        }
+    }
+
+    static async getOverview(req, res) {
+        try {
+            const nowIst = new Date(Date.now() + 330 * 60000);
+            const todayStr = nowIst.toISOString().slice(0, 10);
+            const yestIst = new Date(nowIst.getTime() - 86400000);
+            const yestStr = yestIst.toISOString().slice(0, 10);
+
+            const connectedExpr = `(UPPER(COALESCE(technical_status,'')) IN ('COMPLETED','ANSWERED','CONNECTED') OR (COALESCE(duration_seconds,0) > 0 AND connected_at IS NOT NULL))`;
+            const missedExpr = `UPPER(COALESCE(technical_status,'')) IN ('MISSED','NO_ANSWER','NOANSWER','CANCELLED')`;
+            const busyExpr = `UPPER(COALESCE(technical_status,'')) = 'BUSY'`;
+            const failedExpr = `UPPER(COALESCE(technical_status,'')) IN ('FAILED','REJECTED','ERROR')`;
+
+            const [[todayRow]] = await db.query(`
+                SELECT
+                    COUNT(*) AS total_calls,
+                    SUM(CASE WHEN ${connectedExpr} THEN 1 ELSE 0 END) AS connected_calls,
+                    SUM(CASE WHEN ${missedExpr} THEN 1 ELSE 0 END) AS missed_calls,
+                    SUM(CASE WHEN ${busyExpr} THEN 1 ELSE 0 END) AS busy_calls,
+                    SUM(CASE WHEN ${failedExpr} THEN 1 ELSE 0 END) AS failed_calls,
+                    COALESCE(SUM(CASE WHEN COALESCE(talk_time_seconds,0) > 0 THEN talk_time_seconds ELSE COALESCE(duration_seconds,0) END), 0) AS talk_seconds
+                FROM telephony_calls
+                WHERE DATE(DATE_ADD(COALESCE(started_at, created_at), INTERVAL 330 MINUTE)) = ?
+            `, [todayStr]);
+
+            const [[yestRow]] = await db.query(`
+                SELECT
+                    COUNT(*) AS total_calls,
+                    SUM(CASE WHEN ${connectedExpr} THEN 1 ELSE 0 END) AS connected_calls,
+                    SUM(CASE WHEN ${missedExpr} THEN 1 ELSE 0 END) AS missed_calls,
+                    COALESCE(SUM(CASE WHEN COALESCE(talk_time_seconds,0) > 0 THEN talk_time_seconds ELSE COALESCE(duration_seconds,0) END), 0) AS talk_seconds
+                FROM telephony_calls
+                WHERE DATE(DATE_ADD(COALESCE(started_at, created_at), INTERVAL 330 MINUTE)) = ?
+            `, [yestStr]);
+
+            const [[agentStats]] = await db.query(`
+                SELECT COUNT(*) AS total_agents, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active_agents
+                FROM telephony_agents
+            `);
+
+            const [[didStats]] = await db.query(`
+                SELECT COUNT(*) AS total_dids, SUM(CASE WHEN LOWER(COALESCE(status,'')) = 'active' OR crm_user_id IS NOT NULL THEN 1 ELSE 0 END) AS active_dids
+                FROM telephony_dids
+            `);
+
+            const [hourlyRows] = await db.query(`
+                SELECT
+                    HOUR(DATE_ADD(COALESCE(started_at, created_at), INTERVAL 330 MINUTE)) AS hr,
+                    COUNT(*) AS total_calls,
+                    SUM(CASE WHEN ${connectedExpr} THEN 1 ELSE 0 END) AS connected_calls
+                FROM telephony_calls
+                WHERE DATE(DATE_ADD(COALESCE(started_at, created_at), INTERVAL 330 MINUTE)) = ?
+                GROUP BY hr
+                ORDER BY hr ASC
+            `, [todayStr]);
+
+            const [topAgents] = await db.query(`
+                SELECT
+                    COALESCE(u.name, a.agent_name, NULLIF(c.agent_phone,''), 'Telecaller') AS agent_name,
+                    COUNT(*) AS total_calls,
+                    SUM(CASE WHEN ${connectedExpr} THEN 1 ELSE 0 END) AS connected_calls,
+                    SUM(CASE WHEN ${missedExpr} THEN 1 ELSE 0 END) AS missed_calls,
+                    COALESCE(SUM(CASE WHEN COALESCE(c.talk_time_seconds,0) > 0 THEN c.talk_time_seconds ELSE COALESCE(c.duration_seconds,0) END), 0) AS talk_seconds
+                FROM telephony_calls c
+                LEFT JOIN users u ON c.crm_user_id = u.user_id
+                LEFT JOIN telephony_agents a ON c.telephony_agent_id = a.id
+                WHERE DATE(DATE_ADD(COALESCE(c.started_at, c.created_at), INTERVAL 330 MINUTE)) = ?
+                GROUP BY agent_name
+                ORDER BY total_calls DESC, connected_calls DESC
+                LIMIT 5
+            `, [todayStr]);
+
+            return res.json({
+                success: true,
+                date: todayStr,
+                today: {
+                    total_calls: Number(todayRow?.total_calls || 0),
+                    connected_calls: Number(todayRow?.connected_calls || 0),
+                    missed_calls: Number(todayRow?.missed_calls || 0),
+                    busy_calls: Number(todayRow?.busy_calls || 0),
+                    failed_calls: Number(todayRow?.failed_calls || 0),
+                    talk_seconds: Number(todayRow?.talk_seconds || 0)
+                },
+                yesterday: {
+                    total_calls: Number(yestRow?.total_calls || 0),
+                    connected_calls: Number(yestRow?.connected_calls || 0),
+                    missed_calls: Number(yestRow?.missed_calls || 0),
+                    talk_seconds: Number(yestRow?.talk_seconds || 0)
+                },
+                agents: {
+                    total: Number(agentStats?.total_agents || 0),
+                    active: Number(agentStats?.active_agents || 0)
+                },
+                dids: {
+                    total: Number(didStats?.total_dids || 0),
+                    active: Number(didStats?.active_dids || 0)
+                },
+                hourly: hourlyRows.map(r => ({
+                    hour: Number(r.hr),
+                    total_calls: Number(r.total_calls || 0),
+                    connected_calls: Number(r.connected_calls || 0)
+                })),
+                top_agents: topAgents.map(a => ({
+                    agent_name: a.agent_name,
+                    total_calls: Number(a.total_calls || 0),
+                    connected_calls: Number(a.connected_calls || 0),
+                    missed_calls: Number(a.missed_calls || 0),
+                    talk_seconds: Number(a.talk_seconds || 0)
+                }))
+            });
+        } catch (err) {
+            console.error('getOverview error:', err);
             return res.status(500).json({ success: false, error: err.message });
         }
     }

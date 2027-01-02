@@ -486,6 +486,21 @@ function renderSalesPerformanceChart(curWeeks, prevWeeks) {
     });
 }
 
+function makeDonutCenterPlugin(centerElId) {
+    return {
+        id: `donutCenter_${centerElId}`,
+        afterLayout(chart) {
+            const area = chart.chartArea;
+            const el = document.getElementById(centerElId)?.closest('.donut-center-text');
+            if (area && el) {
+                el.style.left = `${(area.left + area.right) / 2}px`;
+                el.style.top = `${(area.top + area.bottom) / 2}px`;
+                el.style.transform = 'translate(-50%, -50%)';
+            }
+        }
+    };
+}
+
 function renderOrderStatusChart(statusObj, totalCount) {
     const ctx = document.getElementById('chartOrderStatus')?.getContext('2d');
     if (!ctx) return;
@@ -510,6 +525,7 @@ function renderOrderStatusChart(statusObj, totalCount) {
                 borderColor: '#ffffff'
             }]
         },
+        plugins: [makeDonutCenterPlugin('donutTotalOrdersVal')],
         options: {
             responsive: true,
             maintainAspectRatio: false,
@@ -545,6 +561,7 @@ function renderDealerStatusChart(active, inactive, newD, total) {
                 borderColor: '#ffffff'
             }]
         },
+        plugins: [makeDonutCenterPlugin('donutTotalDealersVal')],
         options: {
             responsive: true,
             maintainAspectRatio: false,

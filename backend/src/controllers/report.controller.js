@@ -1574,7 +1574,7 @@ exports.getTelecallerPerformance = async (req, res) => {
             SELECT COUNT(*) AS cnt
             FROM lead_followups
             WHERE DATE(created_at) BETWEEN ? AND ?
-              ${(telecaller_id && telecaller_id !== 'all') ? 'AND user_id = ?' : ''}
+              ${(telecaller_id && telecaller_id !== 'all') ? 'AND created_by = ?' : ''}
         `, prevParams);
         const [prevComp] = await pool.query(`
             SELECT COUNT(*) AS cnt

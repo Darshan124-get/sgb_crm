@@ -683,7 +683,7 @@ const deleteQuickReply = async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM whatsapp_quick_replies WHERE id=?', [id]);
-    res.json({ success: true, waMessageId, status: 'sent' });
+    res.json({ success: true });
   } catch (err) {
     logger.error('Error deleting quick reply:', err.message);
     res.status(500).json({ error: 'Failed to delete quick reply' });
@@ -694,7 +694,7 @@ const markRead = async (req, res) => {
   try {
     const { phone } = req.params;
     await messageService.markMessagesAsRead(phone);
-    res.json({ success: true, waMessageId, status: 'sent' });
+    res.json({ success: true });
   } catch (err) {
     logger.error('Error in markRead:', err.message);
     res.status(500).json({ error: 'Failed to mark messages as read' });
